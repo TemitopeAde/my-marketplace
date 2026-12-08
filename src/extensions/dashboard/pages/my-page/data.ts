@@ -2,6 +2,7 @@ import { items } from '@wix/data';
 import { COLLECTIONS } from '@/lib/collections';
 export { COLLECTIONS };
 import type { DeliveryMethod, ListingCondition, ListingStatus } from '@/lib/types';
+import { uniqueListingSlug } from '@/lib/listing-slug';
 
 /**
  * The dashboard runs as the signed-in Wix user (site owner or collaborator), so it reads and
@@ -281,10 +282,13 @@ export function setListingStatus(listing: AdminListing, status: ListingStatus, r
 
 export async function createListing(values: Partial<AdminListing>): Promise<AdminListing> {
   const now = new Date();
+  // Listing detail links use this slug, so it is set at creation and never changed.
+  const slug = await uniqueListingSlug(values.title ?? '', async (candidate) => (await items.query(COLLECTIONS.listings).eq('slug', candidate).count()) > 0);
   const created = await items.insert(COLLECTIONS.listings, {
     views: 0, favoriteCount: 0, messageCount: 0, salePending: false,
     sellerId: 'site-admin', sellerName: 'Marketplace team',
     ...values,
+    slug,
     publishedAt: values.status === 'ACTIVE' ? now : null,
     createdAt: now, updatedAt: now,
   });

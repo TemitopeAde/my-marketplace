@@ -3,7 +3,7 @@ import { COLLECTIONS, HttpError, PUBLIC_STATUSES, assertMemberActive, bumpCounte
 import { runInBackground } from '../../../backend/run-in-background';
 import type { ListingInput } from '../../../lib/types';
 import { approximate, isValidCoordinates } from '../../../lib/geo';
-import { uniqueListingSlug } from '../../../lib/listing-slug';
+import { createListingSlug } from '../../../lib/listing-slug-server';
 
 const EDITABLE_FIELDS: (keyof ListingInput)[] = ['title', 'description', 'price', 'currency', 'categoryId', 'subcategoryId', 'condition', 'deliveryMethod', 'location', 'city', 'country', 'images', 'coverImage'];
 type SellerAction = 'MARK_SOLD' | 'MARK_AVAILABLE' | 'MARK_SALE_PENDING' | 'ARCHIVE';
@@ -34,7 +34,7 @@ export const GET: APIRoute = async ({ params }) => {
     if (!isOwner) runInBackground('Count listing view', () => bumpCounter(COLLECTIONS.listings, id, 'views', 1));
     if (!listing.slug) {
       // Listings created before slugs existed (or outside the API) get one on first view.
-      runInBackground('Add listing slug', async () => { await patchFields(COLLECTIONS.listings, id, { slug: await uniqueListingSlug(String(listing.title ?? '')) }); });
+      runInBackground('Add listing slug', async () => { await patchFields(COLLECTIONS.listings, id, { slug: await createListingSlug(String(listing.title ?? '')) }); });
     }
     return json({ listing, isOwner, viewerId });
   } catch (error) { return handleError(error); }

@@ -3,7 +3,7 @@ import { COLLECTIONS, PUBLIC_STATUSES, assertMemberActive, cleanText, currentMem
 import { runInBackground } from '../../backend/run-in-background';
 import type { ListingInput } from '../../lib/types';
 import { approximate, boundingBox, distanceKm, isValidCoordinates, type Coordinates } from '../../lib/geo';
-import { uniqueListingSlug } from '../../lib/listing-slug';
+import { createListingSlug } from '../../lib/listing-slug-server';
 
 /** Most listings a radius search ranks in memory; beyond this, results are the newest in the area. */
 const RADIUS_SCAN_LIMIT = 500;
@@ -83,7 +83,7 @@ export const POST: APIRoute = async ({ request }) => {
     if (validationError) return json({ error: validationError }, 400);
     const { requireApproval } = await getSettings();
     const now = new Date(), status = requireApproval ? 'PENDING' : 'ACTIVE';
-    const slug = await uniqueListingSlug(body.title ?? '');
+    const slug = await createListingSlug(body.title ?? '');
     const listing = await elevatedInsert(COLLECTIONS.listings, {
       slug, title: body.title, description: body.description, price: body.price, currency: body.currency, categoryId: body.categoryId,
       subcategoryId: body.subcategoryId, condition: body.condition, deliveryMethod: body.deliveryMethod ?? 'PICKUP',

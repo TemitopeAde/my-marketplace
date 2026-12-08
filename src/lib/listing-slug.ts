@@ -1,11 +1,10 @@
 import slugify from 'slugify';
-import { COLLECTIONS } from './collections';
-import { elevatedQuery } from './server';
 
 /**
- * Server-only: readable, stable URL slugs for listing detail links, such as
- * `mid-century-lounge-chair-k3x9qz`. The random suffix keeps two "iPhone 13" listings apart;
- * the slug is set once and kept when the title changes, so shared links never break.
+ * Readable, stable URL slugs for listing detail links, such as `mid-century-lounge-chair-k3x9qz`.
+ * Created once, when the listing is created, and kept when the title changes so shared links
+ * never break. The random suffix keeps two "iPhone 13" listings apart. Safe in browser and
+ * server code: callers supply how to check whether a slug is already taken.
  */
 
 const MAX_BASE_LENGTH = 60;
@@ -21,13 +20,12 @@ export function slugBase(title: string): string {
   return base || 'listing';
 }
 
-/** A slug no other listing uses. */
-export async function uniqueListingSlug(title: string): Promise<string> {
+/** A slug for `title` that `isTaken` reports as free. */
+export async function uniqueListingSlug(title: string, isTaken: (slug: string) => Promise<boolean>): Promise<string> {
   const base = slugBase(title);
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const slug = `${base}-${randomSuffix()}`;
-    const clash = await elevatedQuery(COLLECTIONS.listings, { filter: { slug }, paging: { limit: 1 } });
-    if (!clash.items.length) return slug;
+    if (!(await isTaken(slug))) return slug;
   }
   return `${base}-${randomSuffix(10)}`;
 }

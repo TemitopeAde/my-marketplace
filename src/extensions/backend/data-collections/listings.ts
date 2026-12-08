@@ -50,6 +50,7 @@ export default {
   initialData: [
     {
       title: 'Mid-century lounge chair',
+      slug: 'mid-century-lounge-chair-sample1',
       description: 'A comfortable walnut-frame lounge chair with warm woven upholstery, ready for a new home.',
       price: 240,
       currency: 'USD',
@@ -67,6 +68,7 @@ export default {
     },
     {
       title: 'Classic red leather sneakers',
+      slug: 'classic-red-leather-sneakers-sample2',
       description: 'Clean, lightly worn leather sneakers with plenty of life left in them.',
       price: 85,
       currency: 'USD',
@@ -84,6 +86,7 @@ export default {
     },
     {
       title: 'Minimal steel wristwatch',
+      slug: 'minimal-steel-wristwatch-sample3',
       description: 'Simple silver-tone wristwatch with a clean black dial and fresh battery.',
       price: 120,
       currency: 'USD',
@@ -101,6 +104,7 @@ export default {
     },
     {
       title: 'Small-batch coffee beans',
+      slug: 'small-batch-coffee-beans-sample4',
       description: 'Freshly roasted whole beans with chocolate and citrus notes. 250g bag.',
       price: 18,
       currency: 'USD',
@@ -118,6 +122,7 @@ export default {
     },
     {
       title: 'Portable work laptop',
+      slug: 'portable-work-laptop-sample5',
       description: 'Slim laptop suitable for work, study, and everyday browsing. Charger included.',
       price: 560,
       currency: 'USD',
@@ -135,6 +140,7 @@ export default {
     },
     {
       title: 'Everyday acetate sunglasses',
+      slug: 'everyday-acetate-sunglasses-sample6',
       description: 'Polarized sunglasses with a classic frame and protective case.',
       price: 45,
       currency: 'USD',
