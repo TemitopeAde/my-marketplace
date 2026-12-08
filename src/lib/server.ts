@@ -7,8 +7,12 @@ import { COLLECTIONS } from './collections';
 
 export { COLLECTIONS };
 
-/** Listing statuses anyone may see. Everything else is visible to its seller only. */
-export const PUBLIC_STATUSES = ['ACTIVE', 'SOLD'];
+/**
+ * Listing statuses anyone may see. Everything else is visible to its seller only. Sold listings
+ * are archived: they leave the feed, seller pages and saved items, and stay in the seller's own
+ * Selling list (and in sales counts) until relisted.
+ */
+export const PUBLIC_STATUSES = ['ACTIVE'];
 
 export class HttpError extends Error {
   constructor(public status: number, message: string) { super(message); }

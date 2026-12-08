@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { formatDate, type AdminListing, type AdminProfile, type AdminReview } from '../data';
-import { ConfirmButton, DataTable, Empty, FilterTabs, Panel, Section, TextInput, cellClass, rowClass } from '../ui';
+import { COLLECTIONS, formatDate, type AdminListing, type AdminProfile, type AdminReview } from '../data';
+import { ConfirmButton, DataTable, Empty, FilterTabs, Panel, Section, TablePager, TextInput, cellClass, rowClass, useServerTable } from '../ui';
 
 type Tab = 'sellers' | 'reviews';
 
@@ -22,6 +22,12 @@ const stars = (rating: number) => '★★★★★'.slice(0, Math.round(rating))
 export function SellersSection({ profiles, reviews, listings, busyId, onDeleteReview, onViewSellerListings, onToggleSuspended }: Props) {
   const [tab, setTab] = useState<Tab>('sellers');
   const [search, setSearch] = useState('');
+  const [searchField, setSearchField] = useState('displayName');
+  const [sortBy, setSortBy] = useState('_createdDate');
+  const [sortOrder, setSortOrder] = useState<'ASC' | 'DESC'>('DESC');
+  const [page, setPage] = useState(0);
+  const profilePage = useServerTable<AdminProfile>(COLLECTIONS.profiles, { search, searchField: tab === 'sellers' ? searchField : 'displayName', sortBy, sortOrder, page, pageSize: 25 });
+  const reviewPage = useServerTable<AdminReview>(COLLECTIONS.reviews, { search, searchField: searchField === 'comment' ? 'comment' : 'reviewerName', sortBy, sortOrder, page, pageSize: 25 });
 
   /** Sellers come from profiles plus anyone who has listed without creating a profile. */
   const sellers = useMemo<SellerRow[]>(() => {
@@ -56,19 +62,19 @@ export function SellersSection({ profiles, reviews, listings, busyId, onDeleteRe
   const sellerName = useMemo(() => new Map(sellers.map((seller) => [seller.id, seller.name])), [sellers]);
   const listingTitle = useMemo(() => new Map(listings.map((listing) => [listing._id, listing.title])), [listings]);
 
-  const term = search.trim().toLowerCase();
-  const visibleSellers = sellers.filter((seller) => !term || seller.name.toLowerCase().includes(term) || seller.city?.toLowerCase().includes(term));
-  const visibleReviews = reviews.filter((review) => !term || [review.reviewerName, review.comment, sellerName.get(review.sellerId ?? '')].some((value) => value?.toLowerCase().includes(term)));
+  const sellerById = new Map(sellers.map((seller) => [seller.id, seller]));
+  const visibleSellers = profilePage.items.map((profile) => sellerById.get(profile.memberId ?? '') ?? { id: profile.memberId ?? profile._id, name: profile.displayName ?? 'Member', city: profile.city, since: profile.memberSince ?? profile._createdDate, listings: 0, active: 0, sold: 0, reviews: 0, rating: null, profile });
+  const visibleReviews = reviewPage.items;
 
   return (
     <Section description="Everyone selling on the marketplace, and the reviews buyers leave them." title="Sellers & reviews">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <FilterTabs onChange={setTab} options={[{ value: 'sellers' as Tab, label: 'Sellers', count: sellers.length }, { value: 'reviews' as Tab, label: 'Reviews', count: reviews.length }]} value={tab} />
-        <TextInput aria-label="Search" className="sm:w-64" onChange={(event) => setSearch(event.target.value)} placeholder={tab === 'sellers' ? 'Search sellers or city' : 'Search reviews'} type="search" value={search} />
+        <FilterTabs onChange={(next) => { setTab(next); setSearchField(next === 'sellers' ? 'displayName' : 'reviewerName'); setSortBy('_createdDate'); setPage(0); }} options={[{ value: 'sellers' as Tab, label: 'Sellers', count: sellers.length }, { value: 'reviews' as Tab, label: 'Reviews', count: reviews.length }]} value={tab} />
+        <div className="flex flex-wrap gap-2"><TextInput aria-label="Search" className="sm:w-64" onChange={(event) => { setSearch(event.target.value); setPage(0); }} placeholder={tab === 'sellers' ? 'Search sellers or city' : 'Search reviews'} type="search" value={search} /><select aria-label="Search field" className="rounded-lg border border-input bg-background px-2 text-sm" onChange={(event) => { setSearchField(event.target.value); setPage(0); }} value={searchField}>{tab === 'sellers' ? <><option value="displayName">Name</option><option value="city">City</option></> : <><option value="reviewerName">Reviewer</option><option value="comment">Comment</option></>}</select><select aria-label="Sort results by" className="rounded-lg border border-input bg-background px-2 text-sm" onChange={(event) => { setSortBy(event.target.value); setPage(0); }} value={sortBy}>{tab === 'sellers' ? <><option value="_createdDate">Member since</option><option value="displayName">Name</option><option value="city">City</option></> : <><option value="_createdDate">Date</option><option value="rating">Rating</option></>}</select><button className="cursor-pointer rounded-lg border px-3 text-sm" onClick={() => { setSortOrder(sortOrder === 'ASC' ? 'DESC' : 'ASC'); setPage(0); }} type="button">{sortOrder === 'ASC' ? 'Ascending' : 'Descending'}</button></div>
       </div>
 
       <Panel padded={false}>
-        {tab === 'sellers' ? (
+        {tab === 'sellers' ? profilePage.loading ? <Empty>Searching sellers…</Empty> : (
           visibleSellers.length === 0 ? <Empty>No sellers yet.</Empty> : (
             <DataTable headings={['Seller', 'City', 'Listings', 'Active', 'Sold', 'Rating', 'Member since', 'Account', 'Actions']}>
               {visibleSellers.map((seller) => (
@@ -86,7 +92,7 @@ export function SellersSection({ profiles, reviews, listings, busyId, onDeleteRe
               ))}
             </DataTable>
           )
-        ) : visibleReviews.length === 0 ? <Empty>No reviews yet.</Empty> : (
+        ) : reviewPage.loading ? <Empty>Searching reviews…</Empty> : visibleReviews.length === 0 ? <Empty>No reviews yet.</Empty> : (
           <DataTable headings={['Rating', 'Review', 'Seller', 'Reviewer', 'Listing', 'Date', '']}>
             {visibleReviews.map((review) => (
               <tr className={rowClass} key={review._id}>
@@ -102,6 +108,7 @@ export function SellersSection({ profiles, reviews, listings, busyId, onDeleteRe
           </DataTable>
         )}
       </Panel>
+      <TablePager hasMore={tab === 'sellers' ? profilePage.hasMore : reviewPage.hasMore} loading={tab === 'sellers' ? profilePage.loading : reviewPage.loading} onPage={setPage} page={page} />
     </Section>
   );
 }

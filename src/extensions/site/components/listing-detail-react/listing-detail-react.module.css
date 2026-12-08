@@ -1,0 +1,4 @@
+.root { --display: flex; width: 100%; min-width: 0; box-sizing: border-box; pointer-events: auto; }
+.fallbackDirection:not([dir]) { direction: ltr; }
+.preview { display: flex; width: 100%; min-width: 0; flex-direction: column; gap: 12px; box-sizing: border-box; padding: 20px; border: 1px solid #e5e7eb; border-radius: 10px; background: #f5f6f7; color: #111827; font-family: Arial, sans-serif; }
+.previewText { display: block; width: 100%; min-height: 24px; padding: 4px 0; color: inherit; font: 600 15px/1.4 Arial, sans-serif; }

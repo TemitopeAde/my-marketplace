@@ -19,7 +19,10 @@ export const GET: APIRoute = async ({ params }) => {
   try {
     const id = cleanText(params.id, 100), [listing, viewerId] = await Promise.all([elevatedGet(COLLECTIONS.listings, id), optionalMemberId()]);
     const isOwner = Boolean(listing && viewerId && listing.sellerId === viewerId);
-    if (!listing || (!PUBLIC_STATUSES.includes(listing.status) && !isOwner)) return json({ error: 'Listing not found' }, 404);
+    if (!listing) return json({ error: 'Listing not found' }, 404);
+    // Sold listings are archived; old links and chats get a clear message instead of the item.
+    if (!isOwner && listing.status === 'SOLD') return json({ error: 'This item has been sold.' }, 404);
+    if (!PUBLIC_STATUSES.includes(listing.status) && !isOwner) return json({ error: 'Listing not found' }, 404);
     if (!isOwner) runInBackground('Count listing view', () => bumpCounter(COLLECTIONS.listings, id, 'views', 1));
     return json({ listing, isOwner, viewerId });
   } catch (error) { return handleError(error); }

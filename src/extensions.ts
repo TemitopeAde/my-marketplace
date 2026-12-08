@@ -32,5 +32,15 @@ import sellerProfileWidget from './extensions/site/widgets/seller-profile-widget
 
 import marketplaceAction from './extensions/dashboard/modals/marketplace-action/marketplace-action.extension.ts';
 
+import marketplaceReact from './extensions/site/components/marketplace-react/marketplace-react.extension.ts';
+
+import listingDetailReact from './extensions/site/components/listing-detail-react/listing-detail-react.extension.ts';
+
+import marketplaceAccountReact from './extensions/site/components/marketplace-account-react/marketplace-account-react.extension.ts';
+
+import sellerProfileReact from './extensions/site/components/seller-profile-react/seller-profile-react.extension.ts';
+
+import addListingReact from './extensions/site/components/add-listing-react/add-listing-react.extension.ts';
+
 export default app()
-  .use(myPage).use(dataCollections).use(marketplaceWidget).use(listingDetailWidget).use(addListingWidget).use(appInstalled).use(paidPlanPurchased).use(paidPlanChanged).use(appRemoved).use(paidPlanAutoRenewalCancelled).use(planConvertedToPaid).use(planReactivated).use(planTransferred).use(marketplaceAccountWidget).use(sellerProfileWidget).use(marketplaceAction);
+  .use(myPage).use(dataCollections).use(marketplaceWidget).use(listingDetailWidget).use(addListingWidget).use(appInstalled).use(paidPlanPurchased).use(paidPlanChanged).use(appRemoved).use(paidPlanAutoRenewalCancelled).use(planConvertedToPaid).use(planReactivated).use(planTransferred).use(marketplaceAccountWidget).use(sellerProfileWidget).use(marketplaceAction).use(marketplaceReact).use(listingDetailReact).use(marketplaceAccountReact).use(sellerProfileReact).use(addListingReact);

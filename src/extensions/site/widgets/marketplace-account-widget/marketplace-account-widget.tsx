@@ -1,10 +1,12 @@
 import { location } from '@wix/site-location';
 import ui from '../../../../lib/marketplace-ui.module.css';
+import { applyWidgetEditorSettings, EDITOR_ATTRIBUTES, EDITOR_COPY_ATTRIBUTES } from '../../../../lib/widget-editor-settings';
 import {
   PAGES, type ListingSummary, api, browserAlertsEnabled, browserAlertsSupported, enableBrowserAlerts, errorMessage, escapeHtml, formatPrice, go, listingImage, listingUrl, promptSignIn,
   queryParam, sellerUrl, timeAgo, watchUnread, ApiClientError,
 } from '../../../../lib/site-client';
 import { bindTiles, listingTile, statusPill } from '../../../../lib/listing-tile';
+import { InfiniteLoader, supportsInfiniteScroll } from '../../../../lib/infinite-scroll';
 
 type Tab = 'inbox' | 'selling' | 'saved' | 'notifications';
 type ConversationRow = {
@@ -17,9 +19,16 @@ type MyListing = ListingSummary & { views?: number; favoriteCount?: number; mess
 const TABS: [Tab, string][] = [['inbox', '💬 Inbox'], ['selling', '🏷️ Selling'], ['saved', '♥ Saved'], ['notifications', '🔔 Updates']];
 const REPLIES = ['Yes, it is still available.', 'Sorry, it has been sold.', 'When would you like to pick it up?', 'Thanks for your interest!'];
 const MESSAGE_POLL_MS = 5000, INBOX_POLL_MS = 20000;
+const SELLING_PAGE_SIZE = 25;
+
+type SellingStats = { active: number; sold: number; views: number; saves: number; chats: number };
+type MyListingsPage = { listings: MyListing[]; hasMore: boolean; nextOffset: number };
 
 /** A member's marketplace hub: conversations with buyers and sellers, their listings, and saved items. */
 class MarketplaceAccountWidget extends HTMLElement {
+  static get observedAttributes() { return [...EDITOR_ATTRIBUTES, ...EDITOR_COPY_ATTRIBUTES]; }
+  attributeChangedCallback() { applyWidgetEditorSettings(this); }
+
   private tab: Tab = 'inbox';
   private activeConversation = '';
   private memberId = '';
@@ -28,13 +37,17 @@ class MarketplaceAccountWidget extends HTMLElement {
   private inboxTimer = 0;
   private messageTimer = 0;
   private stopWatching: (() => void) | null = null;
+  /** Selling tab: loads more of the member's listings as they scroll. */
+  private sellingLoader: InfiniteLoader | null = null;
+  private sellingOffset = 0;
+  private sellingRequest = 0;
 
   connectedCallback() {
     void this.start();
     void location.onChange(() => { if (this.isConnected) void this.start(); });
   }
 
-  disconnectedCallback() { this.stopPolling(); this.stopWatching?.(); }
+  disconnectedCallback() { this.stopPolling(); this.stopWatching?.(); this.sellingLoader?.stop(); }
 
   private $(selector: string) { return this.querySelector<HTMLElement>(selector); }
   private stopPolling() { window.clearInterval(this.inboxTimer); window.clearInterval(this.messageTimer); this.inboxTimer = this.messageTimer = 0; }
@@ -49,13 +62,14 @@ class MarketplaceAccountWidget extends HTMLElement {
     const tab = await queryParam('tab');
     this.tab = TABS.some(([id]) => id === tab) ? tab as Tab : 'inbox';
     this.activeConversation = await queryParam('c');
-    this.innerHTML = `<section class="${ui.root}">
-      <div class="${ui.spread}"><h1 class="${ui.title}">Your Marketplace</h1>
-        <div class="${ui.row}"><button type="button" class="${ui.btn}" data-browse>Browse</button><button type="button" class="${ui.btn} ${ui.primary}" data-sell>+ Create new listing</button></div></div>
+    this.innerHTML = `<section class="${ui.root}" data-widget-root>
+      <div class="${ui.spread}"><h1 class="${ui.title}" data-editor-text="heading">Your Marketplace</h1>
+        <div class="${ui.row}"><button type="button" class="${ui.btn}" data-editor-section="actions" data-browse data-editor-text="browse">Browse</button><button type="button" class="${ui.btn} ${ui.primary}" data-editor-section="actions" data-sell data-editor-text="create-listing">+ Create new listing</button></div></div>
       <div class="${ui.tabs}" role="tablist">${TABS.map(([id, label]) => `<button type="button" role="tab" class="${ui.tab}" data-tab="${id}" aria-selected="${id === this.tab}">${label}<span data-tab-count="${id}"></span></button>`).join('')}</div>
       <p class="${ui.status}" data-status role="status" aria-live="polite"></p>
       <div data-panel><div class="${ui.state}">Loading…</div></div>
     </section>`;
+    applyWidgetEditorSettings(this);
     this.$('[data-browse]')?.addEventListener('click', () => go(PAGES.browse));
     this.$('[data-sell]')?.addEventListener('click', () => go(PAGES.sell));
     this.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((button) => button.addEventListener('click', () => {
@@ -73,6 +87,8 @@ class MarketplaceAccountWidget extends HTMLElement {
 
   private async showTab() {
     this.stopPolling();
+    this.sellingLoader?.stop();
+    this.sellingRequest++;
     this.setStatus('');
     try {
       if (this.tab === 'inbox') await this.showInbox();
@@ -220,20 +236,78 @@ class MarketplaceAccountWidget extends HTMLElement {
   // ──────────────────────────── Selling ────────────────────────────
 
   private async showSelling() {
-    const data = await api<{ listings: MyListing[] }>('/api/listings?mine=1&limit=50');
+    const request = ++this.sellingRequest;
+    this.sellingOffset = 0;
+    // Totals cover every listing; the list itself arrives a page at a time.
+    const [stats, first] = await Promise.all([
+      api<{ stats: SellingStats }>('/api/listings/stats').then((data) => data.stats).catch(() => null),
+      this.fetchMyListings(),
+    ]);
     const panel = this.$('[data-panel]');
-    if (!panel) return;
-    const listings = data.listings;
-    const sum = (key: 'views' | 'favoriteCount' | 'messageCount') => listings.reduce((total, item) => total + (item[key] ?? 0), 0);
-    const active = listings.filter((item) => item.status === 'ACTIVE').length, sold = listings.filter((item) => item.status === 'SOLD').length;
+    if (!panel || request !== this.sellingRequest) return;
+    const value = (key: keyof SellingStats) => (stats ? stats[key].toLocaleString() : '—');
     panel.innerHTML = `
       <div class="${ui.statsRow}">
-        ${[['Active', active], ['Sold', sold], ['Listing views', sum('views')], ['Saves', sum('favoriteCount')], ['Chats', sum('messageCount')]].map(([label, value]) => `<div class="${ui.card} ${ui.stat}"><span class="${ui.muted}">${label}</span><strong>${value}</strong></div>`).join('')}
+        ${[['Active', value('active')], ['Sold', value('sold')], ['Listing views', value('views')], ['Saves', value('saves')], ['Chats', value('chats')]].map(([label, stat]) => `<div class="${ui.card} ${ui.stat}"><span class="${ui.muted}">${label}</span><strong>${stat}</strong></div>`).join('')}
       </div>
-      ${listings.length ? `<div class="${ui.card}">${listings.map((item) => this.manageRow(item)).join('')}</div>` : `<div class="${ui.card} ${ui.state}">You haven't listed anything yet. <p style="margin-top:12px"><button type="button" class="${ui.btn} ${ui.primary}" data-first-listing>Create your first listing</button></p></div>`}`;
+      ${first.listings.length ? `<div class="${ui.card}" data-selling-list></div>
+        <div data-selling-sentinel aria-hidden="true"></div>
+        <div class="${ui.state}" data-selling-more-wrap hidden><button type="button" class="${ui.btn}" data-selling-more>Load more</button></div>` : `<div class="${ui.card} ${ui.state}">You haven't listed anything yet. <p style="margin-top:12px"><button type="button" class="${ui.btn} ${ui.primary}" data-first-listing>Create your first listing</button></p></div>`}`;
     this.$('[data-first-listing]')?.addEventListener('click', () => go(PAGES.sell));
-    panel.querySelectorAll<HTMLAnchorElement>('[data-nav]').forEach((link) => link.addEventListener('click', (event) => { event.preventDefault(); go(link.getAttribute('href') ?? PAGES.browse); }));
-    panel.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((button) => button.addEventListener('click', () => void this.listingAction(button)));
+    if (!first.listings.length) return;
+    this.appendMyListings(first);
+    this.sellingLoader?.stop();
+    this.sellingLoader = new InfiniteLoader(this.$('[data-selling-sentinel]') as HTMLElement, () => this.loadMoreMyListings(request));
+    this.sellingLoader.start(first.hasMore);
+    this.$('[data-selling-more]')?.addEventListener('click', () => void this.sellingLoader?.next());
+  }
+
+  private fetchMyListings() {
+    const params = new URLSearchParams({ mine: '1', limit: String(SELLING_PAGE_SIZE), offset: String(this.sellingOffset) });
+    return api<MyListingsPage>(`/api/listings?${params}`);
+  }
+
+  /** Next page for infinite scrolling; null when the tab was re-rendered meanwhile. */
+  private async loadMoreMyListings(request: number): Promise<boolean | null> {
+    try {
+      const page = await this.fetchMyListings();
+      if (request !== this.sellingRequest) return null;
+      this.appendMyListings(page);
+      return page.hasMore;
+    } catch (error) {
+      if (request !== this.sellingRequest) return null;
+      this.setStatus(errorMessage(error, 'Unable to load more listings.'), 'error');
+      const wrap = this.$('[data-selling-more-wrap]');
+      if (wrap) wrap.hidden = false; // Let the member retry.
+      throw error;
+    }
+  }
+
+  /** Appends rows and wires only the new ones, so earlier rows never get duplicate handlers. */
+  private appendMyListings(page: MyListingsPage) {
+    const list = this.$('[data-selling-list]');
+    if (!list) return;
+    list.append(this.wireRows(page.listings.map((item) => this.manageRow(item)).join('')));
+    this.sellingOffset = page.nextOffset;
+    const wrap = this.$('[data-selling-more-wrap]');
+    if (wrap) wrap.hidden = !page.hasMore || supportsInfiniteScroll();
+  }
+
+  /** Turns row markup into wired DOM nodes. */
+  private wireRows(html: string): DocumentFragment {
+    const template = document.createElement('template');
+    template.innerHTML = html;
+    template.content.querySelectorAll<HTMLAnchorElement>('[data-nav]').forEach((link) => link.addEventListener('click', (event) => { event.preventDefault(); go(link.getAttribute('href') ?? PAGES.browse); }));
+    template.content.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((button) => button.addEventListener('click', () => void this.listingAction(button)));
+    return template.content;
+  }
+
+  private async refreshSellingStats() {
+    try {
+      const { stats } = await api<{ stats: SellingStats }>('/api/listings/stats');
+      const values = [stats.active, stats.sold, stats.views, stats.saves, stats.chats];
+      this.querySelectorAll(`.${ui.statsRow} strong`).forEach((cell, index) => { cell.textContent = values[index]?.toLocaleString() ?? '—'; });
+    } catch { /* keep the previous totals */ }
   }
 
   private manageRow(item: MyListing): string {
@@ -263,9 +337,17 @@ class MarketplaceAccountWidget extends HTMLElement {
     if (action === 'DELETE' && !window.confirm('Delete this listing permanently? Buyers will no longer be able to see it.')) return;
     button.disabled = true;
     try {
-      if (action === 'DELETE') await api(`/api/listings/${encodeURIComponent(id)}`, { method: 'DELETE' });
-      else await api(`/api/listings/${encodeURIComponent(id)}`, { method: 'PATCH', body: { action } });
-      await this.showSelling();
+      // Update just this row, so a member deep in a long list keeps their place.
+      const row = button.closest(`.${ui.manageRow}`);
+      if (action === 'DELETE') {
+        await api(`/api/listings/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        row?.remove();
+        this.sellingOffset = Math.max(0, this.sellingOffset - 1);
+      } else {
+        const { listing } = await api<{ listing: MyListing }>(`/api/listings/${encodeURIComponent(id)}`, { method: 'PATCH', body: { action } });
+        if (row) row.replaceWith(this.wireRows(this.manageRow(listing)));
+      }
+      void this.refreshSellingStats();
       this.setStatus(action === 'DELETE' ? 'Listing deleted.' : 'Listing updated.', 'success');
     } catch (error) { this.setStatus(errorMessage(error, 'Unable to update the listing.'), 'error'); button.disabled = false; }
   }

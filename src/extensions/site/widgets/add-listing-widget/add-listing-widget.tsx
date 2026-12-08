@@ -1,4 +1,5 @@
 import ui from '../../../../lib/marketplace-ui.module.css';
+import { applyWidgetEditorSettings, EDITOR_ATTRIBUTES, EDITOR_COPY_ATTRIBUTES } from '../../../../lib/widget-editor-settings';
 import { listingDetailsSchema, listingInputSchema } from '../../../../lib/validation';
 import { maxListingImageSize, maxListingImages, uploadListingImages } from '../../../../lib/upload-listing-images';
 import { PAGES, type Place, api, currentPosition, errorMessage, escapeHtml, geocode, go, listingUrl, loadCategories, promptSignIn, queryParam, ApiClientError } from '../../../../lib/site-client';
@@ -14,6 +15,9 @@ type Me = { signedIn: boolean; marketplace?: { defaultCurrency: string; requireA
 
 /** Create a listing, or edit one with /sell?edit=<listingId>. */
 class AddListingWidget extends HTMLElement {
+  static get observedAttributes() { return [...EDITOR_ATTRIBUTES, ...EDITOR_COPY_ATTRIBUTES]; }
+  attributeChangedCallback() { applyWidgetEditorSettings(this); }
+
   private photos: Photo[] = [];
   private editing: EditableListing | null = null;
   /** Position from the device's GPS, kept until the seller edits the address fields. */
@@ -29,7 +33,8 @@ class AddListingWidget extends HTMLElement {
   }
 
   async render() {
-    this.innerHTML = `<section class="${ui.root}"><div class="${ui.state}">Loading…</div></section>`;
+    this.innerHTML = `<section class="${ui.root}" data-widget-root><div class="${ui.state}">Loading…</div></section>`;
+    applyWidgetEditorSettings(this);
     const root = this.firstElementChild as HTMLElement;
     const editId = await queryParam('edit');
     const [categories, me] = await Promise.all([loadCategories(), api<Me>('/api/me').catch((): Me => ({ signedIn: false }))]);
@@ -58,7 +63,7 @@ class AddListingWidget extends HTMLElement {
     const option = (value: string, label: string, selected?: string) => `<option value="${escapeHtml(value)}" ${value === selected ? 'selected' : ''}>${escapeHtml(label)}</option>`;
     root.innerHTML = `<div class="${ui.card} ${ui.pad}" style="max-width:720px;margin:0 auto">
       <form class="${ui.stack}" data-form novalidate>
-        <div><h1 class="${ui.title}">${listing ? 'Edit listing' : 'Item for sale'}</h1>
+        <div><h1 class="${ui.title}" data-editor-text="heading">${listing ? 'Edit listing' : 'Item for sale'}</h1>
           <p class="${ui.muted}">${listing ? 'Update your listing details.' : me.marketplace?.requireApproval ? 'New listings are reviewed before they appear in the marketplace.' : 'Your listing appears in the marketplace as soon as you publish it.'}</p></div>
         <div class="${ui.field}">Photos · ${maxListingImages} max
           <div class="${ui.previews}" data-previews></div>
@@ -84,12 +89,13 @@ class AddListingWidget extends HTMLElement {
         <label class="${ui.field}">Delivery<select class="${ui.select}" name="deliveryMethod">${[['PICKUP', 'Local pickup only'], ['SHIPPING', 'Shipping only'], ['BOTH', 'Pickup or shipping']].map(([value, label]) => option(value, label, listing?.deliveryMethod ?? 'PICKUP')).join('')}</select></label>
         <p class="${ui.status}" data-status role="status" aria-live="polite"></p>
         <div class="${ui.row}">
-          <button type="submit" class="${ui.btn} ${ui.primary}">${listing ? 'Save changes' : 'Publish'}</button>
-          <button type="button" class="${ui.btn}" data-cancel>Cancel</button>
+          <button type="submit" class="${ui.btn} ${ui.primary}" data-editor-text="submit">${listing ? 'Save changes' : 'Publish'}</button>
+          <button type="button" class="${ui.btn}" data-cancel data-editor-text="cancel">Cancel</button>
         </div>
       </form>
     </div>`;
 
+    applyWidgetEditorSettings(this);
     this.renderPreviews();
     this.$('[data-files]')?.addEventListener('change', (event) => this.addFiles(event.currentTarget as HTMLInputElement));
     this.$('[data-cancel]')?.addEventListener('click', () => go(listing ? listingUrl(listing._id) : PAGES.browse));

@@ -60,7 +60,10 @@ export async function queryAdminTable<T>(collectionId: string, params: TableQuer
   const term = params.search?.trim();
   if (term && params.searchField) query = query.contains(params.searchField, term);
   for (const [field, value] of Object.entries(params.filters ?? {})) {
-    if (value !== undefined && value !== '') query = query.eq(field, value);
+    if (value === undefined || value === '') continue;
+    if (field === 'status' && value === 'DRAFT') query = query.and(items.filter().eq('status', 'DRAFT').or(items.filter().isEmpty('status')));
+    else if (collectionId === COLLECTIONS.reports && field === 'status' && value === 'OPEN') query = query.and(items.filter().eq('status', 'OPEN').or(items.filter().isEmpty('status')));
+    else query = query.eq(field, value);
   }
   if (params.dateField && params.fromDate) query = query.ge(params.dateField, new Date(`${params.fromDate}T00:00:00`));
   if (params.dateField && params.toDate) query = query.le(params.dateField, new Date(`${params.toDate}T23:59:59`));

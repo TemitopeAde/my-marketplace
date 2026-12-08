@@ -22,7 +22,7 @@ export function ConversationsSection({ conversations, listings }: Props) {
     search, searchField, sortBy: '_updatedDate', sortOrder, page, pageSize: 25,
   });
 
-  const selected = conversations.find((conversation) => conversation._id === selectedId) ?? null;
+  const selected = visible.find((conversation) => conversation._id === selectedId) ?? null;
 
   useEffect(() => {
     if (!selectedId) return;
@@ -58,7 +58,7 @@ export function ConversationsSection({ conversations, listings }: Props) {
               {visible.map((conversation) => (
                 <li key={conversation._id}>
                   <button
-                    className={cn('block w-full border-b px-4 py-3 text-left transition last:border-0 hover:bg-muted/50', selectedId === conversation._id && 'bg-muted')}
+                    className={cn('block w-full cursor-pointer border-b px-4 py-3 text-left transition last:border-0 hover:bg-muted/50', selectedId === conversation._id && 'bg-muted')}
                     onClick={() => setSelectedId(conversation._id)}
                     type="button"
                   >

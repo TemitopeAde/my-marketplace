@@ -1,6 +1,6 @@
 import { useEffect, useState, type FC } from 'react';
 import { dashboard } from '@wix/dashboard';
-import { WixDesignSystemProvider, Box, Button, CustomModalLayout, FormField, Input, Dropdown } from '@wix/design-system';
+import { WixDesignSystemProvider, Box, CustomModalLayout, FormField, Input, Dropdown } from '@wix/design-system';
 import '@wix/design-system/styles.global.css';
 import config from './marketplace-action.config.ts';
 

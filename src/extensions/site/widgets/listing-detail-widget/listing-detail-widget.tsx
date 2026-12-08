@@ -1,4 +1,5 @@
 import ui from '../../../../lib/marketplace-ui.module.css';
+import { applyWidgetEditorSettings, EDITOR_ATTRIBUTES, EDITOR_COPY_ATTRIBUTES } from '../../../../lib/widget-editor-settings';
 import {
   CONDITION_LABELS, DELIVERY_LABELS, PAGES, type ListingSummary, accountUrl, api, errorMessage, escapeHtml, formatPrice, go,
   formatDistance, loadCategories, loadSearchArea, mapEmbedUrl, pageId, pageUrl, sellerUrl, stars, timeAgo, withSignIn,
@@ -19,6 +20,9 @@ const QUICK_MESSAGES = ['Hi, is this still available?', 'Is the price negotiable
 const REPORT_REASONS: [string, string][] = [['SCAM', 'Scam or fraud'], ['PROHIBITED_ITEM', 'Prohibited item'], ['MISLEADING', 'Misleading or inaccurate'], ['WRONG_CATEGORY', 'Wrong category'], ['DUPLICATE', 'Duplicate listing'], ['OFFENSIVE', 'Offensive content'], ['OTHER', 'Something else']];
 
 class ListingDetailWidget extends HTMLElement {
+  static get observedAttributes() { return [...EDITOR_ATTRIBUTES, ...EDITOR_COPY_ATTRIBUTES]; }
+  attributeChangedCallback() { applyWidgetEditorSettings(this); }
+
   private saved = new Set<string>();
 
   connectedCallback() {
@@ -35,7 +39,8 @@ class ListingDetailWidget extends HTMLElement {
   }
 
   async render() {
-    this.innerHTML = `<section class="${ui.root}"><div class="${ui.state}">Loading listing…</div></section>`;
+    this.innerHTML = `<section class="${ui.root}" data-widget-root><div class="${ui.state}">Loading listing…</div></section>`;
+    applyWidgetEditorSettings(this);
     const root = this.firstElementChild as HTMLElement;
     const listingId = await pageId('listing');
     if (!listingId) { root.innerHTML = `<div class="${ui.state}" role="alert">This page needs a listing link. <a href="${PAGES.browse}">Browse the marketplace</a></div>`; return; }
@@ -55,7 +60,7 @@ class ListingDetailWidget extends HTMLElement {
     const where = listing.location || [listing.city, listing.country].filter(Boolean).join(', ');
 
     root.innerHTML = `
-      <div class="${ui.row}" style="margin-bottom:12px"><a href="${PAGES.browse}" data-back>← Back to Marketplace</a></div>
+      <div class="${ui.row}" style="margin-bottom:12px"><a href="${PAGES.browse}" data-back data-editor-text="back">← Back to Marketplace</a></div>
       <div class="${ui.detail}">
         <div>
           ${images.length ? `<img class="${ui.mainImage}" data-main src="${escapeHtml(images[0])}" alt="${escapeHtml(listing.title ?? 'Listing photo')}"/>` : `<div class="${ui.mainImage} ${ui.state}">No photos</div>`}
@@ -80,7 +85,7 @@ class ListingDetailWidget extends HTMLElement {
             <p class="${ui.description}">${escapeHtml(listing.description ?? '')}</p>
           </div>
           ${this.locationCard(listing, where)}
-          <div class="${ui.card} ${ui.pad} ${ui.stack}" data-seller>
+          <div class="${ui.card} ${ui.pad} ${ui.stack}" data-seller data-editor-section="profile">
             <h2 class="${ui.sectionTitle}">Seller information</h2>
             <a class="${ui.sellerCard}" href="${escapeHtml(sellerUrl(listing.sellerId ?? ''))}" data-nav style="color:inherit;text-decoration:none">
               ${avatar(listing.sellerName ?? 'Seller', listing.sellerPhoto)}
@@ -92,6 +97,7 @@ class ListingDetailWidget extends HTMLElement {
       <h2 class="${ui.sectionTitle}" style="margin-top:28px !important" data-similar-title hidden>Similar items</h2>
       <div class="${ui.grid}" data-similar></div>`;
 
+    applyWidgetEditorSettings(this);
     this.bindCommon(listing);
     if (isOwner) this.bindOwner(listing); else this.bindBuyer(listing);
     void this.loadSellerSummary(listing.sellerId);
@@ -116,13 +122,13 @@ class ListingDetailWidget extends HTMLElement {
         <strong>💬 Send seller a message</strong>
         <div class="${ui.row}">${QUICK_MESSAGES.map((text) => `<button type="button" class="${ui.chip}" data-quick="${escapeHtml(text)}">${escapeHtml(text)}</button>`).join('')}</div>
         <textarea class="${ui.textarea}" data-message maxlength="2000" style="min-height:64px" aria-label="Message to seller">${escapeHtml(QUICK_MESSAGES[0])}</textarea>
-        <button type="button" class="${ui.btn} ${ui.primary} ${ui.block}" data-send>Send</button>
+        <button type="button" class="${ui.btn} ${ui.primary} ${ui.block}" data-editor-section="actions" data-send data-editor-text="contact-seller">Send</button>
       </div>` : `<p class="${ui.muted}">${listing.status === 'SOLD' ? 'This item has been sold.' : 'This listing is not available.'}</p>`;
     return `${messageBox}
       <div class="${ui.row}">
-        <button type="button" class="${ui.btn}" data-save aria-pressed="${isSaved}">${isSaved ? '♥ Saved' : '♡ Save'}</button>
+        <button type="button" class="${ui.btn}" data-editor-section="actions" data-save data-editor-text="save" aria-pressed="${isSaved}">${isSaved ? '♥ Saved' : '♡ Save'}</button>
         <button type="button" class="${ui.btn}" data-share>↗ Share</button>
-        <button type="button" class="${ui.btn}" data-report-toggle>⚑ Report</button>
+        <button type="button" class="${ui.btn}" data-editor-section="actions" data-report-toggle data-editor-text="report">⚑ Report</button>
       </div>
       <form class="${ui.dialog}" data-report hidden>
         <strong>Why are you reporting this listing?</strong>
@@ -189,7 +195,7 @@ class ListingDetailWidget extends HTMLElement {
       try {
         await withSignIn(() => api('/api/favorites', { method: wasSaved ? 'DELETE' : 'POST', body: { listingId: listing._id } }));
         if (wasSaved) this.saved.delete(listing._id); else this.saved.add(listing._id);
-        saveButton.textContent = wasSaved ? '♡ Save' : '♥ Saved';
+        saveButton.textContent = this.getAttribute('editor-copy-save') || (wasSaved ? '♡ Save' : '♥ Saved');
         saveButton.setAttribute('aria-pressed', String(!wasSaved));
       } catch (error) { this.setStatus(errorMessage(error, 'Unable to update saved items.'), 'error'); }
       finally { saveButton.disabled = false; }

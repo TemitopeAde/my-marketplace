@@ -1,55 +1,13 @@
-import React, { type FC, useState, useEffect, useCallback } from 'react';
-import { widget } from '@wix/editor';
-import {
-  SidePanel,
-  WixDesignSystemProvider,
-  Input,
-  FormField,
-  SectionHelper,
-} from '@wix/design-system';
-import '@wix/design-system/styles.global.css';
+import Panel from '../widget-settings-panel';
 
-const SITE_WIDGETS_DOCS = 'https://dev.wix.com/docs/wix-cli/guides/extensions/site-extensions/site-widgets/site-widget-extension-files-and-code';
-
-const Panel: FC = () => {
-  const [displayName, setDisplayName] = useState<string>('');
-
-  useEffect(() => {
-    widget.getProp('display-name')
-      .then(displayName => setDisplayName(displayName || `Your Widget's Title`))
-      .catch(error => console.error('Failed to fetch display-name:', error));
-  }, [setDisplayName]);
-
-  const handleDisplayNameChange = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
-    const newDisplayName = event.target.value;
-    setDisplayName(newDisplayName);
-    widget.setProp('display-name', newDisplayName);
-  }, [setDisplayName]);
-
-  return (
-    <WixDesignSystemProvider>
-      <SidePanel width="300" height="100vh">
-        <SidePanel.Content noPadding stretchVertically>
-          <SidePanel.Field>
-            <FormField label="Display Name">
-              <Input
-                type="text"
-                value={displayName}
-                onChange={handleDisplayNameChange}
-                aria-label="Display Name"
-              />
-            </FormField>
-          </SidePanel.Field>
-        </SidePanel.Content>
-        <SidePanel.Footer noPadding>
-          <SectionHelper fullWidth border="topBottom">
-            Learn more about <a href={SITE_WIDGETS_DOCS} target="_blank" rel="noopener noreferrer" title="Site Widget docs">Site Widgets</a>
-          </SectionHelper>
-        </SidePanel.Footer>
-      </SidePanel>
-    </WixDesignSystemProvider>
-  );
-};
-
-export default Panel;
-
+export default function WidgetPanel() {
+  return <Panel widgetTitle="Marketplace" sections={[
+    { key: 'editor-copy-heading', label: 'Results heading', fallback: "Today's picks" },
+    { key: 'editor-copy-search-placeholder', label: 'Search placeholder', fallback: 'Search Marketplace' },
+    { key: 'editor-copy-create-listing', label: 'Create listing button', fallback: '+ Create new listing' },
+    { key: 'editor-copy-inbox', label: 'Inbox button', fallback: '💬 Inbox' },
+    { key: 'editor-copy-account', label: 'Account button', fallback: 'Your listings' },
+    { key: 'editor-show-search', label: 'Show search bar', fallback: 'true', type: 'toggle' },
+    { key: 'editor-show-filters', label: 'Show filters', fallback: 'true', type: 'toggle' },
+  ]} />;
+}

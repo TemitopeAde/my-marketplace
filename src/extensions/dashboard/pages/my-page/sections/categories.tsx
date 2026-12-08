@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { slugify, type AdminCategory, type AdminListing } from '../data';
-import { ConfirmButton, DataTable, Empty, Field, Panel, Section, TextInput, Toggle, cellClass, rowClass } from '../ui';
+import { COLLECTIONS, slugify, type AdminCategory, type AdminListing } from '../data';
+import { ConfirmButton, DataTable, Empty, Field, Panel, Section, TablePager, TextInput, Toggle, cellClass, rowClass, useServerTable } from '../ui';
 
 type Draft = { title: string; icon: string; sortOrder: string };
 
@@ -11,13 +11,18 @@ type Props = {
   busyId: string | null;
   onCreate: (values: Partial<AdminCategory>) => Promise<void>;
   onUpdate: (category: AdminCategory, changes: Partial<AdminCategory>) => Promise<void>;
-  onDelete: (category: AdminCategory) => void;
+  onDelete: (category: AdminCategory) => Promise<void>;
 };
 
 export function CategoriesSection({ categories, listings, busyId, onCreate, onUpdate, onDelete }: Props) {
   const [draft, setDraft] = useState<Draft>({ title: '', icon: '', sortOrder: '' });
   const [editing, setEditing] = useState<{ id: string } & Draft | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [enabledFilter, setEnabledFilter] = useState('ALL');
+  const [sortOrder, setSortOrder] = useState<'ASC' | 'DESC'>('ASC');
+  const [page, setPage] = useState(0);
+  const { items: visibleCategories, loading, hasMore, refresh } = useServerTable<AdminCategory>(COLLECTIONS.categories, { search, searchField: 'title', sortBy: 'sortOrder', sortOrder, page, pageSize: 25, filters: enabledFilter === 'ALL' ? {} : { enabled: enabledFilter === 'ENABLED' } });
 
   const usage = (slug?: string) => listings.filter((listing) => listing.categoryId === slug).length;
 
@@ -30,6 +35,7 @@ export function CategoriesSection({ categories, listings, busyId, onCreate, onUp
     setError(null);
     const nextOrder = draft.sortOrder ? Number(draft.sortOrder) : Math.max(0, ...categories.filter((c) => (c.sortOrder ?? 0) < 99).map((c) => c.sortOrder ?? 0)) + 1;
     await onCreate({ title, slug, icon: draft.icon.trim(), sortOrder: nextOrder, enabled: true });
+    refresh();
     setDraft({ title: '', icon: '', sortOrder: '' });
   }
 
@@ -52,12 +58,13 @@ export function CategoriesSection({ categories, listings, busyId, onCreate, onUp
         </form>
       </Panel>
 
+      <div className="flex flex-wrap gap-2"><TextInput aria-label="Search categories" className="sm:w-72" onChange={(event) => { setSearch(event.target.value); setPage(0); }} placeholder="Search categories" type="search" value={search} /><select aria-label="Filter categories by enabled state" className="rounded-lg border border-input bg-background px-3 py-2 text-sm" onChange={(event) => { setEnabledFilter(event.target.value); setPage(0); }} value={enabledFilter}><option value="ALL">All categories</option><option value="ENABLED">Enabled</option><option value="DISABLED">Disabled</option></select><button className="cursor-pointer rounded-lg border px-3 text-sm" onClick={() => setSortOrder(sortOrder === 'ASC' ? 'DESC' : 'ASC')} type="button">{sortOrder === 'ASC' ? 'Order ↑' : 'Order ↓'}</button></div>
       <Panel padded={false}>
-        {categories.length === 0 ? (
+        {loading ? <p className="p-6 text-center text-sm text-muted-foreground">Searching categories…</p> : visibleCategories.length === 0 ? (
           <Empty>No categories yet.</Empty>
         ) : (
           <DataTable headings={['Order', 'Category', 'Slug', 'Listings', 'Enabled', 'Actions']}>
-            {categories.map((category) => {
+            {visibleCategories.map((category) => {
               const busy = busyId === category._id;
               const isEditing = editing?.id === category._id;
               const used = usage(category.slug);
@@ -79,20 +86,20 @@ export function CategoriesSection({ categories, listings, busyId, onCreate, onUp
                   <td className={`${cellClass} font-mono text-xs text-muted-foreground`}>{category.slug}</td>
                   <td className={cellClass}>{used}</td>
                   <td className={cellClass}>
-                    <Toggle checked={category.enabled !== false} disabled={busy} label={`Enable ${category.title}`} onChange={(enabled) => void onUpdate(category, { enabled })} />
+                    <Toggle checked={category.enabled !== false} disabled={busy} label={`Enable ${category.title}`} onChange={(enabled) => void onUpdate(category, { enabled }).then(refresh)} />
                   </td>
                   <td className={cellClass}>
                     <div className="flex gap-1">
                       {isEditing ? (
                         <>
-                          <Button disabled={busy} onClick={() => void saveEdit(category)} size="sm" type="button">Save</Button>
+                          <Button disabled={busy} onClick={() => void saveEdit(category).then(refresh)} size="sm" type="button">Save</Button>
                           <Button onClick={() => setEditing(null)} size="sm" type="button" variant="ghost">Cancel</Button>
                         </>
                       ) : (
                         <>
                           <Button disabled={busy} onClick={() => setEditing({ id: category._id, title: category.title ?? '', icon: category.icon ?? '', sortOrder: String(category.sortOrder ?? '') })} size="sm" type="button" variant="ghost">Edit</Button>
                           {used === 0 ? (
-                            <ConfirmButton confirmLabel="Delete?" disabled={busy} label="Delete" onConfirm={() => onDelete(category)} />
+                            <ConfirmButton confirmLabel="Delete?" disabled={busy} label="Delete" onConfirm={() => void onDelete(category).then(refresh)} />
                           ) : (
                             <span className="self-center px-2 text-xs text-muted-foreground" title="Move or delete its listings first, or disable it instead">In use</span>
                           )}
@@ -106,6 +113,7 @@ export function CategoriesSection({ categories, listings, busyId, onCreate, onUp
           </DataTable>
         )}
       </Panel>
+      <TablePager hasMore={hasMore} loading={loading} onPage={setPage} page={page} />
     </Section>
   );
 }

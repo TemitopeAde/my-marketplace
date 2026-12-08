@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { dashboard } from '@wix/dashboard';
+import { Toaster, toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import type { ListingStatus } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -35,8 +35,10 @@ type Data = {
 
 const emptyData: Data = { listings: [], categories: [], reports: [], conversations: [], profiles: [], reviews: [], settings: null, auditLog: [] };
 
-const toast = (message: string, type: 'success' | 'error' = 'success') =>
-  dashboard.showToast({ message, type, timeout: type === 'error' ? 'none' : 'normal' });
+const notify = (message: string, type: 'success' | 'error' = 'success') => {
+  if (type === 'error') toast.error(message, { duration: 8000 });
+  else toast.success(message);
+};
 
 export default function DashboardPage() {
   const [data, setData] = useState<Data>(emptyData);
@@ -75,9 +77,9 @@ export default function DashboardPage() {
     try {
       await action();
       try { await createAuditLog(success, id); } catch (error) { console.warn('Unable to record dashboard activity', error); }
-      toast(success);
+      notify(success);
     } catch (error) {
-      toast(`${failure}: ${errorMessage(error, 'unexpected error')}`, 'error');
+      notify(`${failure}: ${errorMessage(error, 'unexpected error')}`, 'error');
     } finally {
       setBusyId(null);
     }
@@ -103,12 +105,12 @@ export default function DashboardPage() {
       if (values.status && values.status !== existing.status) saved = await setListingStatus(saved, values.status, values.rejectionReason);
       replaceListing(saved);
       try { await createAuditLog('Listing saved', existing._id, 'Listing'); } catch (error) { console.warn('Unable to record dashboard activity', error); }
-      toast('Listing saved');
+      notify('Listing saved');
     } else {
       const created = await createListing(values);
       setData((current) => ({ ...current, listings: [created, ...current.listings] }));
       try { await createAuditLog('Listing created', created._id, 'Listing'); } catch (error) { console.warn('Unable to record dashboard activity', error); }
-      toast('Listing created');
+      notify('Listing created');
     }
     setEditor(null);
   }
@@ -247,8 +249,8 @@ export default function DashboardPage() {
       case 'reports':
         return (
           <ReportsSection
-            busyId={busyId} listings={data.listings} onArchiveListing={(listing, report) => void archiveReported(listing, report)}
-            onOpenListing={openListing} onResolve={(report, status, resolution) => void resolveReport(report, status, resolution)} onSaveNotes={saveReportNotes} reports={data.reports}
+            busyId={busyId} listings={data.listings} onArchiveListing={(listing, report) => archiveReported(listing, report)}
+            onOpenListing={openListing} onResolve={(report, status, resolution) => resolveReport(report, status, resolution)} onSaveNotes={saveReportNotes} reports={data.reports}
           />
         );
       case 'conversations':
@@ -257,7 +259,7 @@ export default function DashboardPage() {
         return (
           <CategoriesSection
             busyId={busyId} categories={data.categories} listings={data.listings}
-            onCreate={addCategory} onDelete={(category) => void removeCategory(category)} onUpdate={editCategory}
+            onCreate={addCategory} onDelete={removeCategory} onUpdate={editCategory}
           />
         );
       case 'sellers':
@@ -272,12 +274,13 @@ export default function DashboardPage() {
       case 'settings':
         return <SettingsSection onSave={storeSettings} settings={data.settings} />;
       case 'activity':
-        return <AuditLogSection entries={data.auditLog} />;
+        return <AuditLogSection />;
     }
   }
 
   return (
     <main className="min-h-screen bg-muted/40 px-5 py-8 text-foreground sm:px-8">
+      <Toaster position="top-right" richColors closeButton />
       <div className="mx-auto max-w-7xl space-y-6">
         <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
@@ -306,7 +309,7 @@ export default function DashboardPage() {
                     <button
                       aria-current={section === item.id ? 'page' : undefined}
                       className={cn(
-                        'flex w-full items-center justify-between gap-3 whitespace-nowrap rounded-lg px-3 py-2 text-left text-sm transition',
+                        'flex w-full cursor-pointer items-center justify-between gap-3 whitespace-nowrap rounded-lg px-3 py-2 text-left text-sm transition',
                         section === item.id ? 'bg-primary text-primary-foreground' : 'hover:bg-muted',
                       )}
                       onClick={() => navigate(item.id)}
@@ -328,8 +331,8 @@ export default function DashboardPage() {
               <div className="hidden rounded-xl bg-amber-50 p-4 text-sm ring-1 ring-amber-200 lg:block">
                 <p className="font-medium text-amber-900">Needs attention</p>
                 <ul className="mt-2 space-y-1 text-amber-800">
-                  {counts.pending > 0 ? <li><button className="hover:underline" onClick={() => navigate('listings', 'PENDING')} type="button">{counts.pending} listing{counts.pending === 1 ? '' : 's'} to approve</button></li> : null}
-                  {counts.openReports > 0 ? <li><button className="hover:underline" onClick={() => navigate('reports')} type="button">{counts.openReports} open report{counts.openReports === 1 ? '' : 's'}</button></li> : null}
+                  {counts.pending > 0 ? <li><button className="cursor-pointer hover:underline" onClick={() => navigate('listings', 'PENDING')} type="button">{counts.pending} listing{counts.pending === 1 ? '' : 's'} to approve</button></li> : null}
+                  {counts.openReports > 0 ? <li><button className="cursor-pointer hover:underline" onClick={() => navigate('reports')} type="button">{counts.openReports} open report{counts.openReports === 1 ? '' : 's'}</button></li> : null}
                 </ul>
               </div>
             ) : null}

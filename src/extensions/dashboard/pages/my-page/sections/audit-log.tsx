@@ -3,7 +3,7 @@ import { COLLECTIONS, type AdminAuditEntry } from '../data';
 import { formatDate } from '../data';
 import { DataTable, Empty, Panel, Section, SortButton, TablePager, TextInput, cellClass, rowClass, useServerTable } from '../ui';
 
-export function AuditLogSection({ entries }: { entries: AdminAuditEntry[] }) {
+export function AuditLogSection() {
   const [search, setSearch] = useState('');
   const [searchField, setSearchField] = useState('label');
   const [sortOrder, setSortOrder] = useState<'ASC' | 'DESC'>('DESC');

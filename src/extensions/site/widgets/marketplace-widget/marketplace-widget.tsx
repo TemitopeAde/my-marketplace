@@ -1,4 +1,5 @@
 import ui from '../../../../lib/marketplace-ui.module.css';
+import { applyWidgetEditorSettings, EDITOR_ATTRIBUTES, EDITOR_COPY_ATTRIBUTES } from '../../../../lib/widget-editor-settings';
 import {
   PAGES, type ListingSummary, type SearchArea, accountUrl, api, currentPosition, errorMessage, escapeHtml, geocode, go, loadCategories, loadSearchArea, queryParam, saveSearchArea, watchUnread,
 } from '../../../../lib/site-client';
@@ -13,6 +14,9 @@ const PAGE_SIZE = 24;
 
 /** Browse feed: search, category chips, filters, sorting, infinite scrolling, save hearts. */
 class MarketplaceWidget extends HTMLElement {
+  static get observedAttributes() { return [...EDITOR_ATTRIBUTES, ...EDITOR_COPY_ATTRIBUTES]; }
+  attributeChangedCallback() { applyWidgetEditorSettings(this); }
+
   private filters: Filters = { search: '', categoryId: '', city: '', minPrice: '', maxPrice: '', condition: '', sort: 'newest' };
   private saved = new Set<string>();
   private offset = 0;
@@ -31,22 +35,22 @@ class MarketplaceWidget extends HTMLElement {
   private $(selector: string) { return this.querySelector<HTMLElement>(selector); }
 
   async init() {
-    this.innerHTML = `<section class="${ui.root}">
+    this.innerHTML = `<section class="${ui.root}" data-widget-root>
       <div class="${ui.topbar}">
-        <form class="${ui.searchBox}" data-search role="search"><input class="${ui.input}" name="search" type="search" placeholder="Search Marketplace" aria-label="Search Marketplace"/></form>
-        <button type="button" class="${ui.btn} ${ui.primary}" data-sell>+ Create new listing</button>
-        <button type="button" class="${ui.btn} ${ui.iconBtn}" data-inbox>💬 Inbox<span data-unread hidden class="${ui.badgeCount}"></span></button>
-        <button type="button" class="${ui.btn}" data-account>Your listings</button>
+        <form class="${ui.searchBox}" data-editor-section="search" data-search role="search"><input class="${ui.input}" name="search" type="search" placeholder="Search Marketplace" aria-label="Search Marketplace" data-editor-placeholder="search"/></form>
+        <button type="button" class="${ui.btn} ${ui.primary}" data-editor-section="actions" data-sell data-editor-text="create-listing">+ Create new listing</button>
+        <button type="button" class="${ui.btn} ${ui.iconBtn}" data-editor-section="actions" data-inbox data-editor-text="inbox">💬 Inbox<span data-unread hidden class="${ui.badgeCount}"></span></button>
+        <button type="button" class="${ui.btn}" data-editor-section="actions" data-account data-editor-text="account">Your listings</button>
       </div>
       <div class="${ui.chips}" data-categories role="toolbar" aria-label="Categories"></div>
-      <form class="${ui.filters}" data-area>
+      <form class="${ui.filters}" data-editor-section="filters" data-area>
         <input class="${ui.input}" name="place" placeholder="📍 City or area" aria-label="Location" value="${escapeHtml(this.area?.label ?? '')}"/>
         <select class="${ui.select}" name="radius" aria-label="Distance">
           <option value="">Any distance</option>${RADIUS_OPTIONS_KM.map((km) => `<option value="${km}" ${this.area?.radiusKm === km ? 'selected' : ''}>Within ${km} km</option>`).join('')}
         </select>
         <button type="button" class="${ui.btn}" data-near-me>📍 Near me</button>
       </form>
-      <form class="${ui.filters}" data-filters>
+      <form class="${ui.filters}" data-editor-section="filters" data-filters>
         <input class="${ui.input}" name="minPrice" type="number" min="0" placeholder="Min price" aria-label="Minimum price"/>
         <input class="${ui.input}" name="maxPrice" type="number" min="0" placeholder="Max price" aria-label="Maximum price"/>
         <select class="${ui.select}" name="condition" aria-label="Condition">
@@ -56,13 +60,14 @@ class MarketplaceWidget extends HTMLElement {
           <option value="newest">Newest first</option><option value="priceAsc">Price: low to high</option><option value="priceDesc">Price: high to low</option><option value="popular">Most viewed</option><option value="nearest">Nearest first</option>
         </select>
       </form>
-      <div class="${ui.spread}"><h2 class="${ui.sectionTitle}" data-heading>Today's picks</h2><span class="${ui.status}" data-status role="status"></span></div>
+      <div class="${ui.spread}"><h2 class="${ui.sectionTitle}" data-heading data-editor-text="heading">Today's picks</h2><span class="${ui.status}" data-status role="status"></span></div>
       <div class="${ui.grid}" data-grid></div>
       <div class="${ui.state}" data-empty hidden>No listings match your search. Try another category or clear your filters.</div>
       <div data-sentinel aria-hidden="true"></div>
       <div class="${ui.state}" data-more-wrap hidden><button type="button" class="${ui.btn}" data-more>Load more</button></div>
     </section>`;
 
+    applyWidgetEditorSettings(this);
     this.filters.search = await queryParam('q');
     this.filters.categoryId = await queryParam('category');
     (this.$('[data-search] input') as HTMLInputElement).value = this.filters.search;

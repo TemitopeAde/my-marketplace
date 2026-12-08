@@ -39,7 +39,7 @@ export function Toggle({ checked, onChange, label, disabled }: { checked: boolea
     <button
       aria-checked={checked}
       aria-label={label}
-      className={cn('relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition disabled:opacity-50', checked ? 'bg-primary' : 'bg-input')}
+      className={cn('relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition disabled:cursor-not-allowed disabled:opacity-50', checked ? 'bg-primary' : 'bg-input')}
       disabled={disabled}
       onClick={() => onChange(!checked)}
       role="switch"
@@ -124,7 +124,7 @@ export function Stat({ label, value, tone, onClick }: { label: string; value: nu
     <Card>
       <CardContent className="p-0">
         {onClick ? (
-          <button className="block w-full rounded-xl p-5 text-left transition hover:bg-muted/50" onClick={onClick} type="button">{body}</button>
+          <button className="block w-full cursor-pointer rounded-xl p-5 text-left transition hover:bg-muted/50" onClick={onClick} type="button">{body}</button>
         ) : (
           <div className="p-5">{body}</div>
         )}
@@ -153,7 +153,7 @@ export function DataTable({ headings, children, minWidth = 720 }: { headings: Re
 }
 
 export function SortButton({ label, field, sortBy, sortOrder, onSort }: { label: string; field: string; sortBy: string; sortOrder: 'ASC' | 'DESC'; onSort: (field: string) => void }) {
-  return <button className="inline-flex items-center gap-1 hover:text-foreground" onClick={() => onSort(field)} type="button">{label}{sortBy === field ? <span aria-hidden="true">{sortOrder === 'ASC' ? '↑' : '↓'}</span> : null}</button>;
+  return <button className="inline-flex cursor-pointer items-center gap-1 hover:text-foreground" onClick={() => onSort(field)} type="button">{label}{sortBy === field ? <span aria-hidden="true">{sortOrder === 'ASC' ? '↑' : '↓'}</span> : null}</button>;
 }
 
 export function useDebouncedValue<T>(value: T, delay = 350): T {
@@ -197,7 +197,7 @@ export function FilterTabs<T extends string>({ value, onChange, options }: { val
       {options.map((option) => (
         <button
           aria-selected={value === option.value}
-          className={cn('rounded-md px-3 py-1 text-sm transition', value === option.value ? 'bg-background font-medium shadow-sm' : 'text-muted-foreground hover:text-foreground')}
+          className={cn('cursor-pointer rounded-md px-3 py-1 text-sm transition', value === option.value ? 'bg-background font-medium shadow-sm' : 'text-muted-foreground hover:text-foreground')}
           key={option.value}
           onClick={() => onChange(option.value)}
           role="tab"
