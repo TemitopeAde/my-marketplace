@@ -4,7 +4,8 @@
  */
 export const PAGES = {
   browse: '/',
-  listing: '/listing',
+  /** Public page holding the Listing Detail widget; clicking any listing opens it. */
+  listing: '/listing-detail',
   sell: '/sell',
   account: '/my-marketplace',
   seller: '/seller',

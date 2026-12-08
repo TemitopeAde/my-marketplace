@@ -1,5 +1,6 @@
 import { items } from '@wix/data';
 import { COLLECTIONS } from '@/lib/collections';
+export { COLLECTIONS };
 import type { DeliveryMethod, ListingCondition, ListingStatus } from '@/lib/types';
 
 /**

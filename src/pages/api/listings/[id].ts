@@ -1,8 +1,9 @@
 import type { APIRoute } from 'astro';
-import { COLLECTIONS, HttpError, PUBLIC_STATUSES, assertMemberActive, bumpCounter, cleanText, currentMemberId, elevatedGet, elevatedRemove, getSettings, patchFields, handleError, json, optionalMemberId, readJson, validateListing } from '../../../lib/server';
+import { COLLECTIONS, HttpError, PUBLIC_STATUSES, assertMemberActive, bumpCounter, cleanText, currentMemberId, elevatedGet, elevatedQuery, elevatedRemove, getSettings, patchFields, handleError, json, optionalMemberId, readJson, validateListing } from '../../../lib/server';
 import { runInBackground } from '../../../backend/run-in-background';
 import type { ListingInput } from '../../../lib/types';
 import { approximate, isValidCoordinates } from '../../../lib/geo';
+import { uniqueListingSlug } from '../../../lib/listing-slug';
 
 const EDITABLE_FIELDS: (keyof ListingInput)[] = ['title', 'description', 'price', 'currency', 'categoryId', 'subcategoryId', 'condition', 'deliveryMethod', 'location', 'city', 'country', 'images', 'coverImage'];
 type SellerAction = 'MARK_SOLD' | 'MARK_AVAILABLE' | 'MARK_SALE_PENDING' | 'ARCHIVE';
@@ -17,13 +18,24 @@ async function getOwnedListing(id: string, memberId: string) {
 
 export const GET: APIRoute = async ({ params }) => {
   try {
-    const id = cleanText(params.id, 100), [listing, viewerId] = await Promise.all([elevatedGet(COLLECTIONS.listings, id), optionalMemberId()]);
+    // Detail links use the listing's slug; older links and conversations still carry its ID.
+    const key = cleanText(params.id, 120);
+    const [bySlug, viewerId] = await Promise.all([
+      elevatedQuery(COLLECTIONS.listings, { filter: { slug: key }, paging: { limit: 1 } }),
+      optionalMemberId(),
+    ]);
+    const listing = bySlug.items[0] ?? await elevatedGet(COLLECTIONS.listings, key).catch(() => null);
+    const id = listing?._id ?? '';
     const isOwner = Boolean(listing && viewerId && listing.sellerId === viewerId);
     if (!listing) return json({ error: 'Listing not found' }, 404);
     // Sold listings are archived; old links and chats get a clear message instead of the item.
     if (!isOwner && listing.status === 'SOLD') return json({ error: 'This item has been sold.' }, 404);
     if (!PUBLIC_STATUSES.includes(listing.status) && !isOwner) return json({ error: 'Listing not found' }, 404);
     if (!isOwner) runInBackground('Count listing view', () => bumpCounter(COLLECTIONS.listings, id, 'views', 1));
+    if (!listing.slug) {
+      // Listings created before slugs existed (or outside the API) get one on first view.
+      runInBackground('Add listing slug', async () => { await patchFields(COLLECTIONS.listings, id, { slug: await uniqueListingSlug(String(listing.title ?? '')) }); });
+    }
     return json({ listing, isOwner, viewerId });
   } catch (error) { return handleError(error); }
 };

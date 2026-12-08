@@ -1,7 +1,7 @@
 import { location } from '@wix/site-location';
 import ui from '../../../../lib/marketplace-ui.module.css';
 import { applyWidgetEditorSettings, EDITOR_ATTRIBUTES, EDITOR_COPY_ATTRIBUTES } from '../../../../lib/widget-editor-settings';
-import { PAGES, type ListingSummary, api, errorMessage, escapeHtml, go, pageId, stars, timeAgo, withSignIn } from '../../../../lib/site-client';
+import { PAGES, type ListingSummary, api, errorMessage, escapeHtml, go, pageId, routeLinksThroughWix, stars, timeAgo, withSignIn } from '../../../../lib/site-client';
 import { avatar, bindTiles, listingTile, loadSavedIds } from '../../../../lib/listing-tile';
 
 type Profile = {
@@ -18,6 +18,7 @@ class SellerProfileWidget extends HTMLElement {
   attributeChangedCallback() { applyWidgetEditorSettings(this); }
 
   connectedCallback() {
+    routeLinksThroughWix(this);
     void this.render();
     void location.onChange(() => { if (this.isConnected) void this.render(); });
   }

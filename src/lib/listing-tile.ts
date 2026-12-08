@@ -21,7 +21,7 @@ export function listingTile(listing: ListingSummary, options: { saved?: boolean;
   const pill = statusPill(listing);
   const heart = options.showHeart === false ? '' : `<button type="button" class="${ui.heart}" data-heart="${escapeHtml(listing._id)}" aria-pressed="${options.saved ? 'true' : 'false'}" aria-label="${options.saved ? 'Remove from saved' : 'Save listing'}">${options.saved ? '♥' : '♡'}</button>`;
   return `<div class="${ui.tile}">
-    <a class="${ui.tile}" href="${escapeHtml(listingUrl(listing._id))}" data-open="${escapeHtml(listing._id)}">
+    <a class="${ui.tile}" href="${escapeHtml(listingUrl(listing))}" data-open>
       <img class="${ui.tileImage}" loading="lazy" src="${escapeHtml(listingImage(listing))}" alt="${escapeHtml(listing.title ?? 'Listing')}"/>
       ${pill ? `<span class="${ui.tileBadge}">${pill}</span>` : ''}
       <span class="${ui.tilePrice}">${escapeHtml(formatPrice(listing.price, listing.currency))}</span>
@@ -46,7 +46,7 @@ export function bindTiles(container: HTMLElement, saved: Set<string>, onError: (
   });
   unbound<HTMLAnchorElement>('[data-open]').forEach((link) => link.addEventListener('click', (event) => {
     event.preventDefault();
-    go(listingUrl(link.dataset.open ?? ''));
+    go(link.getAttribute('href') ?? '/');
   }));
   unbound<HTMLButtonElement>('[data-heart]').forEach((button) => button.addEventListener('click', async (event) => {
     event.preventDefault(); event.stopPropagation();

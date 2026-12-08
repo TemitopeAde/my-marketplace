@@ -3,6 +3,7 @@ import { COLLECTIONS, PUBLIC_STATUSES, assertMemberActive, cleanText, currentMem
 import { runInBackground } from '../../backend/run-in-background';
 import type { ListingInput } from '../../lib/types';
 import { approximate, boundingBox, distanceKm, isValidCoordinates, type Coordinates } from '../../lib/geo';
+import { uniqueListingSlug } from '../../lib/listing-slug';
 
 /** Most listings a radius search ranks in memory; beyond this, results are the newest in the area. */
 const RADIUS_SCAN_LIMIT = 500;
@@ -82,8 +83,9 @@ export const POST: APIRoute = async ({ request }) => {
     if (validationError) return json({ error: validationError }, 400);
     const { requireApproval } = await getSettings();
     const now = new Date(), status = requireApproval ? 'PENDING' : 'ACTIVE';
+    const slug = await uniqueListingSlug(body.title ?? '');
     const listing = await elevatedInsert(COLLECTIONS.listings, {
-      title: body.title, description: body.description, price: body.price, currency: body.currency, categoryId: body.categoryId,
+      slug, title: body.title, description: body.description, price: body.price, currency: body.currency, categoryId: body.categoryId,
       subcategoryId: body.subcategoryId, condition: body.condition, deliveryMethod: body.deliveryMethod ?? 'PICKUP',
       location: body.location, city: body.city, country: body.country, ...(isValidCoordinates(coordinates) ? approximate(coordinates) : {}), images: body.images, coverImage: body.coverImage ?? body.images?.[0],
       sellerId: member.id, sellerName: member.name, sellerPhoto: member.photo, status, salePending: false,

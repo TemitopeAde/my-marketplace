@@ -31,7 +31,8 @@ export async function sendMessage(conversation: WixDataItem, senderId: string, t
     incrementField(unreadField, 1),
   ]);
   // Live delivery is a bonus: the inbox also polls, so a publish failure must not fail the send.
-  runInBackground('Publish marketplace message', () => publisher.publish({ name: 'marketplace-messages', resourceId: String(conversation._id) }, { message: saved }));
+  // Publish only a refresh hint; clients must fetch through the participant-checked messages API.
+  runInBackground('Publish marketplace message', () => publisher.publish({ name: 'marketplace-messages', resourceId: String(conversation._id) }, { messageId: saved._id }));
   if (Number(updated?.[unreadField]) === 1) {
     runInBackground('Notify message recipient', () => notifyNewMessage({ conversation, messageId: saved._id, recipientId: receiverId, senderName: context.senderName, text, siteUrl: context.siteUrl }));
   }

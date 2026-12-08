@@ -7,146 +7,224 @@
  * you can do so in add-listing-react.extension.ts.
  */
 
-import {
-  CSS_PROPERTIES,
-  DATA,
-  ELEMENTS,
-} from '@wix/react-component-schema';
 import type { EditorElement } from '@wix/react-component-schema';
 
 export const editorElement = {
-  selector: '.add-listing-react',
-  displayName: 'Add Listing React',
-  data: {
-    image: {
-      dataType: DATA.DATA_TYPE.image,
-      displayName: 'Image',
+  "selector": ".add-listing-react",
+  "displayName": "Add Listing React",
+  "data": {
+    "direction": {
+      "displayName": "Direction",
+      "dataType": "direction"
     },
-    title: {
-      dataType: DATA.DATA_TYPE.text,
-      displayName: 'Title',
+    "a11y": {
+      "displayName": "Accessibility",
+      "dataType": "a11y",
+      "a11y": {
+        "attributes": [
+          "tabIndex",
+          "ariaLevel",
+          "ariaExpanded",
+          "ariaDisabled",
+          "ariaAtomic",
+          "ariaHidden",
+          "ariaBusy",
+          "ariaAutocomplete",
+          "ariaPressed",
+          "ariaHaspopup",
+          "ariaRelevant",
+          "role",
+          "ariaLive",
+          "ariaCurrent",
+          "ariaLabel",
+          "ariaRoledescription",
+          "ariaDescribedby",
+          "ariaLabelledby",
+          "ariaErrormessage",
+          "ariaOwns",
+          "ariaControls",
+          "tag",
+          "ariaMultiline",
+          "ariaInvalid"
+        ]
+      }
     },
-    description: {
-      dataType: DATA.DATA_TYPE.text,
-      displayName: 'Description',
+    "heading": {
+      "displayName": "Heading",
+      "dataType": "text",
+      "text": {}
     },
-    direction: {
-      dataType: DATA.DATA_TYPE.direction,
-      displayName: 'Direction',
+    "submitButton": {
+      "displayName": "Submit Button",
+      "dataType": "text",
+      "text": {}
     },
+    "cancelButton": {
+      "displayName": "Cancel Button",
+      "dataType": "text",
+      "text": {}
+    },
+    "accentColor": {
+      "displayName": "Accent Color",
+      "dataType": "text",
+      "text": {}
+    },
+    "accentHoverColor": {
+      "displayName": "Accent Hover Color",
+      "dataType": "text",
+      "text": {}
+    },
+    "accentTintColor": {
+      "displayName": "Accent Tint Color",
+      "dataType": "text",
+      "text": {}
+    },
+    "textColor": {
+      "displayName": "Text Color",
+      "dataType": "text",
+      "text": {}
+    },
+    "mutedColor": {
+      "displayName": "Muted Color",
+      "dataType": "text",
+      "text": {}
+    },
+    "backgroundColor": {
+      "displayName": "Background Color",
+      "dataType": "text",
+      "text": {}
+    },
+    "surfaceColor": {
+      "displayName": "Surface Color",
+      "dataType": "text",
+      "text": {}
+    },
+    "borderColor": {
+      "displayName": "Border Color",
+      "dataType": "text",
+      "text": {}
+    },
+    "cornerRadius": {
+      "displayName": "Corner Radius",
+      "dataType": "number",
+      "number": {}
+    },
+    "fontSize": {
+      "displayName": "Font Size",
+      "dataType": "number",
+      "number": {}
+    },
+    "padding": {
+      "displayName": "Padding",
+      "dataType": "number",
+      "number": {}
+    },
+    "gap": {
+      "displayName": "Gap",
+      "dataType": "number",
+      "number": {}
+    },
+    "fontFamily": {
+      "displayName": "Font Family",
+      "dataType": "text",
+      "text": {}
+    }
   },
-  elements: {
-    image: {
-      elementType: ELEMENTS.ELEMENT_TYPE.inlineElement,
-      inlineElement: {
-        selector: '.image',
-        displayName: 'Image',
-        behaviors: {
-          removable: true,
-          selectable: false,
-        },
-        cssProperties: {
-          borderTop: {},
-          borderBottom: {},
-          borderInlineStart: {},
-          borderInlineEnd: {},
-          borderStartStartRadius: {},
-          borderStartEndRadius: {},
-          borderEndStartRadius: {},
-          borderEndEndRadius: {},
-          boxShadow: {},
-          display: {
-            display: {
-              displayValues: [
-                CSS_PROPERTIES.DISPLAY_VALUE.none,
-                CSS_PROPERTIES.DISPLAY_VALUE.block,
-              ],
-            },
-          },
-        },
-      },
+  "elements": {},
+  "cssProperties": {
+    "background": {
+      "defaultValue": "var(--mp-page)"
     },
-    title: {
-      elementType: ELEMENTS.ELEMENT_TYPE.inlineElement,
-      inlineElement: {
-        selector: '.title',
-        displayName: 'Title',
-        behaviors: {
-          removable: true,
-          selectable: false,
-        },
-        cssProperties: {
-          font: { defaultValue: 'bold 20px/1.3 sans-serif' },
-          lineHeight: {},
-          letterSpacing: {},
-          textDecorationLine: {},
-          textTransform: {},
-          textAlign: { defaultValue: 'start' },
-          textShadow: {},
-          color: { defaultValue: '#1a1a1a' },
-          display: {
-            display: {
-              displayValues: [
-                CSS_PROPERTIES.DISPLAY_VALUE.none,
-                CSS_PROPERTIES.DISPLAY_VALUE.block,
-              ],
-            },
-          },
-        },
-      },
+    "borderTop": {},
+    "borderBottom": {},
+    "borderInlineStart": {},
+    "borderInlineEnd": {},
+    "paddingTop": {
+      "defaultValue": "20px"
     },
-    description: {
-      elementType: ELEMENTS.ELEMENT_TYPE.inlineElement,
-      inlineElement: {
-        selector: '.description',
-        displayName: 'Description',
-        behaviors: {
-          removable: true,
-          selectable: false,
-        },
-        cssProperties: {
-          font: { defaultValue: 'normal 14px/1.5 sans-serif' },
-          lineHeight: {},
-          letterSpacing: {},
-          textDecorationLine: {},
-          textTransform: {},
-          textAlign: { defaultValue: 'start' },
-          textShadow: {},
-          color: { defaultValue: '#666666' },
-          display: {
-            display: {
-              displayValues: [
-                CSS_PROPERTIES.DISPLAY_VALUE.none,
-                CSS_PROPERTIES.DISPLAY_VALUE.block,
-              ],
-            },
-          },
-        },
-      },
+    "paddingBottom": {
+      "defaultValue": "20px"
     },
+    "paddingInlineStart": {
+      "defaultValue": "20px"
+    },
+    "paddingInlineEnd": {
+      "defaultValue": "20px"
+    },
+    "borderStartStartRadius": {},
+    "borderStartEndRadius": {},
+    "borderEndStartRadius": {},
+    "borderEndEndRadius": {},
+    "boxShadow": {},
+    "display": {
+      "display": {
+        "displayValues": [
+          "none",
+          "block"
+        ]
+      }
+    }
   },
-  cssProperties: {
-    background: { defaultValue: '#ffffff' },
-    borderTop: { defaultValue: '1px solid #e0e0e0' },
-    borderBottom: { defaultValue: '1px solid #e0e0e0' },
-    borderInlineStart: { defaultValue: '1px solid #e0e0e0' },
-    borderInlineEnd: { defaultValue: '1px solid #e0e0e0' },
-    paddingTop: { defaultValue: '0px' },
-    paddingBottom: { defaultValue: '0px' },
-    paddingInlineStart: { defaultValue: '0px' },
-    paddingInlineEnd: { defaultValue: '0px' },
-    borderStartStartRadius: { defaultValue: '12px' },
-    borderStartEndRadius: { defaultValue: '12px' },
-    borderEndStartRadius: { defaultValue: '12px' },
-    borderEndEndRadius: { defaultValue: '12px' },
-    boxShadow: { defaultValue: '0 4px 16px rgba(0, 0, 0, 0.08)' },
-    display: {
-      display: {
-        displayValues: [
-          CSS_PROPERTIES.DISPLAY_VALUE.none,
-          CSS_PROPERTIES.DISPLAY_VALUE.block,
-        ],
-      },
+  "cssCustomProperties": {
+    "mp-accent": {
+      "displayName": "Mp Accent",
+      "defaultValue": "#0f766e",
+      "cssPropertyType": "color"
     },
-  },
-} satisfies EditorElement;
+    "mp-accent-hover": {
+      "displayName": "Mp Accent Hover",
+      "defaultValue": "#115e59",
+      "cssPropertyType": "color"
+    },
+    "mp-accent-soft": {
+      "displayName": "Mp Accent Soft",
+      "defaultValue": "#ccfbf1",
+      "cssPropertyType": "color"
+    },
+    "mp-text": {
+      "displayName": "Mp Text",
+      "defaultValue": "#111827",
+      "cssPropertyType": "color"
+    },
+    "mp-muted": {
+      "displayName": "Mp Muted",
+      "defaultValue": "#6b7280",
+      "cssPropertyType": "color"
+    },
+    "mp-border": {
+      "displayName": "Mp Border",
+      "defaultValue": "#e5e7eb",
+      "cssPropertyType": "color"
+    },
+    "mp-surface": {
+      "displayName": "Mp Surface",
+      "defaultValue": "#ffffff",
+      "cssPropertyType": "background"
+    },
+    "mp-page": {
+      "displayName": "Mp Page",
+      "defaultValue": "#f5f6f7",
+      "cssPropertyType": "background"
+    },
+    "mp-danger": {
+      "displayName": "Mp Danger",
+      "defaultValue": "#b42318",
+      "cssPropertyType": "color"
+    },
+    "mp-warning": {
+      "displayName": "Mp Warning",
+      "defaultValue": "#b54708",
+      "cssPropertyType": "color"
+    },
+    "mp-warning-soft": {
+      "displayName": "Mp Warning Soft",
+      "defaultValue": "#fef0c7",
+      "cssPropertyType": "background"
+    },
+    "mp-radius": {
+      "displayName": "Mp Radius",
+      "defaultValue": "10px",
+      "cssPropertyType": "borderRadius"
+    }
+  }
+} as EditorElement;

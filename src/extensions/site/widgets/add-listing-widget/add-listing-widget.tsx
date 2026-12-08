@@ -98,7 +98,7 @@ class AddListingWidget extends HTMLElement {
     applyWidgetEditorSettings(this);
     this.renderPreviews();
     this.$('[data-files]')?.addEventListener('change', (event) => this.addFiles(event.currentTarget as HTMLInputElement));
-    this.$('[data-cancel]')?.addEventListener('click', () => go(listing ? listingUrl(listing._id) : PAGES.browse));
+    this.$('[data-cancel]')?.addEventListener('click', () => go(listing ? listingUrl(listing) : PAGES.browse));
     this.$('[data-form]')?.addEventListener('submit', (event) => void this.submit(event));
     this.$('[data-use-location]')?.addEventListener('click', () => void this.useCurrentLocation());
     // Typing a different address discards a GPS fix that no longer matches it.
@@ -181,7 +181,7 @@ class AddListingWidget extends HTMLElement {
         ? await api<{ listing: { _id: string } }>(`/api/listings/${encodeURIComponent(this.editing._id)}`, { method: 'PATCH', body: payload })
         : await api<{ listing: { _id: string } }>('/api/listings', { method: 'POST', body: payload });
       this.setStatus(this.editing ? 'Changes saved.' : 'Listing published!', 'success');
-      go(listingUrl(result.listing._id));
+      go(listingUrl(result.listing));
     } catch (error) {
       if (error instanceof ApiClientError && error.needsSignIn) await promptSignIn();
       this.setStatus(errorMessage(error, 'Unable to save the listing.'), 'error');

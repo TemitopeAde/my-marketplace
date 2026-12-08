@@ -10,6 +10,7 @@ export default {
     { type: 'TEXT', key: 'sellerName' },
     { type: 'IMAGE', key: 'sellerPhoto' },
     { type: 'TEXT', displayName: 'Title', key: 'title' },
+    { type: 'TEXT', displayName: 'URL slug', key: 'slug' },
     { type: 'RICH_TEXT', key: 'description' },
     { type: 'NUMBER', key: 'price' },
     { type: 'TEXT', key: 'currency' },
@@ -44,7 +45,8 @@ export default {
     itemRemove: 'PRIVILEGED',
     itemUpdate: 'PRIVILEGED',
   },
-  indexes: [],
+  // Listing detail pages look listings up by slug.
+  indexes: [{ fields: [{ path: 'slug' }] }],
   initialData: [
     {
       title: 'Mid-century lounge chair',

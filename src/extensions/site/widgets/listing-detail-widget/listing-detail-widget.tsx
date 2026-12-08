@@ -2,7 +2,7 @@ import ui from '../../../../lib/marketplace-ui.module.css';
 import { applyWidgetEditorSettings, EDITOR_ATTRIBUTES, EDITOR_COPY_ATTRIBUTES } from '../../../../lib/widget-editor-settings';
 import {
   CONDITION_LABELS, DELIVERY_LABELS, PAGES, type ListingSummary, accountUrl, api, errorMessage, escapeHtml, formatPrice, go,
-  formatDistance, loadCategories, loadSearchArea, mapEmbedUrl, pageId, pageUrl, sellerUrl, stars, timeAgo, withSignIn,
+  formatDistance, loadCategories, loadSearchArea, mapEmbedUrl, pageId, pageUrl, queryParam, routeLinksThroughWix, sellerUrl, stars, timeAgo, withSignIn,
 } from '../../../../lib/site-client';
 import { distanceKm, isValidCoordinates } from '../../../../lib/geo';
 import { avatar, bindTiles, listingTile, loadSavedIds, statusPill } from '../../../../lib/listing-tile';
@@ -26,8 +26,9 @@ class ListingDetailWidget extends HTMLElement {
   private saved = new Set<string>();
 
   connectedCallback() {
+    routeLinksThroughWix(this);
     void this.render();
-    // Opening a similar item stays on this page with a new ?id=, so re-render on navigation.
+    // Opening a similar item stays on this page with a new ?slug=, so re-render on navigation.
     void location.onChange(() => { if (this.isConnected) void this.render(); });
   }
 
@@ -42,7 +43,8 @@ class ListingDetailWidget extends HTMLElement {
     this.innerHTML = `<section class="${ui.root}" data-widget-root><div class="${ui.state}">Loading listing…</div></section>`;
     applyWidgetEditorSettings(this);
     const root = this.firstElementChild as HTMLElement;
-    const listingId = await pageId('listing');
+    // `?slug=` from current links; `?id=` (or /listing/<id>) from older ones.
+    const listingId = (await queryParam('slug')) || await pageId('listing-detail');
     if (!listingId) { root.innerHTML = `<div class="${ui.state}" role="alert">This page needs a listing link. <a href="${PAGES.browse}">Browse the marketplace</a></div>`; return; }
 
     let data: ListingResponse;

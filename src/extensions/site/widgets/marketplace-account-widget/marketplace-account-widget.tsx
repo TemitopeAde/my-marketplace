@@ -1,4 +1,5 @@
 import { location } from '@wix/site-location';
+import { subscriber } from '@wix/realtime';
 import ui from '../../../../lib/marketplace-ui.module.css';
 import { applyWidgetEditorSettings, EDITOR_ATTRIBUTES, EDITOR_COPY_ATTRIBUTES } from '../../../../lib/widget-editor-settings';
 import {
@@ -18,7 +19,7 @@ type MyListing = ListingSummary & { views?: number; favoriteCount?: number; mess
 
 const TABS: [Tab, string][] = [['inbox', '💬 Inbox'], ['selling', '🏷️ Selling'], ['saved', '♥ Saved'], ['notifications', '🔔 Updates']];
 const REPLIES = ['Yes, it is still available.', 'Sorry, it has been sold.', 'When would you like to pick it up?', 'Thanks for your interest!'];
-const MESSAGE_POLL_MS = 5000, INBOX_POLL_MS = 20000;
+const INBOX_POLL_MS = 20000;
 const SELLING_PAGE_SIZE = 25;
 
 type SellingStats = { active: number; sold: number; views: number; saves: number; chats: number };
@@ -35,7 +36,7 @@ class MarketplaceAccountWidget extends HTMLElement {
   private conversations: ConversationRow[] = [];
   private lastMessageId = '';
   private inboxTimer = 0;
-  private messageTimer = 0;
+  private messageSubscriptionId: string | null = null;
   private stopWatching: (() => void) | null = null;
   /** Selling tab: loads more of the member's listings as they scroll. */
   private sellingLoader: InfiniteLoader | null = null;
@@ -47,10 +48,16 @@ class MarketplaceAccountWidget extends HTMLElement {
     void location.onChange(() => { if (this.isConnected) void this.start(); });
   }
 
-  disconnectedCallback() { this.stopPolling(); this.stopWatching?.(); this.sellingLoader?.stop(); }
+  disconnectedCallback() { this.stopPolling(); this.stopMessageSubscription(); this.stopWatching?.(); this.sellingLoader?.stop(); }
 
   private $(selector: string) { return this.querySelector<HTMLElement>(selector); }
-  private stopPolling() { window.clearInterval(this.inboxTimer); window.clearInterval(this.messageTimer); this.inboxTimer = this.messageTimer = 0; }
+  private stopPolling() { window.clearInterval(this.inboxTimer); this.inboxTimer = 0; }
+
+  private stopMessageSubscription() {
+    if (!this.messageSubscriptionId) return;
+    subscriber.unsubscribe({ subscriptionId: this.messageSubscriptionId });
+    this.messageSubscriptionId = null;
+  }
 
   private setStatus(message: string, tone: 'error' | 'success' | '' = '') {
     const status = this.$('[data-status]');
@@ -168,7 +175,7 @@ class MarketplaceAccountWidget extends HTMLElement {
   private async openConversation(conversationId: string) {
     this.activeConversation = conversationId;
     this.lastMessageId = '';
-    window.clearInterval(this.messageTimer);
+    this.stopMessageSubscription();
     const conversation = this.conversations.find((item) => item._id === conversationId);
     const thread = this.$('[data-thread]'), inbox = this.$('[data-inbox]');
     if (!conversation || !thread) return;
@@ -192,7 +199,7 @@ class MarketplaceAccountWidget extends HTMLElement {
       </form>`;
 
     thread.querySelectorAll<HTMLAnchorElement>('[data-nav]').forEach((link) => link.addEventListener('click', (event) => { event.preventDefault(); go(link.getAttribute('href') ?? PAGES.browse); }));
-    this.$('[data-back-list]')?.addEventListener('click', () => { inbox?.setAttribute('data-open', 'false'); this.activeConversation = ''; window.clearInterval(this.messageTimer); });
+    this.$('[data-back-list]')?.addEventListener('click', () => { inbox?.setAttribute('data-open', 'false'); this.activeConversation = ''; this.stopMessageSubscription(); });
     const form = this.$('[data-composer]') as HTMLFormElement, input = form.elements.namedItem('message') as HTMLInputElement;
     thread.querySelectorAll<HTMLButtonElement>('[data-reply]').forEach((chip) => chip.addEventListener('click', () => { input.value = chip.dataset.reply ?? ''; input.focus(); }));
     form.addEventListener('submit', async (event) => {
@@ -209,10 +216,15 @@ class MarketplaceAccountWidget extends HTMLElement {
       finally { button.disabled = false; input.focus(); }
     });
 
+    // Subscribe before loading the initial history so messages sent during the load are not missed.
+    this.messageSubscriptionId = subscriber.subscribe(
+      { name: 'marketplace-messages', resourceId: conversationId },
+      () => { void this.loadMessages(conversationId); },
+      { onSubscriptionError: () => { /* the existing API load remains the source of truth */ } },
+    );
     await this.loadMessages(conversationId);
     conversation.unread = 0;
     this.renderConversationList();
-    this.messageTimer = window.setInterval(() => void this.loadMessages(conversationId), MESSAGE_POLL_MS);
   }
 
   private async loadMessages(conversationId: string) {
@@ -324,7 +336,7 @@ class MarketplaceAccountWidget extends HTMLElement {
     return `<div class="${ui.manageRow}">
       <img src="${escapeHtml(listingImage(item))}" alt=""/>
       <div>
-        <a href="${escapeHtml(listingUrl(item._id))}" data-nav style="color:inherit;font-weight:700;text-decoration:none">${escapeHtml(item.title ?? 'Untitled')}</a>
+        <a href="${escapeHtml(listingUrl(item))}" data-nav style="color:inherit;font-weight:700;text-decoration:none">${escapeHtml(item.title ?? 'Untitled')}</a>
         <div>${escapeHtml(formatPrice(item.price, item.currency))} ${statusPill(item) || `<span class="${ui.pill} ${ui.pillActive}">Active</span>`}</div>
         ${note}<span class="${ui.muted}">Listed ${escapeHtml(timeAgo(item._createdDate))} · 👁 ${item.views ?? 0} · ♥ ${item.favoriteCount ?? 0} · 💬 ${item.messageCount ?? 0}</span>
       </div>

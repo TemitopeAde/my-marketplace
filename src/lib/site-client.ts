@@ -36,7 +36,30 @@ export async function withSignIn<T>(action: () => Promise<T>): Promise<T> {
 }
 
 export const go = (path: string) => void location.to(path);
-export const listingUrl = (id: string) => `${PAGES.listing}?id=${encodeURIComponent(id)}`;
+
+/**
+ * Sends clicks on internal links inside `root` through Wix location (`go`) instead of a full
+ * browser page load. Links whose own handler already navigated (preventDefault) are skipped,
+ * as are new-tab clicks and external links. Call once per widget element.
+ */
+export function routeLinksThroughWix(root: HTMLElement): void {
+  if (root.dataset.wixLinks) return;
+  root.dataset.wixLinks = 'true';
+  root.addEventListener('click', (event) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = (event.target as Element | null)?.closest?.('a[href]');
+    if (!link || !root.contains(link) || link.hasAttribute('target') || link.hasAttribute('download')) return;
+    const href = link.getAttribute('href') ?? '';
+    if (!href.startsWith('/') || href.startsWith('//')) return;
+    event.preventDefault();
+    go(href);
+  });
+}
+/** Listing detail link: by slug when the listing has one, otherwise by ID (both resolve). */
+export const listingUrl = (listing: string | { _id: string; slug?: string }) => {
+  if (typeof listing !== 'string' && listing.slug) return `${PAGES.listing}?slug=${encodeURIComponent(listing.slug)}`;
+  return `${PAGES.listing}?id=${encodeURIComponent(typeof listing === 'string' ? listing : listing._id)}`;
+};
 export const sellerUrl = (id: string) => `${PAGES.seller}?id=${encodeURIComponent(id)}`;
 export const accountUrl = (tab: 'inbox' | 'selling' | 'saved', conversationId?: string) => `${PAGES.account}?tab=${tab}${conversationId ? `&c=${encodeURIComponent(conversationId)}` : ''}`;
 
@@ -97,7 +120,7 @@ export function loadCategories(): Promise<Category[]> {
 }
 
 export interface ListingSummary {
-  _id: string; title?: string; price?: number; currency?: string; city?: string; coverImage?: string; images?: string[];
+  _id: string; slug?: string; title?: string; price?: number; currency?: string; city?: string; coverImage?: string; images?: string[];
   status?: string; salePending?: boolean; distanceKm?: number;
 }
 
