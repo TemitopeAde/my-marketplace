@@ -1,5 +1,26 @@
 import type { APIRoute } from 'astro';
-import { publisher } from '@wix/realtime';
-import { COLLECTIONS, cleanText, currentMemberId, elevatedGet, elevatedInsert, elevatedQuery, elevatedUpdate, handleError, json } from '../../lib/server';
-export const GET: APIRoute = async ({ url }) => { try { const memberId = await currentMemberId(), conversationId = cleanText(url.searchParams.get('conversationId'), 100); const conversation = await elevatedGet(COLLECTIONS.conversations, conversationId) as { buyerId?: string; sellerId?: string } | null; if (!conversation || (conversation.buyerId !== memberId && conversation.sellerId !== memberId)) return json({ error: 'Conversation not found' }, 404); const result = await elevatedQuery(COLLECTIONS.messages, { filter: { conversationId }, sort: [{ fieldName: 'createdAt', order: 'ASC' }], paging: { limit: 100 } }); return json({ messages: result.items }); } catch (error) { return handleError(error); } };
-export const POST: APIRoute = async ({ request }) => { try { const senderId = await currentMemberId(), body = await request.json() as { conversationId?: string; message?: string }, conversationId = cleanText(body.conversationId, 100), messageText = cleanText(body.message, 2000); if (!conversationId || !messageText) return json({ error: 'Conversation and message are required' }, 400); const conversation = await elevatedGet(COLLECTIONS.conversations, conversationId) as { buyerId?: string; sellerId?: string } | null; if (!conversation || (conversation.buyerId !== senderId && conversation.sellerId !== senderId)) return json({ error: 'Conversation not found' }, 404); const receiverId = conversation.buyerId === senderId ? conversation.sellerId : conversation.buyerId; if (!receiverId) return json({ error: 'Conversation recipient is missing' }, 400); const now = new Date(), saved = await elevatedInsert(COLLECTIONS.messages, { conversationId, senderId, receiverId, message: messageText, messageType: 'TEXT', createdAt: now, readAt: null }); await elevatedUpdate(COLLECTIONS.conversations, { _id: conversationId, lastMessage: messageText, lastMessageAt: now, updatedAt: now }); await publisher.publish({ name: 'marketplace-messages', resourceId: conversationId }, { message: saved }); return json({ message: saved }, 201); } catch (error) { return handleError(error); } };
+import { COLLECTIONS, assertMemberActive, cleanText, currentMember, currentMemberId, elevatedQuery, handleError, json, readJson } from '../../lib/server';
+import { getParticipantConversation, markConversationRead, sendMessage } from '../../lib/messaging';
+import { safeSiteUrl } from '../../lib/notifications';
+
+/** Messages in a conversation, oldest first. Reading marks them read for the caller. */
+export const GET: APIRoute = async ({ url }) => {
+  try {
+    const memberId = await currentMemberId(), conversation = await getParticipantConversation(cleanText(url.searchParams.get('conversationId'), 100), memberId);
+    const result = await elevatedQuery(COLLECTIONS.messages, { filter: { conversationId: conversation._id }, sort: [{ fieldName: 'createdAt', order: 'DESC' }], paging: { limit: 200 } });
+    const messages = result.items.reverse();
+    await markConversationRead(conversation, memberId, messages);
+    return json({ messages, conversation, memberId });
+  } catch (error) { return handleError(error); }
+};
+
+export const POST: APIRoute = async ({ request }) => {
+  try {
+    const sender = await currentMember(); await assertMemberActive(sender.id);
+    const senderId = sender.id, body = await readJson<{ conversationId: string; message: string }>(request);
+    const messageText = cleanText(body.message, 2000);
+    if (!messageText) return json({ error: 'Write a message first' }, 400);
+    const conversation = await getParticipantConversation(cleanText(body.conversationId, 100), senderId);
+    return json({ message: await sendMessage(conversation, senderId, messageText, { senderName: sender.name, siteUrl: safeSiteUrl(request.headers.get('origin')) }) }, 201);
+  } catch (error) { return handleError(error); }
+};

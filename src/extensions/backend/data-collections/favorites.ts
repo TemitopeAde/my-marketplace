@@ -4,25 +4,18 @@ export const collectionIdSuffix = 'favorites';
 
 export default {
   idSuffix: collectionIdSuffix,
-  displayName: 'favorites',
+  displayName: 'Marketplace Saved Items',
   fields: [
-    {
-      type: 'TEXT',
-      displayName: 'Title',
-      key: 'title',
-    },
-    {
-      type: 'IMAGE',
-      displayName: 'Image',
-      key: 'image',
-    },
+    { type: 'TEXT', displayName: 'Member', key: 'memberId' },
+    { type: 'TEXT', displayName: 'Listing', key: 'listingId' },
+    { type: 'DATETIME', displayName: 'Created', key: 'createdAt' },
   ],
-  displayField: 'title',
+  displayField: 'listingId',
   dataPermissions: {
-    itemInsert: 'CMS_EDITOR',
-    itemRead: 'CMS_EDITOR',
-    itemRemove: 'CMS_EDITOR',
-    itemUpdate: 'CMS_EDITOR',
+    itemInsert: 'PRIVILEGED',
+    itemRead: 'PRIVILEGED',
+    itemRemove: 'PRIVILEGED',
+    itemUpdate: 'PRIVILEGED',
   },
   indexes: [],
   initialData: [],

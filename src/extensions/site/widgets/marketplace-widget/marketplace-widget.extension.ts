@@ -4,11 +4,11 @@ export default extensions.customElement({
   id: '8aa026fb-1d57-480b-a76f-1e2b8de0b8ff',
   name: 'Marketplace Widget',
   width: {
-    defaultWidth: 450,
+    defaultWidth: 1000,
     allowStretch: true
   },
   height: {
-    defaultHeight: 250
+    defaultHeight: 900
   },
   installation: {
     autoAdd: true

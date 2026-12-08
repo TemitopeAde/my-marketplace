@@ -1,165 +1,249 @@
-import { httpClient } from '@wix/essentials';
+import ui from '../../../../lib/marketplace-ui.module.css';
+import {
+  CONDITION_LABELS, DELIVERY_LABELS, PAGES, type ListingSummary, accountUrl, api, errorMessage, escapeHtml, formatPrice, go,
+  formatDistance, loadCategories, loadSearchArea, mapEmbedUrl, pageId, pageUrl, sellerUrl, stars, timeAgo, withSignIn,
+} from '../../../../lib/site-client';
+import { distanceKm, isValidCoordinates } from '../../../../lib/geo';
+import { avatar, bindTiles, listingTile, loadSavedIds, statusPill } from '../../../../lib/listing-tile';
 import { location } from '@wix/site-location';
-import styles from './listing-detail-widget.module.css';
 
-type Listing = {
-  _id?: string;
-  title?: string;
-  description?: string;
-  price?: number;
-  currency?: string;
-  categoryId?: string;
-  condition?: string;
-  location?: string;
-  city?: string;
-  country?: string;
-  sellerName?: string;
-  coverImage?: string;
-  images?: string[];
+type Listing = ListingSummary & {
+  description?: string; categoryId?: string; condition?: string; deliveryMethod?: string; location?: string; country?: string;
+  sellerId?: string; sellerName?: string; sellerPhoto?: string; views?: number; favoriteCount?: number; messageCount?: number;
+  rejectionReason?: string; _createdDate?: string; latitude?: number; longitude?: number;
 };
+type ListingResponse = { listing: Listing; isOwner: boolean; viewerId: string | null };
+type SellerResponse = { profile: { displayName: string; photo: string; ratingAverage: number | null; ratingCount: number; memberSince: string | null; soldCount: number } };
 
-type ListingResponse = { listing?: Listing; error?: string };
-type FavoritesResponse = { favorites?: Array<{ listingId?: string }> };
-type ConversationResponse = { conversation?: { _id?: string }; error?: string };
-
-const escapeHtml = (value: string) => value.replace(/[&<>'\"]/g, (character) => ({ '&': '&#38;', '<': '&#60;', '>': '&#62;', "'": '&#39;', '"': '&#34;' })[character] ?? character);
-
-const readableValue = (value?: string) => value ? value.replace(/[_-]/g, ' ').toLowerCase().replace(/\b\w/g, (character) => character.toUpperCase()) : 'Not specified';
-
-const formatPrice = (listing: Listing) => new Intl.NumberFormat(undefined, {
-  style: 'currency',
-  currency: listing.currency ?? 'USD',
-}).format(listing.price ?? 0);
-
-const getListingId = async (): Promise<string | null> => {
-  const path = await location.path();
-  const segments = path.map((segment) => segment.trim()).filter(Boolean);
-  if (segments.length !== 2 || segments[0].toLowerCase() !== 'listing') return null;
-  try {
-    const listingId = decodeURIComponent(segments[1]);
-    return listingId || null;
-  } catch {
-    return null;
-  }
-};
+const QUICK_MESSAGES = ['Hi, is this still available?', 'Is the price negotiable?', 'When can I pick it up?', "I'm interested in this item."];
+const REPORT_REASONS: [string, string][] = [['SCAM', 'Scam or fraud'], ['PROHIBITED_ITEM', 'Prohibited item'], ['MISLEADING', 'Misleading or inaccurate'], ['WRONG_CATEGORY', 'Wrong category'], ['DUPLICATE', 'Duplicate listing'], ['OFFENSIVE', 'Offensive content'], ['OTHER', 'Something else']];
 
 class ListingDetailWidget extends HTMLElement {
-  connectedCallback() { void this.render(); }
+  private saved = new Set<string>();
+
+  connectedCallback() {
+    void this.render();
+    // Opening a similar item stays on this page with a new ?id=, so re-render on navigation.
+    void location.onChange(() => { if (this.isConnected) void this.render(); });
+  }
+
+  private $(selector: string) { return this.querySelector<HTMLElement>(selector); }
+
+  private setStatus(message: string, tone: 'error' | 'success' | '' = '') {
+    const status = this.$('[data-feedback]');
+    if (status) { status.textContent = message; status.dataset.tone = tone; }
+  }
 
   async render() {
-    this.innerHTML = `<section class="${styles.root}"><div class="${styles.state}">Loading listing…</div></section>`;
-    const root = this.firstElementChild as HTMLElement | null;
-    if (!root) return;
+    this.innerHTML = `<section class="${ui.root}"><div class="${ui.state}">Loading listing…</div></section>`;
+    const root = this.firstElementChild as HTMLElement;
+    const listingId = await pageId('listing');
+    if (!listingId) { root.innerHTML = `<div class="${ui.state}" role="alert">This page needs a listing link. <a href="${PAGES.browse}">Browse the marketplace</a></div>`; return; }
 
-    try {
-      const listingId = await getListingId();
-      if (!listingId) {
-        root.innerHTML = `<div class="${styles.state}" role="alert">A valid listing URL is required.</div>`;
-        return;
-      }
+    let data: ListingResponse;
+    try { data = await api<ListingResponse>(`/api/listings/${encodeURIComponent(listingId)}`); }
+    catch (error) {
+      root.innerHTML = `<div class="${ui.state}" role="alert">${escapeHtml(errorMessage(error, 'This listing is unavailable.'))} <a href="${PAGES.browse}">Browse the marketplace</a></div>`;
+      return;
+    }
+    const { listing, isOwner } = data;
+    const [categories, saved] = await Promise.all([loadCategories(), loadSavedIds()]);
+    this.saved = saved;
+    const category = categories.find((item) => item.slug === listing.categoryId);
+    const images = [listing.coverImage, ...(listing.images ?? [])].filter((image, index, all): image is string => Boolean(image) && all.indexOf(image) === index);
+    const available = listing.status === 'ACTIVE';
+    const where = listing.location || [listing.city, listing.country].filter(Boolean).join(', ');
 
-      const listingUrl = new URL(`/api/listings/${encodeURIComponent(listingId)}`, import.meta.url);
-      const favoritesUrl = new URL('/api/favorites', import.meta.url);
-      const [listingResponse, favoritesResponse] = await Promise.all([
-        httpClient.fetchWithAuth(listingUrl.href),
-        httpClient.fetchWithAuth(favoritesUrl.href),
-      ]);
-
-      if (!listingResponse.ok) {
-        root.innerHTML = `<div class="${styles.state}" role="alert">${listingResponse.status === 404 ? 'Listing not found.' : 'This listing is temporarily unavailable.'}</div>`;
-        return;
-      }
-
-      const listingData = await listingResponse.json() as ListingResponse;
-      const listing = listingData.listing;
-      if (!listing) {
-        root.innerHTML = `<div class="${styles.state}" role="alert">Listing not found.</div>`;
-        return;
-      }
-
-      const favoritesData = favoritesResponse.ok ? await favoritesResponse.json() as FavoritesResponse : { favorites: [] };
-      const isFavorite = favoritesData.favorites?.some((favorite) => favorite.listingId === listingId) ?? false;
-      const images = [listing.coverImage, ...(listing.images ?? [])].filter((image, index, all): image is string => Boolean(image) && all.indexOf(image) === index);
-      const gallery = images.length
-        ? images.map((image, index) => `<img class="${styles.image}" src="${escapeHtml(image)}" alt="${escapeHtml(listing.title ?? 'Listing image')} ${index + 1}" loading="${index === 0 ? 'eager' : 'lazy'}"/>`).join('')
-        : `<div class="${styles.imagePlaceholder}">No images available</div>`;
-
-      root.innerHTML = `
-        <a class="${styles.back}" href="/" data-back-link>← Back to marketplace</a>
-        <article class="${styles.card}">
-          <div class="${styles.gallery}" aria-label="Listing images">${gallery}</div>
-          <div class="${styles.content}">
-            <div class="${styles.heading}">
-              <div><p class="${styles.eyebrow}">${escapeHtml(readableValue(listing.condition))}</p><h1 class="${styles.title}">${escapeHtml(listing.title ?? 'Untitled listing')}</h1></div>
-              <p class="${styles.price}">${escapeHtml(formatPrice(listing))}</p>
-            </div>
-            <p class="${styles.location}">${escapeHtml(listing.location ?? ([listing.city, listing.country].filter(Boolean).join(', ') || 'Location not specified'))}</p>
-            <div class="${styles.actions}"><button class="${styles.secondaryButton}" type="button" data-favorite>${isFavorite ? '♥ Saved' : '♡ Save'}</button><button class="${styles.primaryButton}" type="button" data-contact>Contact Seller</button></div>
-            <dl class="${styles.metadata}"><div><dt>Category</dt><dd>${escapeHtml(readableValue(listing.categoryId))}</dd></div><div><dt>Seller</dt><dd>${escapeHtml(listing.sellerName ?? 'Member')}</dd></div></dl>
-            <div class="${styles.description}"><h2>Description</h2><p>${escapeHtml(listing.description ?? 'No description provided.')}</p></div>
-            <p class="${styles.feedback}" role="status" aria-live="polite" data-feedback></p>
+    root.innerHTML = `
+      <div class="${ui.row}" style="margin-bottom:12px"><a href="${PAGES.browse}" data-back>← Back to Marketplace</a></div>
+      <div class="${ui.detail}">
+        <div>
+          ${images.length ? `<img class="${ui.mainImage}" data-main src="${escapeHtml(images[0])}" alt="${escapeHtml(listing.title ?? 'Listing photo')}"/>` : `<div class="${ui.mainImage} ${ui.state}">No photos</div>`}
+          ${images.length > 1 ? `<div class="${ui.thumbs}">${images.map((image, index) => `<button type="button" class="${ui.thumb}" data-thumb="${escapeHtml(image)}" aria-pressed="${index === 0}" aria-label="Photo ${index + 1}"><img src="${escapeHtml(image)}" alt="" loading="lazy"/></button>`).join('')}</div>` : ''}
+        </div>
+        <div class="${ui.stack}">
+          <div class="${ui.card} ${ui.pad} ${ui.stack}">
+            <div class="${ui.row}">${statusPill(listing)}</div>
+            <h1 class="${ui.title}">${escapeHtml(listing.title ?? 'Untitled listing')}</h1>
+            <p class="${ui.price}">${escapeHtml(formatPrice(listing.price, listing.currency))}</p>
+            <p class="${ui.muted}">Listed ${escapeHtml(timeAgo(listing._createdDate))}${where ? ` in ${escapeHtml(where)}` : ''}</p>
+            ${isOwner ? this.ownerPanel(listing) : this.buyerPanel(listing, available)}
+            <p class="${ui.status}" data-feedback role="status" aria-live="polite"></p>
           </div>
-        </article>`;
+          <div class="${ui.card} ${ui.pad} ${ui.stack}">
+            <h2 class="${ui.sectionTitle}">Details</h2>
+            <dl class="${ui.specs}">
+              <dt>Condition</dt><dd>${escapeHtml(CONDITION_LABELS[listing.condition ?? ''] ?? 'Not specified')}</dd>
+              <dt>Category</dt><dd>${category ? `<a href="${PAGES.browse}?category=${encodeURIComponent(category.slug)}" data-nav>${escapeHtml(category.title)}</a>` : escapeHtml(listing.categoryId ?? '—')}</dd>
+              <dt>Delivery</dt><dd>${escapeHtml(DELIVERY_LABELS[listing.deliveryMethod ?? 'PICKUP'] ?? 'Local pickup')}</dd>
+            </dl>
+            <p class="${ui.description}">${escapeHtml(listing.description ?? '')}</p>
+          </div>
+          ${this.locationCard(listing, where)}
+          <div class="${ui.card} ${ui.pad} ${ui.stack}" data-seller>
+            <h2 class="${ui.sectionTitle}">Seller information</h2>
+            <a class="${ui.sellerCard}" href="${escapeHtml(sellerUrl(listing.sellerId ?? ''))}" data-nav style="color:inherit;text-decoration:none">
+              ${avatar(listing.sellerName ?? 'Seller', listing.sellerPhoto)}
+              <span><strong>${escapeHtml(listing.sellerName ?? 'Seller')}</strong><br/><span class="${ui.muted}" data-seller-meta>View seller profile</span></span>
+            </a>
+          </div>
+        </div>
+      </div>
+      <h2 class="${ui.sectionTitle}" style="margin-top:28px !important" data-similar-title hidden>Similar items</h2>
+      <div class="${ui.grid}" data-similar></div>`;
 
-      root.querySelector('[data-back-link]')?.addEventListener('click', (event) => {
-        event.preventDefault();
-        void location.to('/');
-      });
-
-      const favoriteButton = root.querySelector<HTMLButtonElement>('[data-favorite]');
-      let favoriteState = isFavorite;
-      favoriteButton?.addEventListener('click', () => {
-        void this.toggleFavorite(favoriteButton, listingId, favoriteState, root).then((updated) => {
-          if (updated) favoriteState = !favoriteState;
-        });
-      });
-      root.querySelector<HTMLButtonElement>('[data-contact]')?.addEventListener('click', (event) => void this.contactSeller(event.currentTarget as HTMLButtonElement, listingId, root));
-    } catch (error) {
-      console.error(error);
-      root.innerHTML = `<div class="${styles.state}" role="alert">This listing is temporarily unavailable.</div>`;
-    }
+    this.bindCommon(listing);
+    if (isOwner) this.bindOwner(listing); else this.bindBuyer(listing);
+    void this.loadSellerSummary(listing.sellerId);
+    void this.loadSimilar(listing);
   }
 
-  async toggleFavorite(button: HTMLButtonElement, listingId: string, isFavorite: boolean, root: HTMLElement): Promise<boolean> {
-    button.disabled = true;
-    try {
-      const response = await httpClient.fetchWithAuth('/api/favorites', {
-        method: isFavorite ? 'DELETE' : 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ listingId }),
-      });
-      if (response.status === 401) throw new Error('Sign in to save listings.');
-      if (!response.ok) throw new Error('Unable to update saved listings.');
-      button.textContent = isFavorite ? '♡ Save' : '♥ Saved';
-      button.disabled = false;
-      return true;
-    } catch (error) {
-      const feedback = root.querySelector<HTMLElement>('[data-feedback]');
-      if (feedback) feedback.textContent = error instanceof Error ? error.message : 'Unable to update saved listings.';
-      button.disabled = false;
-      return false;
-    }
+  private locationCard(listing: Listing, where: string): string {
+    const coordinates = { latitude: listing.latitude, longitude: listing.longitude };
+    if (!isValidCoordinates(coordinates)) return '';
+    const area = loadSearchArea(), away = area ? formatDistance(distanceKm(area, coordinates)) : '';
+    return `<div class="${ui.card} ${ui.pad} ${ui.stack}">
+      <h2 class="${ui.sectionTitle}">Location</h2>
+      <iframe title="Approximate location of ${escapeHtml(listing.title ?? 'the item')}" src="${escapeHtml(mapEmbedUrl(coordinates.latitude, coordinates.longitude))}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" style="width:100%;height:220px;border:0;border-radius:8px"></iframe>
+      <p class="${ui.muted}">📍 ${escapeHtml(where || 'Approximate area')}${away ? ` · ${escapeHtml(away)}` : ''} · Location is approximate. Map © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors</p>
+    </div>`;
   }
 
-  async contactSeller(button: HTMLButtonElement, listingId: string, root: HTMLElement) {
-    button.disabled = true;
+  private buyerPanel(listing: Listing, available: boolean): string {
+    const isSaved = this.saved.has(listing._id);
+    const messageBox = available ? `
+      <div class="${ui.dialog}">
+        <strong>💬 Send seller a message</strong>
+        <div class="${ui.row}">${QUICK_MESSAGES.map((text) => `<button type="button" class="${ui.chip}" data-quick="${escapeHtml(text)}">${escapeHtml(text)}</button>`).join('')}</div>
+        <textarea class="${ui.textarea}" data-message maxlength="2000" style="min-height:64px" aria-label="Message to seller">${escapeHtml(QUICK_MESSAGES[0])}</textarea>
+        <button type="button" class="${ui.btn} ${ui.primary} ${ui.block}" data-send>Send</button>
+      </div>` : `<p class="${ui.muted}">${listing.status === 'SOLD' ? 'This item has been sold.' : 'This listing is not available.'}</p>`;
+    return `${messageBox}
+      <div class="${ui.row}">
+        <button type="button" class="${ui.btn}" data-save aria-pressed="${isSaved}">${isSaved ? '♥ Saved' : '♡ Save'}</button>
+        <button type="button" class="${ui.btn}" data-share>↗ Share</button>
+        <button type="button" class="${ui.btn}" data-report-toggle>⚑ Report</button>
+      </div>
+      <form class="${ui.dialog}" data-report hidden>
+        <strong>Why are you reporting this listing?</strong>
+        <select class="${ui.select}" name="reason" required><option value="">Choose a reason</option>${REPORT_REASONS.map(([value, label]) => `<option value="${value}">${label}</option>`).join('')}</select>
+        <textarea class="${ui.textarea}" name="description" maxlength="1000" placeholder="Anything else we should know? (optional)" style="min-height:64px"></textarea>
+        <div class="${ui.row}"><button type="submit" class="${ui.btn} ${ui.primary}">Submit report</button><button type="button" class="${ui.btn}" data-report-cancel>Cancel</button></div>
+      </form>`;
+  }
+
+  private ownerPanel(listing: Listing): string {
+    const live = listing.status === 'ACTIVE';
+    const note = listing.status === 'PENDING' ? 'Your listing is being reviewed and will appear in the marketplace once approved.'
+      : listing.status === 'REJECTED' ? `This listing was not approved${listing.rejectionReason ? `: ${escapeHtml(listing.rejectionReason)}` : ''}. Edit it to resubmit.` : '';
+    return `<div class="${ui.dialog}">
+        <strong>This is your listing</strong>
+        ${note ? `<p class="${ui.muted}">${note}</p>` : ''}
+        <p class="${ui.muted}">👁 ${listing.views ?? 0} views · ♥ ${listing.favoriteCount ?? 0} saves · 💬 ${listing.messageCount ?? 0} chats</p>
+        <div class="${ui.row}">
+          ${live && !listing.salePending ? `<button type="button" class="${ui.btn} ${ui.small}" data-action="MARK_SALE_PENDING">Mark as pending</button>` : ''}
+          ${live ? `<button type="button" class="${ui.btn} ${ui.small} ${ui.primary}" data-action="MARK_SOLD">Mark as sold</button>` : ''}
+          ${listing.status === 'SOLD' || listing.salePending ? `<button type="button" class="${ui.btn} ${ui.small}" data-action="MARK_AVAILABLE">Mark as available</button>` : ''}
+          <button type="button" class="${ui.btn} ${ui.small}" data-edit>Edit listing</button>
+          <button type="button" class="${ui.btn} ${ui.small}" data-manage>All your listings</button>
+        </div>
+      </div>
+      <div class="${ui.row}"><button type="button" class="${ui.btn}" data-share>↗ Share</button></div>`;
+  }
+
+  private bindCommon(listing: Listing) {
+    this.$('[data-back]')?.addEventListener('click', (event) => { event.preventDefault(); go(PAGES.browse); });
+    this.querySelectorAll<HTMLAnchorElement>('[data-nav]').forEach((link) => link.addEventListener('click', (event) => { event.preventDefault(); go(link.getAttribute('href') ?? PAGES.browse); }));
+    const main = this.$('[data-main]') as HTMLImageElement | null;
+    this.querySelectorAll<HTMLButtonElement>('[data-thumb]').forEach((thumb) => thumb.addEventListener('click', () => {
+      if (main) main.src = thumb.dataset.thumb ?? '';
+      this.querySelectorAll('[data-thumb]').forEach((other) => other.setAttribute('aria-pressed', String(other === thumb)));
+    }));
+    this.$('[data-share]')?.addEventListener('click', async () => {
+      const url = await pageUrl(), title = listing.title ?? 'Marketplace listing';
+      try {
+        if (navigator.share) await navigator.share({ title, text: `${title} – ${formatPrice(listing.price, listing.currency)}`, url });
+        else { await navigator.clipboard.writeText(url); this.setStatus('Link copied to clipboard.', 'success'); }
+      } catch { /* the visitor closed the share sheet */ }
+    });
+  }
+
+  private bindBuyer(listing: Listing) {
+    const textarea = this.$('[data-message]') as HTMLTextAreaElement | null;
+    this.querySelectorAll<HTMLButtonElement>('[data-quick]').forEach((chip) => chip.addEventListener('click', () => { if (textarea) { textarea.value = chip.dataset.quick ?? ''; textarea.focus(); } }));
+    this.$('[data-send]')?.addEventListener('click', async (event) => {
+      const button = event.currentTarget as HTMLButtonElement, message = textarea?.value.trim() ?? '';
+      if (!message) return this.setStatus('Write a message first.', 'error');
+      button.disabled = true;
+      try {
+        const data = await withSignIn(() => api<{ conversation: { _id: string } }>('/api/conversations', { method: 'POST', body: { listingId: listing._id, message } }));
+        this.setStatus('Message sent! Opening your inbox…', 'success');
+        go(accountUrl('inbox', data.conversation._id));
+      } catch (error) { this.setStatus(errorMessage(error, 'Unable to message the seller.'), 'error'); button.disabled = false; }
+    });
+
+    const saveButton = this.$('[data-save]') as HTMLButtonElement | null;
+    saveButton?.addEventListener('click', async () => {
+      const wasSaved = this.saved.has(listing._id);
+      saveButton.disabled = true;
+      try {
+        await withSignIn(() => api('/api/favorites', { method: wasSaved ? 'DELETE' : 'POST', body: { listingId: listing._id } }));
+        if (wasSaved) this.saved.delete(listing._id); else this.saved.add(listing._id);
+        saveButton.textContent = wasSaved ? '♡ Save' : '♥ Saved';
+        saveButton.setAttribute('aria-pressed', String(!wasSaved));
+      } catch (error) { this.setStatus(errorMessage(error, 'Unable to update saved items.'), 'error'); }
+      finally { saveButton.disabled = false; }
+    });
+
+    const reportForm = this.$('[data-report]') as HTMLFormElement | null;
+    this.$('[data-report-toggle]')?.addEventListener('click', () => { if (reportForm) reportForm.hidden = !reportForm.hidden; });
+    this.$('[data-report-cancel]')?.addEventListener('click', () => { if (reportForm) reportForm.hidden = true; });
+    reportForm?.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const form = new FormData(reportForm);
+      try {
+        await withSignIn(() => api('/api/reports', { method: 'POST', body: { listingId: listing._id, reason: form.get('reason'), description: form.get('description') } }));
+        reportForm.hidden = true; reportForm.reset();
+        this.setStatus('Thanks — our team will review this listing.', 'success');
+      } catch (error) { this.setStatus(errorMessage(error, 'Unable to send your report.'), 'error'); }
+    });
+  }
+
+  private bindOwner(listing: Listing) {
+    this.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((button) => button.addEventListener('click', async () => {
+      button.disabled = true;
+      try { await api(`/api/listings/${encodeURIComponent(listing._id)}`, { method: 'PATCH', body: { action: button.dataset.action } }); await this.render(); }
+      catch (error) { this.setStatus(errorMessage(error, 'Unable to update the listing.'), 'error'); button.disabled = false; }
+    }));
+    this.$('[data-edit]')?.addEventListener('click', () => go(`${PAGES.sell}?edit=${encodeURIComponent(listing._id)}`));
+    this.$('[data-manage]')?.addEventListener('click', () => go(accountUrl('selling')));
+  }
+
+  private async loadSellerSummary(sellerId?: string) {
+    if (!sellerId) return;
     try {
-      const response = await httpClient.fetchWithAuth('/api/conversations', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ listingId }),
-      });
-      const data = await response.json() as ConversationResponse;
-      if (response.status === 401) throw new Error('Sign in to contact the seller.');
-      if (!response.ok) throw new Error(data.error ?? 'Unable to contact the seller.');
-      const feedback = root.querySelector<HTMLElement>('[data-feedback]');
-      if (feedback) feedback.textContent = data.conversation?._id ? 'Conversation started. You can continue from your messages.' : 'Conversation is ready in your messages.';
-    } catch (error) {
-      const feedback = root.querySelector<HTMLElement>('[data-feedback]');
-      if (feedback) feedback.textContent = error instanceof Error ? error.message : 'Unable to contact the seller.';
-    } finally {
-      button.disabled = false;
-    }
+      const { profile } = await api<SellerResponse>(`/api/sellers/${encodeURIComponent(sellerId)}`);
+      const meta = this.$('[data-seller-meta]');
+      if (!meta) return;
+      const parts = [
+        profile.ratingCount ? `<span class="${ui.stars}">${stars(profile.ratingAverage)}</span> ${profile.ratingAverage} (${profile.ratingCount})` : 'No ratings yet',
+        profile.memberSince ? `Joined ${new Date(profile.memberSince).getFullYear()}` : '',
+        profile.soldCount ? `${profile.soldCount} sold` : '',
+      ].filter(Boolean);
+      meta.innerHTML = parts.join(' · ');
+    } catch { /* seller summary is optional */ }
+  }
+
+  private async loadSimilar(listing: Listing) {
+    if (!listing.categoryId) return;
+    try {
+      const data = await api<{ listings: ListingSummary[] }>(`/api/listings?categoryId=${encodeURIComponent(listing.categoryId)}&exclude=${encodeURIComponent(listing._id)}&limit=8`);
+      const grid = this.$('[data-similar]');
+      if (!grid || !data.listings.length) return;
+      (this.$('[data-similar-title]') as HTMLElement).hidden = false;
+      grid.innerHTML = data.listings.map((item) => listingTile(item, { saved: this.saved.has(item._id) })).join('');
+      bindTiles(grid, this.saved, (message) => this.setStatus(message, 'error'));
+    } catch { /* similar items are optional */ }
   }
 }
 

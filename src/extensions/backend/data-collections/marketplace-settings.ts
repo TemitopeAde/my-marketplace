@@ -4,26 +4,20 @@ export const collectionIdSuffix = 'marketplace-settings';
 
 export default {
   idSuffix: collectionIdSuffix,
-  displayName: 'marketplace-settings',
+  displayName: 'Marketplace Settings',
   fields: [
-    {
-      type: 'TEXT',
-      displayName: 'Title',
-      key: 'title',
-    },
-    {
-      type: 'IMAGE',
-      displayName: 'Image',
-      key: 'image',
-    },
+    { type: 'BOOLEAN', displayName: 'Require approval', key: 'requireApproval' },
+    { type: 'TEXT', displayName: 'Default currency', key: 'defaultCurrency' },
   ],
-  displayField: 'title',
+  displayField: 'defaultCurrency',
   dataPermissions: {
-    itemInsert: 'CMS_EDITOR',
-    itemRead: 'CMS_EDITOR',
-    itemRemove: 'CMS_EDITOR',
-    itemUpdate: 'CMS_EDITOR',
+    itemInsert: 'PRIVILEGED',
+    itemRead: 'PRIVILEGED',
+    itemRemove: 'PRIVILEGED',
+    itemUpdate: 'PRIVILEGED',
   },
   indexes: [],
-  initialData: [],
+  initialData: [
+    { requireApproval: false, defaultCurrency: 'USD' },
+  ],
 } satisfies DataCollection;

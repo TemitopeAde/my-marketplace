@@ -4,11 +4,11 @@ export default extensions.customElement({
   id: '32472699-2386-4d54-92a9-4bb61c56f356',
   name: 'Listing Detail Widget',
   width: {
-    defaultWidth: 450,
+    defaultWidth: 1000,
     allowStretch: true
   },
   height: {
-    defaultHeight: 250
+    defaultHeight: 1000
   },
   installation: {
     autoAdd: false

@@ -1,0 +1,338 @@
+import { items } from '@wix/data';
+import { COLLECTIONS } from '@/lib/collections';
+import type { DeliveryMethod, ListingCondition, ListingStatus } from '@/lib/types';
+
+/**
+ * The dashboard runs as the signed-in Wix user (site owner or collaborator), so it reads and
+ * writes the marketplace collections directly. Their PRIVILEGED permissions admit exactly
+ * those users, which keeps admin-only actions out of the public /api routes.
+ */
+
+export type Item = { _id: string; _createdDate?: Date | string; _updatedDate?: Date | string };
+
+export type AdminListing = Item & {
+  title?: string; description?: string; price?: number; currency?: string;
+  categoryId?: string; subcategoryId?: string; condition?: ListingCondition; deliveryMethod?: DeliveryMethod;
+  location?: string; city?: string; country?: string; images?: string[]; coverImage?: string; image?: string;
+  sellerId?: string; sellerName?: string; status?: ListingStatus; salePending?: boolean; rejectionReason?: string;
+  views?: number; favoriteCount?: number; messageCount?: number; suspendedPreviousStatus?: ListingStatus;
+  publishedAt?: Date | string | null; soldAt?: Date | string | null; createdAt?: Date | string; updatedAt?: Date | string;
+};
+export type AdminCategory = Item & { slug?: string; title?: string; icon?: string; sortOrder?: number; enabled?: boolean };
+export type AdminReport = Item & {
+  reporterId?: string; listingId?: string; listingTitle?: string; reason?: string; description?: string;
+  status?: ReportStatus; resolution?: string; moderatorNotes?: string; createdAt?: Date | string; resolvedAt?: Date | string;
+};
+export type AdminAuditEntry = Item & { action?: string; entityType?: string; entityId?: string; label?: string; actorId?: string; actorName?: string; createdAt?: Date | string };
+export type AdminConversation = Item & {
+  listingId?: string; listingTitle?: string; buyerId?: string; buyerName?: string; sellerId?: string; sellerName?: string;
+  lastMessage?: string; lastMessageAt?: Date | string | null; updatedAt?: Date | string;
+};
+export type AdminMessage = Item & { conversationId?: string; senderId?: string; receiverId?: string; message?: string; createdAt?: Date | string };
+export type AdminProfile = Item & { memberId?: string; displayName?: string; photo?: string; bio?: string; city?: string; memberSince?: Date | string; lastActiveAt?: Date | string; suspended?: boolean; suspensionReason?: string; suspendedAt?: Date | string | null };
+export type AdminReview = Item & { sellerId?: string; reviewerId?: string; reviewerName?: string; listingId?: string; rating?: number; comment?: string; createdAt?: Date | string };
+export type AdminSettings = Item & { requireApproval?: boolean; defaultCurrency?: string };
+
+export type ReportStatus = 'OPEN' | 'RESOLVED' | 'DISMISSED';
+
+export const LISTING_STATUSES: ListingStatus[] = ['PENDING', 'ACTIVE', 'SOLD', 'DRAFT', 'ARCHIVED', 'REJECTED'];
+export const CONDITIONS: { value: ListingCondition; label: string }[] = [
+  { value: 'NEW', label: 'New' }, { value: 'LIKE_NEW', label: 'Like new' }, { value: 'GOOD', label: 'Good' },
+  { value: 'FAIR', label: 'Fair' }, { value: 'FOR_PARTS', label: 'For parts' },
+];
+export const DELIVERY_METHODS: { value: DeliveryMethod; label: string }[] = [
+  { value: 'PICKUP', label: 'Pickup' }, { value: 'SHIPPING', label: 'Shipping' }, { value: 'BOTH', label: 'Pickup or shipping' },
+];
+
+/** Upper bound for the smaller admin collections, which are still loaded whole. */
+const QUERY_LIMIT = 1000;
+
+export type TableQuery = {
+  search?: string; searchField?: string; sortBy?: string; sortOrder?: 'ASC' | 'DESC';
+  filters?: Record<string, string | number | boolean | undefined>;
+  dateField?: string; fromDate?: string; toDate?: string; page?: number; pageSize?: number;
+};
+export type TablePage<T> = { items: T[]; hasMore: boolean };
+
+/** Runs table filters, sorting, paging, and search through Wix Data instead of filtering rows in React. */
+export async function queryAdminTable<T>(collectionId: string, params: TableQuery): Promise<TablePage<T>> {
+  let query = items.query(collectionId);
+  const term = params.search?.trim();
+  if (term && params.searchField) query = query.contains(params.searchField, term);
+  for (const [field, value] of Object.entries(params.filters ?? {})) {
+    if (value !== undefined && value !== '') query = query.eq(field, value);
+  }
+  if (params.dateField && params.fromDate) query = query.ge(params.dateField, new Date(`${params.fromDate}T00:00:00`));
+  if (params.dateField && params.toDate) query = query.le(params.dateField, new Date(`${params.toDate}T23:59:59`));
+  const sortBy = params.sortBy ?? '_createdDate';
+  query = params.sortOrder === 'ASC' ? query.ascending(sortBy) : query.descending(sortBy);
+  const page = Math.max(0, params.page ?? 0), pageSize = Math.min(100, Math.max(1, params.pageSize ?? 25));
+  const result = await query.skip(page * pageSize).limit(pageSize).find();
+  return { items: result.items as unknown as T[], hasMore: result.hasNext() };
+}
+
+async function list<T>(collectionId: string, sortField?: string): Promise<T[]> {
+  let query = items.query(collectionId).limit(QUERY_LIMIT);
+  if (sortField) query = query.descending(sortField);
+  const result = await query.find();
+  return result.items as unknown as T[];
+}
+
+export const loadListings = () => list<AdminListing>(COLLECTIONS.listings, '_createdDate');
+
+/* ---------- Listings at scale: never load the whole collection into the browser. ---------- */
+
+export type ListingSort = 'newest' | 'oldest' | 'priceDesc' | 'priceAsc' | 'views';
+export type ListingQuery = { status: 'ALL' | ListingStatus; categoryId: string; search: string; from: string; to: string; sort: ListingSort };
+export type ListingPage = { items: AdminListing[]; totalCount: number };
+export type ListingStats = { total: number; byStatus: Record<string, number>; views: number | null; saves: number | null };
+export type ListingHighlights = { pending: AdminListing[]; topViewed: AdminListing[]; newest: AdminListing[]; dailyNew: number[] };
+export type SellerListingStats = Record<string, { name?: string; listings: number; active: number; sold: number }>;
+
+/** Aggregations return at most this many groups per request, so results are paged through. */
+const AGGREGATE_PAGE = 1000;
+
+type AggregateRow = Record<string, unknown> & { _id?: Record<string, unknown> | string };
+/** A grouped field can arrive at the top level or inside the group key, depending on the grouping. */
+const groupValue = (row: AggregateRow, field: string) =>
+  (row[field] ?? (typeof row._id === 'object' && row._id ? row._id[field] : undefined)) as string | undefined;
+
+type AggregateBuilder = { skip(count: number): { limit(count: number): { run(): Promise<{ items: unknown[] }> } } };
+
+async function aggregateAll(build: () => AggregateBuilder): Promise<AggregateRow[]> {
+  const rows: AggregateRow[] = [];
+  for (let skip = 0; ; skip += AGGREGATE_PAGE) {
+    const result = await build().skip(skip).limit(AGGREGATE_PAGE).run();
+    rows.push(...(result.items as AggregateRow[]));
+    if (result.items.length < AGGREGATE_PAGE) return rows;
+  }
+}
+
+function listingQuery(filters: ListingQuery) {
+  let query = items.query(COLLECTIONS.listings);
+  if (filters.status === 'DRAFT') query = query.and(items.filter().eq('status', 'DRAFT').or(items.filter().isEmpty('status')));
+  else if (filters.status !== 'ALL') query = query.eq('status', filters.status);
+  if (filters.categoryId) query = query.eq('categoryId', filters.categoryId);
+  if (filters.from) query = query.ge('_createdDate', new Date(`${filters.from}T00:00:00`));
+  if (filters.to) query = query.le('_createdDate', new Date(`${filters.to}T23:59:59.999`));
+  const term = filters.search.trim();
+  if (term) {
+    query = query.and(
+      items.filter().contains('title', term)
+        .or(items.filter().contains('sellerName', term))
+        .or(items.filter().contains('city', term))
+        .or(items.filter().contains('location', term)),
+    );
+  }
+  switch (filters.sort) {
+    case 'oldest': return query.ascending('_createdDate');
+    case 'priceDesc': return query.descending('price');
+    case 'priceAsc': return query.ascending('price');
+    case 'views': return query.descending('views');
+    default: return query.descending('_createdDate');
+  }
+}
+
+/** One page of listings, filtered and sorted by the database, with the total for the pager. */
+export async function queryListingsPage(filters: ListingQuery, page: number, pageSize: number): Promise<ListingPage> {
+  const result = await listingQuery(filters).skip(page * pageSize).limit(pageSize).find({ returnTotalCount: true });
+  return { items: result.items as unknown as AdminListing[], totalCount: result.totalCount ?? result.items.length };
+}
+
+/** Counts per status plus view and save totals, computed by the database. */
+export async function loadListingStats(): Promise<ListingStats> {
+  const byStatus: Record<string, number> = {};
+  try {
+    const rows = await aggregateAll(() => items.aggregate(COLLECTIONS.listings).group('status').count());
+    for (const row of rows) {
+      const status = groupValue(row, 'status') || 'DRAFT';
+      byStatus[status] = (byStatus[status] ?? 0) + Number(row.count ?? 0);
+    }
+  } catch {
+    // Aggregation unavailable: fall back to one count per status.
+    const counts = await Promise.all(LISTING_STATUSES.map((status) => listingQuery({ status, categoryId: '', search: '', from: '', to: '', sort: 'newest' }).count()));
+    LISTING_STATUSES.forEach((status, index) => { byStatus[status] = counts[index]; });
+  }
+  let views: number | null = null;
+  let saves: number | null = null;
+  try {
+    const result = await items.aggregate(COLLECTIONS.listings).sum('views', 'views').sum('favoriteCount', 'saves').run();
+    const row = (result.items[0] ?? {}) as AggregateRow;
+    views = Number(row.views ?? 0);
+    saves = Number(row.saves ?? 0);
+  } catch (error) {
+    console.warn('Unable to total listing views and saves', error);
+  }
+  const total = Object.values(byStatus).reduce((sum, count) => sum + count, 0);
+  return { total, byStatus, views, saves };
+}
+
+/** The small lists the overview shows, each fetched as its own short query. */
+export async function loadListingHighlights(): Promise<ListingHighlights> {
+  const days = Array.from({ length: 7 }, (_, index) => {
+    const start = new Date(); start.setHours(0, 0, 0, 0); start.setDate(start.getDate() - (6 - index));
+    const end = new Date(start); end.setDate(end.getDate() + 1);
+    return { start, end };
+  });
+  const [pending, topViewed, newest, ...dailyNew] = await Promise.all([
+    items.query(COLLECTIONS.listings).eq('status', 'PENDING').ascending('_createdDate').limit(5).find(),
+    items.query(COLLECTIONS.listings).eq('status', 'ACTIVE').descending('views').limit(5).find(),
+    items.query(COLLECTIONS.listings).descending('_createdDate').limit(5).find(),
+    ...days.map(({ start, end }) => items.query(COLLECTIONS.listings).ge('_createdDate', start).lt('_createdDate', end).count()),
+  ]);
+  return {
+    pending: pending.items as unknown as AdminListing[],
+    topViewed: topViewed.items as unknown as AdminListing[],
+    newest: newest.items as unknown as AdminListing[],
+    dailyNew: dailyNew as number[],
+  };
+}
+
+/** Listings by ID, for sections that reference a few listings (reports, conversations, reviews). */
+export async function loadListingsByIds(ids: string[]): Promise<AdminListing[]> {
+  const unique = [...new Set(ids.filter(Boolean))];
+  const chunks: string[][] = [];
+  for (let index = 0; index < unique.length; index += 100) chunks.push(unique.slice(index, index + 100));
+  const results = await Promise.all(chunks.map((chunk) => items.query(COLLECTIONS.listings).hasSome('_id', chunk).limit(chunk.length).find()));
+  return results.flatMap((result) => result.items as unknown as AdminListing[]);
+}
+
+/** Every listing of one seller, paged through; used when suspending or reinstating them. */
+export async function loadListingsBySeller(sellerId: string): Promise<AdminListing[]> {
+  const listings: AdminListing[] = [];
+  let result = await items.query(COLLECTIONS.listings).eq('sellerId', sellerId).limit(QUERY_LIMIT).find();
+  listings.push(...(result.items as unknown as AdminListing[]));
+  while (result.hasNext()) {
+    result = await result.next();
+    listings.push(...(result.items as unknown as AdminListing[]));
+  }
+  return listings;
+}
+
+/** Listing count per category slug. */
+export async function loadCategoryUsage(): Promise<Record<string, number>> {
+  const rows = await aggregateAll(() => items.aggregate(COLLECTIONS.listings).group('categoryId').count());
+  return Object.fromEntries(rows.map((row) => [groupValue(row, 'categoryId') ?? '', Number(row.count ?? 0)]));
+}
+
+/** Listing, active, and sold counts per seller. */
+export async function loadSellerListingStats(): Promise<SellerListingStats> {
+  const rows = await aggregateAll(() => items.aggregate(COLLECTIONS.listings).group('sellerId', 'sellerName', 'status').count());
+  const stats: SellerListingStats = {};
+  for (const row of rows) {
+    const sellerId = groupValue(row, 'sellerId');
+    if (!sellerId) continue;
+    const entry = (stats[sellerId] ??= { listings: 0, active: 0, sold: 0 });
+    const count = Number(row.count ?? 0), status = groupValue(row, 'status');
+    entry.name ??= groupValue(row, 'sellerName');
+    entry.listings += count;
+    if (status === 'ACTIVE') entry.active += count;
+    if (status === 'SOLD') entry.sold += count;
+  }
+  return stats;
+}
+export const loadCategories = async () =>
+  (await list<AdminCategory>(COLLECTIONS.categories)).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+export const loadReports = () => list<AdminReport>(COLLECTIONS.reports, '_createdDate');
+export const loadConversations = () => list<AdminConversation>(COLLECTIONS.conversations, '_updatedDate');
+export const loadProfiles = () => list<AdminProfile>(COLLECTIONS.profiles, '_createdDate');
+export const loadReviews = () => list<AdminReview>(COLLECTIONS.reviews, '_createdDate');
+export const loadAuditLog = () => list<AdminAuditEntry>(COLLECTIONS.auditLog, '_createdDate');
+export async function loadSettings(): Promise<AdminSettings | null> {
+  const result = await items.query(COLLECTIONS.settings).limit(1).find();
+  return (result.items[0] as unknown as AdminSettings | undefined) ?? null;
+}
+export async function loadMessages(conversationId: string): Promise<AdminMessage[]> {
+  const result = await items.query(COLLECTIONS.messages).eq('conversationId', conversationId).ascending('_createdDate').limit(QUERY_LIMIT).find();
+  return result.items as unknown as AdminMessage[];
+}
+
+/** `items.update` replaces the whole item, so changes are always merged onto the current copy. */
+async function patch<T extends Item>(collectionId: string, current: T, changes: Partial<T>): Promise<T> {
+  const updated = await items.update(collectionId, { ...current, ...changes, _id: current._id });
+  return updated as unknown as T;
+}
+
+export function updateListing(listing: AdminListing, changes: Partial<AdminListing>) {
+  return patch(COLLECTIONS.listings, listing, { ...changes, updatedAt: new Date() });
+}
+
+/** Status transitions also stamp the dates the site relies on. */
+export function setListingStatus(listing: AdminListing, status: ListingStatus, rejectionReason?: string) {
+  const changes: Partial<AdminListing> = { status };
+  if (status === 'ACTIVE' && !listing.publishedAt) changes.publishedAt = new Date();
+  if (status === 'SOLD') { changes.soldAt = new Date(); changes.salePending = false; }
+  if (status === 'REJECTED') changes.rejectionReason = rejectionReason ?? '';
+  else if (listing.rejectionReason) changes.rejectionReason = '';
+  return updateListing(listing, changes).then(async (saved) => {
+    if (listing.sellerId && listing.sellerId !== 'site-admin' && listing.status !== status && ['ACTIVE', 'REJECTED'].includes(status)) {
+      const title = status === 'ACTIVE' ? 'Your listing is approved' : 'Your listing needs changes';
+      const message = status === 'ACTIVE' ? `“${listing.title || 'Your listing'}” is now live.` : `“${listing.title || 'Your listing'}” was not approved${rejectionReason ? `: ${rejectionReason}` : '.'}`;
+      try { await items.insert(COLLECTIONS.notifications, { memberId: listing.sellerId, title, message, listingId: listing._id, read: false, createdAt: new Date() }); }
+      catch (error) { console.warn('Unable to notify seller about listing status', error); }
+    }
+    return saved;
+  });
+}
+
+export async function createListing(values: Partial<AdminListing>): Promise<AdminListing> {
+  const now = new Date();
+  const created = await items.insert(COLLECTIONS.listings, {
+    views: 0, favoriteCount: 0, messageCount: 0, salePending: false,
+    sellerId: 'site-admin', sellerName: 'Marketplace team',
+    ...values,
+    publishedAt: values.status === 'ACTIVE' ? now : null,
+    createdAt: now, updatedAt: now,
+  });
+  return created as unknown as AdminListing;
+}
+
+export const deleteListing = (id: string) => items.remove(COLLECTIONS.listings, id);
+
+export function updateReport(report: AdminReport, status: ReportStatus, resolution: string, moderatorNotes = report.moderatorNotes ?? '') {
+  return patch(COLLECTIONS.reports, report, { status, resolution, moderatorNotes, resolvedAt: status === 'OPEN' ? undefined : new Date() });
+}
+
+export const updateProfile = (profile: AdminProfile, changes: Partial<AdminProfile>) => patch(COLLECTIONS.profiles, profile, changes);
+export async function createAuditLog(label: string, entityId: string, entityType = 'Marketplace') {
+  return items.insert(COLLECTIONS.auditLog, { action: label, entityType, entityId, label, actorName: 'Dashboard admin', createdAt: new Date() });
+}
+export async function markNotificationsRead(memberId: string) {
+  const notifications = await list<Item & { memberId?: string; read?: boolean }>(COLLECTIONS.notifications);
+  await Promise.all(notifications.filter((item) => item.memberId === memberId && !item.read).map((item) => patch(COLLECTIONS.notifications, item, { read: true })));
+}
+
+export const updateCategory = (category: AdminCategory, changes: Partial<AdminCategory>) => patch(COLLECTIONS.categories, category, changes);
+export async function createCategory(values: Partial<AdminCategory>): Promise<AdminCategory> {
+  return (await items.insert(COLLECTIONS.categories, { enabled: true, ...values })) as unknown as AdminCategory;
+}
+export const deleteCategory = (id: string) => items.remove(COLLECTIONS.categories, id);
+
+export const deleteReview = (id: string) => items.remove(COLLECTIONS.reviews, id);
+
+export async function saveSettings(current: AdminSettings | null, values: { requireApproval: boolean; defaultCurrency: string }): Promise<AdminSettings> {
+  if (current) return patch(COLLECTIONS.settings, current, values);
+  return (await items.insert(COLLECTIONS.settings, values)) as unknown as AdminSettings;
+}
+
+export function slugify(value: string): string {
+  return value.trim().toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
+export function formatPrice(listing: Pick<AdminListing, 'price' | 'currency'>): string {
+  try {
+    return new Intl.NumberFormat(undefined, { style: 'currency', currency: listing.currency || 'USD' }).format(listing.price ?? 0);
+  } catch {
+    return `${listing.price ?? 0} ${listing.currency ?? ''}`.trim();
+  }
+}
+
+export function formatDate(value: Date | string | null | undefined): string {
+  if (!value) return '—';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
+export function errorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message ? error.message : fallback;
+}

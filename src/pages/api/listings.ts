@@ -1,25 +1,95 @@
 import type { APIRoute } from 'astro';
-import { COLLECTIONS, cleanText, currentMemberId, elevatedInsert, elevatedQuery, handleError, json, validateListing } from '../../lib/server';
+import { COLLECTIONS, PUBLIC_STATUSES, assertMemberActive, cleanText, currentMember, currentMemberId, elevatedInsert, elevatedQuery, ensureProfile, getSettings, handleError, json, readJson, validateListing } from '../../lib/server';
+import { runInBackground } from '../../backend/run-in-background';
 import type { ListingInput } from '../../lib/types';
+import { approximate, boundingBox, distanceKm, isValidCoordinates, type Coordinates } from '../../lib/geo';
 
+/** Most listings a radius search ranks in memory; beyond this, results are the newest in the area. */
+const RADIUS_SCAN_LIMIT = 500;
+
+const SORTS: Record<string, { fieldName: string; order: 'ASC' | 'DESC' }> = {
+  newest: { fieldName: '_createdDate', order: 'DESC' },
+  priceAsc: { fieldName: 'price', order: 'ASC' },
+  priceDesc: { fieldName: 'price', order: 'DESC' },
+  popular: { fieldName: 'views', order: 'DESC' },
+};
+const CONDITIONS = ['NEW', 'LIKE_NEW', 'GOOD', 'FAIR', 'FOR_PARTS'];
+
+const numberParam = (value: string | null, allowNegative = false): number | null => {
+  if (value === null || value.trim() === '') return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && (allowNegative || parsed >= 0) ? parsed : null;
+};
+
+/**
+ * Feed: ACTIVE listings with search and filters.
+ * ?seller=<memberId>: a seller's public listings (active and sold).
+ * ?mine=1: every listing of the signed-in member, any status.
+ * ?lat=&lng=&radiusKm=: only listings within the radius, each with distanceKm. sort=nearest orders by distance.
+ */
 export const GET: APIRoute = async ({ url }) => {
   try {
-    const search = cleanText(url.searchParams.get('search'), 100), categoryId = cleanText(url.searchParams.get('categoryId'), 100), city = cleanText(url.searchParams.get('city'), 100);
-    const limit = Math.min(Math.max(Number(url.searchParams.get('limit') ?? 24), 1), 50), offset = Math.max(Number(url.searchParams.get('offset') ?? 0), 0);
-    const sort = url.searchParams.get('sort') ?? 'newest', sortField = sort === 'priceAsc' || sort === 'priceDesc' ? 'price' : sort === 'popular' ? 'views' : '_createdDate', sortOrder = sort === 'priceAsc' || sort === 'newest' || sort === 'popular' ? 'ASC' : 'DESC';
-    const and: Record<string, unknown>[] = [{ status: 'ACTIVE' }];
-    if (categoryId) and.push({ categoryId }); if (city) and.push({ city: { $contains: city } });
+    const params = url.searchParams;
+    const search = cleanText(params.get('search'), 100), categoryId = cleanText(params.get('categoryId'), 100), city = cleanText(params.get('city'), 100);
+    const sellerId = cleanText(params.get('seller'), 100), exclude = cleanText(params.get('exclude'), 100), condition = cleanText(params.get('condition'), 20);
+    const minPrice = numberParam(params.get('minPrice')), maxPrice = numberParam(params.get('maxPrice'));
+    const limit = Math.min(Math.max(Number(params.get('limit') ?? 24) || 24, 1), 50), offset = Math.max(Number(params.get('offset') ?? 0) || 0, 0);
+    const sortKey = params.get('sort') ?? 'newest', sort = SORTS[sortKey] ?? SORTS.newest;
+    const center = { latitude: numberParam(params.get('lat'), true), longitude: numberParam(params.get('lng'), true) };
+    const origin: Coordinates | null = isValidCoordinates(center) ? center : null;
+    const radiusKm = origin ? Math.min(numberParam(params.get('radiusKm')) ?? (sortKey === 'nearest' ? 500 : 0), 1000) : 0;
+
+    const and: Record<string, unknown>[] = [];
+    if (params.get('mine') === '1') and.push({ sellerId: await currentMemberId() });
+    else if (sellerId) and.push({ sellerId }, { status: { $in: PUBLIC_STATUSES } });
+    else and.push({ status: 'ACTIVE' });
+
+    if (categoryId) and.push({ categoryId });
+    if (city) and.push({ $or: [{ city: { $contains: city } }, { location: { $contains: city } }] });
+    if (CONDITIONS.includes(condition)) and.push({ condition });
+    if (minPrice !== null) and.push({ price: { $gte: minPrice } });
+    if (maxPrice !== null) and.push({ price: { $lte: maxPrice } });
+    if (exclude) and.push({ _id: { $ne: exclude } });
     if (search) and.push({ $or: [{ title: { $contains: search } }, { description: { $contains: search } }, { location: { $contains: search } }] });
-    const result = await elevatedQuery(COLLECTIONS.listings, { filter: { $and: and }, sort: [{ fieldName: sortField, order: sortOrder }], paging: { limit, offset } });
-    return json({ listings: result.items, pagingMetadata: result.pagingMetadata });
+
+    if (origin && radiusKm > 0) {
+      // Wix Data has no geo queries: narrow to a lat/lng box in the database, then measure exact distances here.
+      const box = boundingBox(origin, radiusKm);
+      and.push({ latitude: { $gte: box.minLat } }, { latitude: { $lte: box.maxLat } });
+      if (box.minLng >= -180 && box.maxLng <= 180) and.push({ longitude: { $gte: box.minLng } }, { longitude: { $lte: box.maxLng } });
+      const scan = await elevatedQuery(COLLECTIONS.listings, { filter: { $and: and }, sort: [sortKey === 'nearest' ? SORTS.newest : sort], paging: { limit: RADIUS_SCAN_LIMIT } });
+      const nearby = scan.items
+        .map((item) => ({ ...item, distanceKm: Math.round(distanceKm(origin, { latitude: Number(item.latitude), longitude: Number(item.longitude) }) * 10) / 10 }))
+        .filter((item) => item.distanceKm <= radiusKm);
+      if (sortKey === 'nearest') nearby.sort((a, b) => a.distanceKm - b.distanceKm);
+      const page = nearby.slice(offset, offset + limit);
+      return json({ listings: page, hasMore: nearby.length > offset + limit, nextOffset: offset + page.length, total: nearby.length });
+    }
+
+    const result = await elevatedQuery(COLLECTIONS.listings, { filter: { $and: and }, sort: [sort], paging: { limit, offset } });
+    const listings = origin
+      ? result.items.map((item) => (isValidCoordinates({ latitude: item.latitude, longitude: item.longitude }) ? { ...item, distanceKm: Math.round(distanceKm(origin, { latitude: item.latitude, longitude: item.longitude }) * 10) / 10 } : item))
+      : result.items;
+    return json({ listings, hasMore: result.items.length === limit, nextOffset: offset + result.items.length });
   } catch (error) { return handleError(error); }
 };
 
 export const POST: APIRoute = async ({ request }) => {
   try {
-    const memberId = await currentMemberId(), body = await request.json() as Partial<ListingInput>, validationError = validateListing(body);
+    const member = await currentMember(); await assertMemberActive(member.id);
+    const body = await readJson<ListingInput & { latitude: number; longitude: number }>(request), validationError = validateListing(body);
+    const coordinates = { latitude: body.latitude, longitude: body.longitude };
     if (validationError) return json({ error: validationError }, 400);
-    const now = new Date(), listing = await elevatedInsert(COLLECTIONS.listings, { ...body, sellerId: memberId, sellerName: 'Member', status: 'PENDING', views: 0, favoriteCount: 0, messageCount: 0, publishedAt: null, createdAt: now, updatedAt: now });
-    return json({ listing }, 201);
+    const { requireApproval } = await getSettings();
+    const now = new Date(), status = requireApproval ? 'PENDING' : 'ACTIVE';
+    const listing = await elevatedInsert(COLLECTIONS.listings, {
+      title: body.title, description: body.description, price: body.price, currency: body.currency, categoryId: body.categoryId,
+      subcategoryId: body.subcategoryId, condition: body.condition, deliveryMethod: body.deliveryMethod ?? 'PICKUP',
+      location: body.location, city: body.city, country: body.country, ...(isValidCoordinates(coordinates) ? approximate(coordinates) : {}), images: body.images, coverImage: body.coverImage ?? body.images?.[0],
+      sellerId: member.id, sellerName: member.name, sellerPhoto: member.photo, status, salePending: false,
+      views: 0, favoriteCount: 0, messageCount: 0, publishedAt: status === 'ACTIVE' ? now : null, createdAt: now, updatedAt: now,
+    });
+    runInBackground('Update seller profile', () => ensureProfile(member));
+    return json({ listing, requiresApproval: requireApproval }, 201);
   } catch (error) { return handleError(error); }
 };

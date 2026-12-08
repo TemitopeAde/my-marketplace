@@ -1,38 +1,221 @@
-import { httpClient } from '@wix/essentials';
-import { location } from '@wix/site-location';
-import styles from './marketplace-widget.module.css';
+import ui from '../../../../lib/marketplace-ui.module.css';
+import {
+  PAGES, type ListingSummary, type SearchArea, accountUrl, api, currentPosition, errorMessage, escapeHtml, geocode, go, loadCategories, loadSearchArea, queryParam, saveSearchArea, watchUnread,
+} from '../../../../lib/site-client';
+import { RADIUS_OPTIONS_KM } from '../../../../lib/geo';
+import { bindTiles, listingTile, loadSavedIds } from '../../../../lib/listing-tile';
+import { InfiniteLoader, supportsInfiniteScroll } from '../../../../lib/infinite-scroll';
 
-type Listing = { _id?: string; title?: string; price?: number; currency?: string; city?: string; coverImage?: string; images?: string[] };
-const escapeHtml = (value: string) => value.replace(/[&<>'\"]/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' })[character] ?? character);
+type Filters = { search: string; categoryId: string; city: string; minPrice: string; maxPrice: string; condition: string; sort: string };
+type ListingsResponse = { listings: ListingSummary[]; hasMore: boolean; nextOffset: number };
 
+const PAGE_SIZE = 24;
+
+/** Browse feed: search, category chips, filters, sorting, infinite scrolling, save hearts. */
 class MarketplaceWidget extends HTMLElement {
-  connectedCallback() { void this.render(); }
-  async render() {
-    this.innerHTML = `<section class="${styles.root}"><div class="${styles.header}"><input class="${styles.search}" aria-label="Search listings" placeholder="Search listings"/><button class="${styles.button}">Search</button></div><div class="${styles.state}">Loading listings…</div></section>`;
-    const root = this.firstElementChild as HTMLElement | null;
-    if (!root) return;
-    const load = async () => {
-      const input = root.querySelector('input');
-      const search = input instanceof HTMLInputElement ? input.value : '';
+  private filters: Filters = { search: '', categoryId: '', city: '', minPrice: '', maxPrice: '', condition: '', sort: 'newest' };
+  private saved = new Set<string>();
+  private offset = 0;
+  private requestId = 0;
+  /** Set when searching within a radius; null means plain text matching on city. */
+  private area: SearchArea | null = loadSearchArea();
+
+  private stopWatching: (() => void) | null = null;
+  /** Loads the next page as the visitor nears the end of the grid. */
+  private loader: InfiniteLoader | null = null;
+
+  connectedCallback() { void this.init(); }
+
+  disconnectedCallback() { this.stopWatching?.(); this.loader?.stop(); }
+
+  private $(selector: string) { return this.querySelector<HTMLElement>(selector); }
+
+  async init() {
+    this.innerHTML = `<section class="${ui.root}">
+      <div class="${ui.topbar}">
+        <form class="${ui.searchBox}" data-search role="search"><input class="${ui.input}" name="search" type="search" placeholder="Search Marketplace" aria-label="Search Marketplace"/></form>
+        <button type="button" class="${ui.btn} ${ui.primary}" data-sell>+ Create new listing</button>
+        <button type="button" class="${ui.btn} ${ui.iconBtn}" data-inbox>💬 Inbox<span data-unread hidden class="${ui.badgeCount}"></span></button>
+        <button type="button" class="${ui.btn}" data-account>Your listings</button>
+      </div>
+      <div class="${ui.chips}" data-categories role="toolbar" aria-label="Categories"></div>
+      <form class="${ui.filters}" data-area>
+        <input class="${ui.input}" name="place" placeholder="📍 City or area" aria-label="Location" value="${escapeHtml(this.area?.label ?? '')}"/>
+        <select class="${ui.select}" name="radius" aria-label="Distance">
+          <option value="">Any distance</option>${RADIUS_OPTIONS_KM.map((km) => `<option value="${km}" ${this.area?.radiusKm === km ? 'selected' : ''}>Within ${km} km</option>`).join('')}
+        </select>
+        <button type="button" class="${ui.btn}" data-near-me>📍 Near me</button>
+      </form>
+      <form class="${ui.filters}" data-filters>
+        <input class="${ui.input}" name="minPrice" type="number" min="0" placeholder="Min price" aria-label="Minimum price"/>
+        <input class="${ui.input}" name="maxPrice" type="number" min="0" placeholder="Max price" aria-label="Maximum price"/>
+        <select class="${ui.select}" name="condition" aria-label="Condition">
+          <option value="">Any condition</option><option value="NEW">New</option><option value="LIKE_NEW">Used – like new</option><option value="GOOD">Used – good</option><option value="FAIR">Used – fair</option><option value="FOR_PARTS">For parts</option>
+        </select>
+        <select class="${ui.select}" name="sort" aria-label="Sort by">
+          <option value="newest">Newest first</option><option value="priceAsc">Price: low to high</option><option value="priceDesc">Price: high to low</option><option value="popular">Most viewed</option><option value="nearest">Nearest first</option>
+        </select>
+      </form>
+      <div class="${ui.spread}"><h2 class="${ui.sectionTitle}" data-heading>Today's picks</h2><span class="${ui.status}" data-status role="status"></span></div>
+      <div class="${ui.grid}" data-grid></div>
+      <div class="${ui.state}" data-empty hidden>No listings match your search. Try another category or clear your filters.</div>
+      <div data-sentinel aria-hidden="true"></div>
+      <div class="${ui.state}" data-more-wrap hidden><button type="button" class="${ui.btn}" data-more>Load more</button></div>
+    </section>`;
+
+    this.filters.search = await queryParam('q');
+    this.filters.categoryId = await queryParam('category');
+    (this.$('[data-search] input') as HTMLInputElement).value = this.filters.search;
+
+    this.$('[data-search]')?.addEventListener('submit', (event) => { event.preventDefault(); this.filters.search = ((event.currentTarget as HTMLFormElement).elements.namedItem('search') as HTMLInputElement).value.trim(); void this.reload(); });
+    this.$('[data-filters]')?.addEventListener('change', () => this.readFilters());
+    this.$('[data-filters]')?.addEventListener('submit', (event) => { event.preventDefault(); this.readFilters(); });
+    this.$('[data-area]')?.addEventListener('change', () => void this.applyArea());
+    this.$('[data-area]')?.addEventListener('submit', (event) => { event.preventDefault(); void this.applyArea(); });
+    this.$('[data-near-me]')?.addEventListener('click', () => void this.useMyLocation());
+    this.$('[data-more]')?.addEventListener('click', () => void this.loader?.next());
+    this.$('[data-sell]')?.addEventListener('click', () => go(PAGES.sell));
+    this.$('[data-inbox]')?.addEventListener('click', () => go(accountUrl('inbox')));
+    this.$('[data-account]')?.addEventListener('click', () => go(accountUrl('selling')));
+
+    const sentinel = this.$('[data-sentinel]') as HTMLElement;
+    this.loader = new InfiniteLoader(sentinel, () => this.load(false));
+    const [categories, saved, hasMore] = await Promise.all([loadCategories(), loadSavedIds(), this.load(true)]);
+    this.loader.start(hasMore === true);
+    this.saved = saved;
+    this.syncHearts();
+    this.renderCategories(categories);
+    this.stopWatching = watchUnread((unread) => this.showUnread(unread));
+  }
+
+  private readFilters() {
+    const form = this.$('[data-filters]') as HTMLFormElement, data = new FormData(form);
+    Object.assign(this.filters, { minPrice: String(data.get('minPrice') ?? ''), maxPrice: String(data.get('maxPrice') ?? ''), condition: String(data.get('condition') ?? ''), sort: String(data.get('sort') ?? 'newest') });
+    if (this.filters.sort === 'nearest' && !this.area) { void this.useMyLocation(); return; }
+    void this.reload();
+  }
+
+  /** Reads the location bar: a radius means a geo search around the typed place; no radius means a text match. */
+  private async applyArea() {
+    const form = this.$('[data-area]') as HTMLFormElement, data = new FormData(form);
+    const place = String(data.get('place') ?? '').trim(), radiusKm = Number(data.get('radius')) || 0;
+    if (!place || !radiusKm) {
+      this.area = null; saveSearchArea(null);
+      this.filters.city = radiusKm ? '' : place;
+      if (radiusKm && !place) return this.showError('Type a city or tap “Near me” to search by distance.');
+      return void this.reload();
+    }
+    if (this.area && place === this.area.label) this.area = { ...this.area, radiusKm };
+    else {
+      this.setStatus('Finding that place…');
       try {
-        const url = new URL('/api/listings', import.meta.url); url.searchParams.set('limit', '12'); if (search) url.searchParams.set('search', search);
-        const response = await httpClient.fetchWithAuth(url.href); if (!response.ok) throw new Error(`Listings request failed: ${response.status}`);
-        const data = await response.json() as { listings?: Listing[] }, listings = data.listings ?? [];
-        const content = listings.length ? listings.map((item) => {
-          const listingId = item._id ?? '';
-          return `<button class="${styles.card}" type="button" data-listing-id="${escapeHtml(listingId)}"><img loading="lazy" src="${escapeHtml(item.coverImage ?? item.images?.[0] ?? '')}" alt="${escapeHtml(item.title ?? 'Listing image')}"/><div class="${styles.body}"><p class="${styles.title}">${escapeHtml(item.title ?? 'Untitled listing')}</p><span class="${styles.price}">${new Intl.NumberFormat(undefined, { style: 'currency', currency: item.currency ?? 'USD' }).format(item.price ?? 0)}</span><p class="${styles.muted}">${escapeHtml(item.city ?? '')}</p></div></button>`;
-        }).join('') : `<div class="${styles.state}">No listings found.</div>`;
-        root.innerHTML = `<div class="${styles.header}"><input class="${styles.search}" aria-label="Search listings" placeholder="Search listings" value="${escapeHtml(search)}"/><button class="${styles.button}">Search</button></div><div class="${styles.grid}">${content}</div>`;
-        root.querySelector('button')?.addEventListener('click', () => void load());
-        root.querySelectorAll<HTMLElement>('[data-listing-id]').forEach((card) => {
-          card.addEventListener('click', () => {
-            const listingId = card.dataset.listingId;
-            if (listingId) void location.to(`/listing/${encodeURIComponent(listingId)}`);
-          });
-        });
-      } catch (error) { console.error(error); root.innerHTML = `<div class="${styles.state}">Listings are temporarily unavailable.</div>`; }
-    };
-    root.querySelector('button')?.addEventListener('click', () => void load()); await load();
+        const found = await geocode(place);
+        if (!found) return this.showError(`Couldn't find “${place}”. Try adding the country.`);
+        this.area = { ...found, label: place, radiusKm };
+      } catch (error) { return this.showError(errorMessage(error)); }
+    }
+    this.filters.city = ''; saveSearchArea(this.area);
+    void this.reload();
+  }
+
+  private async useMyLocation() {
+    const form = this.$('[data-area]') as HTMLFormElement;
+    const radiusSelect = form.elements.namedItem('radius') as HTMLSelectElement, placeInput = form.elements.namedItem('place') as HTMLInputElement;
+    this.setStatus('Finding your location…');
+    try {
+      const position = await currentPosition();
+      const radiusKm = Number(radiusSelect.value) || 40;
+      radiusSelect.value = String(radiusKm); placeInput.value = position.label;
+      this.area = { ...position, radiusKm }; this.filters.city = '';
+      saveSearchArea(this.area);
+      void this.reload();
+    } catch (error) { this.showError(errorMessage(error)); }
+  }
+
+  private setStatus(message: string) {
+    const status = this.$('[data-status]');
+    if (status) { status.textContent = message; status.dataset.tone = ''; }
+  }
+
+  private renderCategories(categories: { slug: string; title: string; icon: string }[]) {
+    const container = this.$('[data-categories]');
+    if (!container) return;
+    const chip = (slug: string, label: string) => `<button type="button" class="${ui.chip}" data-category="${escapeHtml(slug)}" aria-pressed="${this.filters.categoryId === slug}">${escapeHtml(label)}</button>`;
+    container.innerHTML = chip('', 'All') + chip('__free', '🎁 Free') + categories.map((category) => chip(category.slug, `${category.icon} ${category.title}`.trim())).join('');
+    container.querySelectorAll<HTMLButtonElement>('[data-category]').forEach((button) => button.addEventListener('click', () => {
+      const slug = button.dataset.category ?? '';
+      container.querySelectorAll('[data-category]').forEach((other) => other.setAttribute('aria-pressed', String(other === button)));
+      const heading = this.$('[data-heading]');
+      if (heading) heading.textContent = slug ? button.textContent ?? '' : "Today's picks";
+      this.filters.categoryId = slug;
+      void this.reload();
+    }));
+  }
+
+  /** New search or filters: replace the grid with the first page and re-arm infinite scrolling. */
+  private async reload() {
+    const hasMore = await this.load(true);
+    if (hasMore !== null) this.loader?.reset(hasMore);
+  }
+
+  /**
+   * Loads the first page (`reset`) or the next one. Resolves to whether more pages remain, or
+   * null when a newer request superseded this one. A failed next page rejects, which pauses
+   * infinite scrolling until the visitor presses "Load more".
+   */
+  async load(reset: boolean): Promise<boolean | null> {
+    const requestId = ++this.requestId, grid = this.$('[data-grid]'), status = this.$('[data-status]');
+    if (!grid || !status) return null;
+    if (reset) this.offset = 0;
+    status.textContent = reset ? 'Loading…' : 'Loading more…'; status.dataset.tone = '';
+    const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(this.offset), sort: this.filters.sort });
+    const free = this.filters.categoryId === '__free';
+    if (this.filters.search) params.set('search', this.filters.search);
+    if (this.filters.categoryId && !free) params.set('categoryId', this.filters.categoryId);
+    if (this.area) { params.set('lat', String(this.area.latitude)); params.set('lng', String(this.area.longitude)); params.set('radiusKm', String(this.area.radiusKm)); }
+    else if (this.filters.city) params.set('city', this.filters.city);
+    if (this.filters.condition) params.set('condition', this.filters.condition);
+    if (this.filters.minPrice) params.set('minPrice', this.filters.minPrice);
+    params.set('maxPrice', free ? '0' : this.filters.maxPrice);
+    if (!params.get('maxPrice')) params.delete('maxPrice');
+    try {
+      const data = await api<ListingsResponse>(`/api/listings?${params}`);
+      if (requestId !== this.requestId) return null;
+      const html = data.listings.map((listing) => listingTile(listing, { saved: this.saved.has(listing._id) })).join('');
+      if (reset) grid.innerHTML = html; else grid.insertAdjacentHTML('beforeend', html);
+      bindTiles(grid, this.saved, (message) => this.showError(message));
+      this.offset = data.nextOffset;
+      // The button is only a fallback: hidden while pages load automatically as the visitor scrolls.
+      (this.$('[data-more-wrap]') as HTMLElement).hidden = !data.hasMore || supportsInfiniteScroll();
+      (this.$('[data-empty]') as HTMLElement).hidden = grid.children.length > 0;
+      status.textContent = '';
+      return data.hasMore;
+    } catch (error) {
+      if (requestId !== this.requestId) return null;
+      this.showError(errorMessage(error, 'Listings are temporarily unavailable.'));
+      if (reset) return null;
+      (this.$('[data-more-wrap]') as HTMLElement).hidden = false; // Let the visitor retry.
+      throw error;
+    }
+  }
+
+  private syncHearts() {
+    this.querySelectorAll<HTMLButtonElement>('[data-heart]').forEach((button) => {
+      const saved = this.saved.has(button.dataset.heart ?? '');
+      button.setAttribute('aria-pressed', String(saved)); button.textContent = saved ? '♥' : '♡';
+    });
+  }
+
+  private showUnread(unread: number) {
+    const badge = this.$('[data-unread]');
+    if (!badge) return;
+    badge.textContent = unread > 99 ? '99+' : String(unread);
+    badge.hidden = unread <= 0;
+  }
+
+  private showError(message: string) {
+    const status = this.$('[data-status]');
+    if (status) { status.textContent = message; status.dataset.tone = 'error'; }
   }
 }
 

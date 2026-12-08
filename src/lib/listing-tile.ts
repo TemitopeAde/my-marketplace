@@ -1,0 +1,72 @@
+import ui from './marketplace-ui.module.css';
+import { type ListingSummary, api, escapeHtml, formatDistance, formatPrice, go, listingImage, listingUrl, withSignIn, errorMessage } from './site-client';
+
+const initial = (name: string) => escapeHtml((name.trim()[0] ?? '?').toUpperCase());
+
+export function avatar(name: string, photo?: string, large = false): string {
+  const className = `${ui.avatar} ${large ? ui.avatarLarge : ''}`;
+  return photo ? `<img class="${className}" src="${escapeHtml(photo)}" alt=""/>` : `<span class="${className}" aria-hidden="true">${initial(name)}</span>`;
+}
+
+export function statusPill(listing: { status?: string; salePending?: boolean }): string {
+  if (listing.status === 'SOLD') return `<span class="${ui.pill} ${ui.pillSold}">Sold</span>`;
+  if (listing.status === 'PENDING') return `<span class="${ui.pill} ${ui.pillPending}">In review</span>`;
+  if (listing.status === 'REJECTED') return `<span class="${ui.pill} ${ui.pillRejected}">Not approved</span>`;
+  if (listing.status === 'ARCHIVED') return `<span class="${ui.pill}">Hidden</span>`;
+  if (listing.salePending) return `<span class="${ui.pill} ${ui.pillPending}">Sale pending</span>`;
+  return '';
+}
+
+export function listingTile(listing: ListingSummary, options: { saved?: boolean; showHeart?: boolean } = {}): string {
+  const pill = statusPill(listing);
+  const heart = options.showHeart === false ? '' : `<button type="button" class="${ui.heart}" data-heart="${escapeHtml(listing._id)}" aria-pressed="${options.saved ? 'true' : 'false'}" aria-label="${options.saved ? 'Remove from saved' : 'Save listing'}">${options.saved ? '♥' : '♡'}</button>`;
+  return `<div class="${ui.tile}">
+    <a class="${ui.tile}" href="${escapeHtml(listingUrl(listing._id))}" data-open="${escapeHtml(listing._id)}">
+      <img class="${ui.tileImage}" loading="lazy" src="${escapeHtml(listingImage(listing))}" alt="${escapeHtml(listing.title ?? 'Listing')}"/>
+      ${pill ? `<span class="${ui.tileBadge}">${pill}</span>` : ''}
+      <span class="${ui.tilePrice}">${escapeHtml(formatPrice(listing.price, listing.currency))}</span>
+      <span class="${ui.tileTitle}">${escapeHtml(listing.title ?? 'Untitled listing')}</span>
+      <span class="${ui.tileMeta}">${escapeHtml([listing.city, formatDistance(listing.distanceKm)].filter(Boolean).join(' · '))}</span>
+    </a>${heart}
+  </div>`;
+}
+
+/**
+ * Wires tile clicks (client-side navigation) and heart toggles inside a container.
+ * `saved` is shared and mutated so every grid on the page agrees on saved state.
+ */
+/**
+ * Wires the tiles in `container`. Safe to call again after appending more tiles (infinite
+ * scrolling): tiles that are already wired are skipped, so no click is handled twice.
+ */
+export function bindTiles(container: HTMLElement, saved: Set<string>, onError: (message: string) => void, onUnsave?: (id: string) => void): void {
+  const unbound = <T extends Element>(selector: string) => [...container.querySelectorAll<T>(`${selector}:not([data-bound])`)].map((element) => {
+    element.setAttribute('data-bound', '');
+    return element;
+  });
+  unbound<HTMLAnchorElement>('[data-open]').forEach((link) => link.addEventListener('click', (event) => {
+    event.preventDefault();
+    go(listingUrl(link.dataset.open ?? ''));
+  }));
+  unbound<HTMLButtonElement>('[data-heart]').forEach((button) => button.addEventListener('click', async (event) => {
+    event.preventDefault(); event.stopPropagation();
+    const id = button.dataset.heart ?? '', wasSaved = saved.has(id);
+    button.disabled = true;
+    try {
+      await withSignIn(() => api('/api/favorites', { method: wasSaved ? 'DELETE' : 'POST', body: { listingId: id } }));
+      if (wasSaved) { saved.delete(id); onUnsave?.(id); } else saved.add(id);
+      button.setAttribute('aria-pressed', String(!wasSaved));
+      button.setAttribute('aria-label', wasSaved ? 'Save listing' : 'Remove from saved');
+      button.textContent = wasSaved ? '♡' : '♥';
+    } catch (error) { onError(errorMessage(error, 'Unable to update saved items')); }
+    finally { button.disabled = false; }
+  }));
+}
+
+/** Saved listing ids for the signed-in member; empty for visitors. */
+export async function loadSavedIds(): Promise<Set<string>> {
+  try {
+    const data = await api<{ favorites: { listingId?: string }[] }>('/api/favorites');
+    return new Set(data.favorites.map((item) => item.listingId ?? '').filter(Boolean));
+  } catch { return new Set(); }
+}

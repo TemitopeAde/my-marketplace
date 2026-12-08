@@ -18,6 +18,10 @@ import marketplaceSettingsCollection from './marketplace-settings';
 
 import translationsCollection from './translations';
 
+import reviewsCollection from './reviews';
+import auditLogCollection from './audit-log';
+import notificationsCollection from './notifications';
+
 export default extensions.dataCollections({
   id: 'aab01451-1812-4fee-accf-f57aa3a124b1',
   name: 'Data Collections',
@@ -30,6 +34,9 @@ export default extensions.dataCollections({
     messagesCollection,
     reportsCollection,
     marketplaceSettingsCollection,
-    translationsCollection
+    translationsCollection,
+    reviewsCollection,
+    auditLogCollection,
+    notificationsCollection
   ],
 });
