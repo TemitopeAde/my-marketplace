@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { EyeIcon, MousePointerClickIcon, PercentIcon, TrendingUpIcon } from 'lucide-react';
 import { clickRate, loadPerformance, type PerformancePeriod, type PerformanceReport } from '../performance-data';
+import { errorMessage } from '../data';
 import { DataTable, Empty, FilterTabs, Panel, Section, Stat, StatusBadge, TableSkeleton, cellClass, rowClass } from '../ui';
 
 type Metric = 'impressions' | 'clicks';
@@ -18,7 +19,7 @@ export function PerformanceSection({ onOpenListing }: { onOpenListing?: (listing
     setError(null);
     loadPerformance(period, metric)
       .then((result) => { if (active) setReport(result); })
-      .catch((reason: unknown) => { if (active) setError(reason instanceof Error ? reason.message : 'Unable to load performance'); });
+      .catch((reason: unknown) => { if (active) setError(errorMessage(reason, 'Performance data couldn’t be loaded. Please try again.')); });
     return () => { active = false; };
   }, [period, metric]);
 

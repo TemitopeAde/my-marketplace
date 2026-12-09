@@ -4,6 +4,7 @@ export { COLLECTIONS };
 import type { DeliveryMethod, ListingCondition, ListingStatus } from '@/lib/types';
 import { uniqueListingSlug } from '@/lib/listing-slug';
 import { sendImportantEmail, type ImportantEmailInput } from '@/lib/important-email';
+import { friendlyErrorMessage } from '@/lib/friendly-error';
 
 /**
  * The dashboard runs as the signed-in Wix user (site owner or collaborator), so it reads and
@@ -35,7 +36,14 @@ export type AdminConversation = Item & {
 export type AdminMessage = Item & { conversationId?: string; senderId?: string; receiverId?: string; message?: string; read?: boolean; createdAt?: Date | string };
 export type AdminProfile = Item & { memberId?: string; displayName?: string; photo?: string; bio?: string; city?: string; memberSince?: Date | string; lastActiveAt?: Date | string; suspended?: boolean; suspensionReason?: string; suspendedAt?: Date | string | null };
 export type AdminReview = Item & { sellerId?: string; reviewerId?: string; reviewerName?: string; listingId?: string; rating?: number; comment?: string; createdAt?: Date | string };
-export type AdminSettings = Item & { requireApproval?: boolean; defaultCurrency?: string };
+export type AdminSettings = Item & { requireApproval?: boolean; requireSellerApproval?: boolean; defaultCurrency?: string };
+export type SettingsValues = { requireApproval: boolean; requireSellerApproval: boolean; defaultCurrency: string };
+export type VendorApplicationStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+export type AdminVendorApplication = Item & {
+  memberId?: string; memberName?: string; email?: string; businessName?: string; phone?: string; city?: string;
+  website?: string; about?: string; status?: VendorApplicationStatus; feedback?: string;
+  submittedAt?: Date | string; reviewedAt?: Date | string | null;
+};
 
 export type ReportStatus = 'OPEN' | 'RESOLVED' | 'DISMISSED';
 
@@ -245,6 +253,23 @@ export const loadConversations = () => list<AdminConversation>(COLLECTIONS.conve
 export const loadProfiles = () => list<AdminProfile>(COLLECTIONS.profiles, '_createdDate');
 export const loadReviews = () => list<AdminReview>(COLLECTIONS.reviews, '_createdDate');
 export const loadAuditLog = () => list<AdminAuditEntry>(COLLECTIONS.auditLog, '_createdDate');
+export const loadVendorApplications = () => list<AdminVendorApplication>(COLLECTIONS.vendorApplications, '_updatedDate');
+
+/**
+ * Approves or rejects a seller application, then tells the applicant in the app and by email.
+ * `feedback` is required when rejecting and optional when approving.
+ */
+export async function reviewVendorApplication(application: AdminVendorApplication, status: 'APPROVED' | 'REJECTED', feedback: string): Promise<AdminVendorApplication> {
+  const saved = await patch(COLLECTIONS.vendorApplications, application, { status, feedback, reviewedAt: new Date() });
+  if (application.memberId) {
+    const approved = status === 'APPROVED';
+    await notifySeller(application.memberId,
+      approved ? 'Your seller application is approved' : 'Your seller application was not approved',
+      approved ? `You can now post listings.${feedback ? ` ${feedback}` : ''}` : `Feedback: ${feedback || 'No details given.'} You can update your application and submit it again.`,
+      { kind: approved ? 'VENDOR_APPROVED' : 'VENDOR_REJECTED', reason: feedback });
+  }
+  return saved;
+}
 export async function loadSettings(): Promise<AdminSettings | null> {
   const result = await items.query(COLLECTIONS.settings).limit(1).find();
   return (result.items[0] as unknown as AdminSettings | undefined) ?? null;
@@ -365,7 +390,7 @@ export const deleteCategory = (id: string) => items.remove(COLLECTIONS.categorie
 
 export const deleteReview = (id: string) => items.remove(COLLECTIONS.reviews, id);
 
-export async function saveSettings(current: AdminSettings | null, values: { requireApproval: boolean; defaultCurrency: string }): Promise<AdminSettings> {
+export async function saveSettings(current: AdminSettings | null, values: SettingsValues): Promise<AdminSettings> {
   if (current) return patch(COLLECTIONS.settings, current, values);
   return (await items.insert(COLLECTIONS.settings, values)) as unknown as AdminSettings;
 }
@@ -388,6 +413,7 @@ export function formatDate(value: Date | string | null | undefined): string {
   return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
+/** A message safe to show in the dashboard: never raw SDK or browser text such as "Failed to fetch". */
 export function errorMessage(error: unknown, fallback: string): string {
-  return error instanceof Error && error.message ? error.message : fallback;
+  return friendlyErrorMessage(error, fallback);
 }

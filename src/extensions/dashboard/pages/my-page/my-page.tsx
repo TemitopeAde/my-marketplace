@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Toaster, toast } from 'sonner';
 import {
   ChartColumnIcon, FlagIcon, LayoutDashboardIcon, ListChecksIcon, MessagesSquareIcon, PackageIcon, PlusIcon, RefreshCwIcon,
-  ScrollTextIcon, SettingsIcon, StoreIcon, TagsIcon, TriangleAlertIcon, UsersIcon,
+  ScrollTextIcon, SettingsIcon, StoreIcon, TagsIcon, TriangleAlertIcon, UserCheckIcon, UsersIcon,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -13,6 +13,7 @@ import {
   createCategory, createListing, deleteCategory, deleteConversation, deleteListing, deleteMessage, deleteReview, errorMessage,
   loadCategories, loadConversations, loadListings, loadProfiles, loadReports, loadReviews, loadSettings,
   notifySeller, saveSettings, setListingStatus, updateCategory, updateListing, updateProfile, updateReport, createAuditLog, loadAuditLog,
+  loadVendorApplications, reviewVendorApplication, type AdminVendorApplication, type SettingsValues,
   type AdminCategory, type AdminConversation, type AdminListing, type AdminProfile, type AdminReport,
   type AdminReview, type AdminSettings, type AdminAuditEntry, type AdminMessage, type ReportStatus,
 } from './data';
@@ -26,10 +27,11 @@ import { SellersSection } from './sections/sellers';
 import { SettingsSection } from './sections/settings';
 import { AuditLogSection } from './sections/audit-log';
 import { PerformanceSection } from './sections/performance';
+import { VendorApplicationsSection } from './sections/vendor-applications';
 import { FloatingChecklist, useChecklistMode, type ChecklistItem } from './checklist';
 import type { Icon } from './ui';
 
-export type SectionId = 'overview' | 'performance' | 'listings' | 'reports' | 'conversations' | 'categories' | 'sellers' | 'activity' | 'settings';
+export type SectionId = 'overview' | 'performance' | 'listings' | 'reports' | 'conversations' | 'categories' | 'applications' | 'sellers' | 'activity' | 'settings';
 
 /** `null` while creating a new listing; a listing while editing one. */
 type Editor = { listing: AdminListing | null } | null;
@@ -37,10 +39,15 @@ type Editor = { listing: AdminListing | null } | null;
 type Data = {
   listings: AdminListing[]; categories: AdminCategory[]; reports: AdminReport[]; conversations: AdminConversation[];
   profiles: AdminProfile[]; reviews: AdminReview[]; settings: AdminSettings | null;
-  auditLog: AdminAuditEntry[];
+  auditLog: AdminAuditEntry[]; applications: AdminVendorApplication[];
 };
 
-const emptyData: Data = { listings: [], categories: [], reports: [], conversations: [], profiles: [], reviews: [], settings: null, auditLog: [] };
+const emptyData: Data = { listings: [], categories: [], reports: [], conversations: [], profiles: [], reviews: [], settings: null, auditLog: [], applications: [] };
+
+const LOAD_LABELS: Record<keyof Data, string> = {
+  listings: 'listings', categories: 'categories', reports: 'reports', conversations: 'conversations',
+  profiles: 'seller profiles', reviews: 'reviews', settings: 'settings', auditLog: 'the activity log', applications: 'seller applications',
+};
 
 const notify = (message: string, type: 'success' | 'error' = 'success') => {
   if (type === 'error') toast.error(message, { duration: 8000 });
@@ -62,18 +69,19 @@ export default function DashboardPage() {
     setLoading(true);
     const loaders = {
       listings: loadListings, categories: loadCategories, reports: loadReports, conversations: loadConversations,
-      profiles: loadProfiles, reviews: loadReviews, settings: loadSettings, auditLog: loadAuditLog,
+      profiles: loadProfiles, reviews: loadReviews, settings: loadSettings, auditLog: loadAuditLog, applications: loadVendorApplications,
     } as const;
     const keys = Object.keys(loaders) as (keyof Data)[];
     const results = await Promise.allSettled(keys.map((key) => loaders[key]()));
     const next = { ...emptyData } as Record<keyof Data, unknown>;
-    const errors: string[] = [];
+    const failed: string[] = [];
+    let reason: unknown;
     results.forEach((result, index) => {
       if (result.status === 'fulfilled') next[keys[index]] = result.value;
-      else errors.push(`${keys[index]}: ${errorMessage(result.reason, 'failed to load')}`);
+      else { failed.push(LOAD_LABELS[keys[index]]); reason ??= result.reason; console.error(`Unable to load ${keys[index]}`, result.reason); }
     });
     setData(next as Data);
-    setLoadErrors(errors);
+    setLoadErrors(failed.length ? [`We couldn’t load ${failed.join(', ')}. ${errorMessage(reason, 'Please try again.')}`] : []);
     setLoading(false);
   }, []);
 
@@ -206,6 +214,12 @@ export default function DashboardPage() {
       }
     }, suspended ? 'Seller suspended' : 'Seller reinstated', 'Could not update seller account');
 
+  const reviewApplication = (application: AdminVendorApplication, status: 'APPROVED' | 'REJECTED', feedback: string) =>
+    attempt(application._id, async () => {
+      const saved = await reviewVendorApplication(application, status, feedback);
+      setData((current) => ({ ...current, applications: current.applications.map((item) => (item._id === saved._id ? saved : item)) }));
+    }, status === 'APPROVED' ? `${application.businessName || 'Seller'} approved` : `${application.businessName || 'Seller'} rejected`, 'Could not update the application');
+
   const saveReportNotes = (report: AdminReport, notes: string) =>
     run(report._id, async () => {
       const saved = await updateReport(report, report.status ?? 'OPEN', report.resolution ?? '', notes);
@@ -216,7 +230,7 @@ export default function DashboardPage() {
     for (const listing of listings) replaceListing(await setListingStatus(listing, status));
   }, `${listings.length} listing${listings.length === 1 ? '' : 's'} updated`, 'Could not update all selected listings');
 
-  const storeSettings = async (values: { requireApproval: boolean; defaultCurrency: string }) => {
+  const storeSettings = async (values: SettingsValues) => {
     await run('settings', async () => {
       const saved = await saveSettings(data.settings, values);
       setData((current) => ({ ...current, settings: saved }));
@@ -238,6 +252,7 @@ export default function DashboardPage() {
     return {
       pending: data.listings.filter((listing) => listing.status === 'PENDING').length,
       openReports: data.reports.filter((report) => (report.status ?? 'OPEN') === 'OPEN').length,
+      pendingApplications: data.applications.filter((application) => application.status === 'PENDING').length,
       sellers: sellerIds.size,
     };
   }, [data]);
@@ -249,6 +264,7 @@ export default function DashboardPage() {
     { id: 'reports', label: 'Reports', icon: FlagIcon, count: counts.openReports, attention: counts.openReports > 0 },
     { id: 'conversations', label: 'Conversations', icon: MessagesSquareIcon, count: data.conversations.length },
     { id: 'categories', label: 'Categories', icon: TagsIcon, count: data.categories.length },
+    { id: 'applications', label: 'Seller applications', icon: UserCheckIcon, count: counts.pendingApplications, attention: counts.pendingApplications > 0 },
     { id: 'sellers', label: 'Sellers & reviews', icon: UsersIcon, count: counts.sellers },
     { id: 'activity', label: 'Audit log', icon: ScrollTextIcon, count: data.auditLog.length },
     { id: 'settings', label: 'Settings', icon: SettingsIcon },
@@ -261,6 +277,7 @@ export default function DashboardPage() {
     { id: 'listing', label: 'Publish your first listing', description: 'Create a listing or approve one a seller submitted.', done: data.listings.some((listing) => listing.status === 'ACTIVE' || listing.status === 'SOLD'), action: 'Create a listing', onAction: () => { setSection('listings'); setEditor({ listing: null }); } },
     { id: 'seller', label: 'Welcome your first seller', description: 'Sellers appear once a member creates a profile or a listing.', done: counts.sellers > 0, action: 'View sellers', onAction: () => navigate('sellers') },
     { id: 'queue', label: 'Clear the approval queue', description: `${counts.pending} listing${counts.pending === 1 ? ' is' : 's are'} waiting for review.`, done: counts.pending === 0, action: 'Review pending listings', onAction: () => navigate('listings', 'PENDING') },
+    { id: 'applications', label: 'Review seller applications', description: `${counts.pendingApplications} member${counts.pendingApplications === 1 ? ' is' : 's are'} waiting to be approved as sellers.`, done: counts.pendingApplications === 0, action: 'Review applications', onAction: () => navigate('applications') },
     { id: 'reports', label: 'Resolve open reports', description: `${counts.openReports} report${counts.openReports === 1 ? '' : 's'} from members need a decision.`, done: counts.openReports === 0, action: 'Review reports', onAction: () => navigate('reports') },
   ];
   const checklistDone = checklist.filter((item) => item.done).length;
@@ -318,6 +335,13 @@ export default function DashboardPage() {
           <CategoriesSection
             busyId={busyId} categories={data.categories} listings={data.listings}
             onCreate={addCategory} onDelete={removeCategory} onUpdate={editCategory}
+          />
+        );
+      case 'applications':
+        return (
+          <VendorApplicationsSection
+            applications={data.applications} busyId={busyId} onOpenSettings={() => navigate('settings')}
+            onReview={reviewApplication} requireSellerApproval={data.settings?.requireSellerApproval !== false}
           />
         );
       case 'sellers':
@@ -388,11 +412,12 @@ export default function DashboardPage() {
             </ul>
           </nav>
 
-          {!loading && (counts.pending > 0 || counts.openReports > 0) ? (
+          {!loading && (counts.pending > 0 || counts.openReports > 0 || counts.pendingApplications > 0) ? (
             <div className="hidden rounded-2xl bg-gradient-to-br from-amber-50 to-orange-50 p-4 text-sm ring-1 ring-amber-200/70 lg:block">
               <p className="flex items-center gap-2 font-medium text-amber-900"><TriangleAlertIcon className="size-4" />Needs attention</p>
               <ul className="mt-2 space-y-1 text-amber-800">
                 {counts.pending > 0 ? <li><button className="cursor-pointer hover:underline" onClick={() => navigate('listings', 'PENDING')} type="button">{counts.pending} listing{counts.pending === 1 ? '' : 's'} to approve</button></li> : null}
+                {counts.pendingApplications > 0 ? <li><button className="cursor-pointer hover:underline" onClick={() => navigate('applications')} type="button">{counts.pendingApplications} seller application{counts.pendingApplications === 1 ? '' : 's'} to review</button></li> : null}
                 {counts.openReports > 0 ? <li><button className="cursor-pointer hover:underline" onClick={() => navigate('reports')} type="button">{counts.openReports} open report{counts.openReports === 1 ? '' : 's'}</button></li> : null}
               </ul>
             </div>
@@ -423,7 +448,7 @@ export default function DashboardPage() {
           {loadErrors.length ? (
             <div className="flex gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive" role="alert">
               <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
-              <span>Some data could not be loaded: {loadErrors.join('; ')}</span>
+              <span>{loadErrors.join(' ')} Use the refresh button to retry.</span>
             </div>
           ) : null}
 

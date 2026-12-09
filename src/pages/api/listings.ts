@@ -4,6 +4,7 @@ import { runInBackground } from '../../backend/run-in-background';
 import type { ListingInput } from '../../lib/types';
 import { approximate, boundingBox, distanceKm, isValidCoordinates, type Coordinates } from '../../lib/geo';
 import { createListingSlug } from '../../lib/listing-slug-server';
+import { assertCanSell } from '../../lib/vendor-server';
 
 /** Most listings a radius search ranks in memory; beyond this, results are the newest in the area. */
 const RADIUS_SCAN_LIMIT = 500;
@@ -77,7 +78,7 @@ export const GET: APIRoute = async ({ url }) => {
 
 export const POST: APIRoute = async ({ request }) => {
   try {
-    const member = await currentMember(); await assertMemberActive(member.id);
+    const member = await currentMember(); await assertMemberActive(member.id); await assertCanSell(member.id);
     const body = await readJson<ListingInput & { latitude: number; longitude: number }>(request), validationError = validateListing(body);
     const coordinates = { latitude: body.latitude, longitude: body.longitude };
     if (validationError) return json({ error: validationError }, 400);

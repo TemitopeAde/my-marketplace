@@ -4,7 +4,7 @@ import { httpClient } from '@wix/essentials';
  * Seller notifications important enough to also go out by email (Wix Email Transmissions).
  * Everything else stays in-app only, in the member's "Updates" tab.
  */
-export const IMPORTANT_EMAIL_KINDS = ['LISTING_APPROVED', 'LISTING_REJECTED', 'SELLER_SUSPENDED', 'SELLER_REINSTATED'] as const;
+export const IMPORTANT_EMAIL_KINDS = ['LISTING_APPROVED', 'LISTING_REJECTED', 'SELLER_SUSPENDED', 'SELLER_REINSTATED', 'VENDOR_APPROVED', 'VENDOR_REJECTED'] as const;
 export type ImportantEmailKind = typeof IMPORTANT_EMAIL_KINDS[number];
 
 export interface ImportantEmailInput {
@@ -12,6 +12,7 @@ export interface ImportantEmailInput {
   /** Member ID of the seller to email. */
   memberId: string;
   listingTitle?: string;
+  /** Rejection reason, or the admin's feedback on a seller application. */
   reason?: string;
 }
 

@@ -7,6 +7,7 @@ import { PAGES, type Place, api, currentPosition, errorMessage, escapeHtml, geoc
 import { isValidCoordinates } from '../../../../lib/geo';
 import { icon } from '../../../../lib/icons';
 import { emptyState } from '../../../../lib/listing-tile';
+import { VENDOR_LIMITS, validateVendorApplication, type SellerAccess, type VendorApplicationInput } from '../../../../lib/vendor';
 
 type EditableListing = {
   _id: string; title?: string; description?: string; price?: number; currency?: string; categoryId?: string; condition?: string;
@@ -14,7 +15,7 @@ type EditableListing = {
   latitude?: number; longitude?: number;
 };
 type Photo = { url: string; file?: File };
-type Me = { signedIn: boolean; marketplace?: { defaultCurrency: string; requireApproval: boolean } };
+type Me = { signedIn: boolean; marketplace?: { defaultCurrency: string; requireApproval: boolean }; seller?: SellerAccess };
 
 /** Create a listing, or edit one with /sell?edit=<listingId>. */
 class AddListingWidget extends HTMLElement {
@@ -47,6 +48,9 @@ class AddListingWidget extends HTMLElement {
       this.$('[data-signin]')?.addEventListener('click', async () => { if (await promptSignIn()) void this.render(); });
       return;
     }
+
+    // New sellers apply first; the site admin approves them before they can post.
+    if (!editId && me.seller && !me.seller.canSell) { this.renderApplication(root, me.seller); return; }
 
     this.editing = null; this.photos = [];
     if (editId) {
@@ -110,6 +114,61 @@ class AddListingWidget extends HTMLElement {
     this.$('[data-use-location]')?.addEventListener('click', () => void this.useCurrentLocation());
     // Typing a different address discards a GPS fix that no longer matches it.
     ['location', 'city', 'country'].forEach((name) => this.querySelector(`[name="${name}"]`)?.addEventListener('input', () => { this.gpsPosition = null; }));
+  }
+
+  /** Seller application: the form (new or rejected applicants) or the under-review state. */
+  private renderApplication(root: HTMLElement, access: SellerAccess) {
+    if (access.status === 'PENDING') {
+      root.innerHTML = `<div class="${ui.narrow} ${ui.card}">${emptyState('Your application is being reviewed',
+        'Thanks for applying to sell. We’ll email you as soon as the marketplace team has reviewed it.', 'clock',
+        `<button type="button" class="${ui.btn}" data-browse>Browse the marketplace</button>`)}</div>`;
+      this.$('[data-browse]')?.addEventListener('click', () => go(PAGES.browse));
+      return;
+    }
+    const rejected = access.status === 'REJECTED', saved = access.application;
+    const value = (key: keyof VendorApplicationInput) => escapeHtml(saved?.[key] ?? '');
+    root.innerHTML = `<div class="${ui.narrow}">
+      <div class="${ui.pageHead}"><div class="${ui.stackSm}"><span class="${ui.eyebrow}">${icon('store')} Become a seller</span>
+        <h1 class="${ui.title}">${rejected ? 'Update your seller application' : 'Apply to sell'}</h1>
+        <p class="${ui.lead}">Tell us about what you sell. The marketplace team reviews every application before new sellers can post listings.</p></div></div>
+      ${rejected ? `<div class="${ui.trust}" role="alert" style="margin-bottom:16px">${icon('flag')}<div><strong>Your last application was not approved.</strong>${access.feedback ? `<br>Feedback: ${escapeHtml(access.feedback)}` : ''}<br>Update the details below and submit again.</div></div>` : ''}
+      <form class="${ui.card}" data-apply novalidate>
+        <section class="${ui.formSection}">
+          <div class="${ui.formGrid}">
+            <label class="${ui.field}">Business or seller name<input class="${ui.input}" name="businessName" required maxlength="${VENDOR_LIMITS.businessName}" value="${value('businessName')}"/></label>
+            <label class="${ui.field}">City<input class="${ui.input}" name="city" required maxlength="${VENDOR_LIMITS.city}" placeholder="e.g. Lagos" value="${value('city')}"/></label>
+          </div>
+          <div class="${ui.formGrid}">
+            <label class="${ui.field}">Phone <span class="${ui.hint}">Optional</span><input class="${ui.input}" name="phone" type="tel" maxlength="${VENDOR_LIMITS.phone}" value="${value('phone')}"/></label>
+            <label class="${ui.field}">Website or social link <span class="${ui.hint}">Optional</span><input class="${ui.input}" name="website" type="url" maxlength="${VENDOR_LIMITS.website}" placeholder="https://" value="${value('website')}"/></label>
+          </div>
+          <label class="${ui.field}">What do you plan to sell?<textarea class="${ui.textarea}" name="about" required maxlength="${VENDOR_LIMITS.about}" placeholder="The kinds of items, where they come from, and roughly how many you expect to list.">${value('about')}</textarea></label>
+        </section>
+        <div class="${ui.formFooter}">
+          <p class="${ui.status}" data-status role="status" aria-live="polite"></p>
+          <button type="submit" class="${ui.btn} ${ui.primary} ${ui.large}" style="margin-left:auto">${rejected ? 'Resubmit application' : 'Submit application'}</button>
+        </div>
+      </form>
+    </div>`;
+    applyWidgetEditorSettings(this);
+    const form = this.$('[data-apply]') as HTMLFormElement | null;
+    form?.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const data = new FormData(form);
+      const input = Object.fromEntries(['businessName', 'phone', 'city', 'website', 'about'].map((key) => [key, String(data.get(key) ?? '').trim()])) as unknown as VendorApplicationInput;
+      const invalid = validateVendorApplication(input);
+      if (invalid) { this.setStatus(invalid, 'error'); return; }
+      const button = form.querySelector<HTMLButtonElement>('[type="submit"]');
+      if (button) button.disabled = true;
+      this.setStatus('Submitting…');
+      try {
+        const next = await api<SellerAccess>('/api/vendor-application', { method: 'POST', body: input });
+        this.renderApplication(root, next);
+      } catch (error) {
+        this.setStatus(errorMessage(error), 'error');
+        if (button) button.disabled = false;
+      }
+    });
   }
 
   private async useCurrentLocation() {

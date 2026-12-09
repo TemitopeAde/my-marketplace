@@ -34,6 +34,18 @@ function buildEmail(kind: ImportantEmailKind, listingTitle: string, reason: stri
       };
     case 'SELLER_REINSTATED':
       return { subject: 'Your seller account is active again', heading: 'Welcome back', paragraphs: ['Your seller account was reinstated and your listings are visible again.'] };
+    case 'VENDOR_APPROVED':
+      return {
+        subject: 'Your seller application is approved',
+        heading: 'You can start selling',
+        paragraphs: ['Your application to sell on the marketplace was approved. You can now post listings.', ...(reason ? [`Message from the marketplace team: ${reason}`] : [])],
+      };
+    case 'VENDOR_REJECTED':
+      return {
+        subject: 'Update on your seller application',
+        heading: 'Your seller application was not approved',
+        paragraphs: [reason ? `Feedback from the marketplace team: ${reason}` : 'Your application to sell on the marketplace was not approved.', 'You can update your application and submit it again.'],
+      };
   }
 }
 

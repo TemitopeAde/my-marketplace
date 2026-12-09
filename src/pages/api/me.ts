@@ -1,13 +1,15 @@
 import type { APIRoute } from 'astro';
 import { currentMember, getSettings, handleError, json } from '../../lib/server';
 import { unreadTotal } from '../../lib/messaging';
+import { getSellerAccess } from '../../lib/vendor-server';
 
-/** Who is signed in, plus the unread message badge count. Visitors get signedIn: false. */
+/** Who is signed in, the unread message badge count, and whether they may sell. Visitors get signedIn: false. */
 export const GET: APIRoute = async () => {
   try {
     const [member, settings] = await Promise.all([currentMember().catch(() => null), getSettings()]);
-    const marketplace = { defaultCurrency: settings.defaultCurrency, requireApproval: settings.requireApproval };
+    const marketplace = { defaultCurrency: settings.defaultCurrency, requireApproval: settings.requireApproval, requireSellerApproval: settings.requireSellerApproval };
     if (!member) return json({ signedIn: false, unread: 0, marketplace });
-    return json({ signedIn: true, memberId: member.id, name: member.name, photo: member.photo, unread: await unreadTotal(member.id), marketplace });
+    const [unread, seller] = await Promise.all([unreadTotal(member.id), getSellerAccess(member.id)]);
+    return json({ signedIn: true, memberId: member.id, name: member.name, photo: member.photo, unread, marketplace, seller });
   } catch (error) { return handleError(error); }
 };

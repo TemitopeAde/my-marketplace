@@ -7,4 +7,5 @@ export const COLLECTIONS = {
   translations: '@admin14744/my-marketplace/translations', reviews: '@admin14744/my-marketplace/reviews',
   auditLog: '@admin14744/my-marketplace/audit-log', notifications: '@admin14744/my-marketplace/notifications',
   listingStatsDaily: '@admin14744/my-marketplace/listing-stats-daily',
+  vendorApplications: '@admin14744/my-marketplace/vendor-applications',
 } as const;

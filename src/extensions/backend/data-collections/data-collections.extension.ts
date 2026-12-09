@@ -22,6 +22,7 @@ import reviewsCollection from './reviews';
 import auditLogCollection from './audit-log';
 import notificationsCollection from './notifications';
 import listingStatsDailyCollection from './listing-stats-daily';
+import vendorApplicationsCollection from './vendor-applications';
 
 export default extensions.dataCollections({
   id: 'aab01451-1812-4fee-accf-f57aa3a124b1',
@@ -39,6 +40,7 @@ export default extensions.dataCollections({
     reviewsCollection,
     auditLogCollection,
     notificationsCollection,
-    listingStatsDailyCollection
+    listingStatsDailyCollection,
+    vendorApplicationsCollection
   ],
 });

@@ -7,6 +7,7 @@ export default {
   displayName: 'Marketplace Settings',
   fields: [
     { type: 'BOOLEAN', displayName: 'Require approval', key: 'requireApproval' },
+    { type: 'BOOLEAN', displayName: 'Require seller approval', key: 'requireSellerApproval' },
     { type: 'TEXT', displayName: 'Default currency', key: 'defaultCurrency' },
   ],
   displayField: 'defaultCurrency',
@@ -18,6 +19,6 @@ export default {
   },
   indexes: [],
   initialData: [
-    { requireApproval: false, defaultCurrency: 'USD' },
+    { requireApproval: false, requireSellerApproval: true, defaultCurrency: 'USD' },
   ],
 } satisfies DataCollection;

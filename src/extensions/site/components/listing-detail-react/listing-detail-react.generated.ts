@@ -92,25 +92,15 @@ export const editorElement = {
   },
   "elements": {},
   "cssProperties": {
-    "background": {
-      "defaultValue": "var(--mp-page)"
-    },
+    "background": {},
     "borderTop": {},
     "borderBottom": {},
     "borderInlineStart": {},
     "borderInlineEnd": {},
-    "paddingTop": {
-      "defaultValue": "14px"
-    },
-    "paddingBottom": {
-      "defaultValue": "14px"
-    },
-    "paddingInlineStart": {
-      "defaultValue": "14px"
-    },
-    "paddingInlineEnd": {
-      "defaultValue": "14px"
-    },
+    "paddingTop": {},
+    "paddingBottom": {},
+    "paddingInlineStart": {},
+    "paddingInlineEnd": {},
     "borderStartStartRadius": {},
     "borderStartEndRadius": {},
     "borderEndStartRadius": {},
@@ -126,31 +116,6 @@ export const editorElement = {
     }
   },
   "cssCustomProperties": {
-    "mp-radius-sm": {
-      "displayName": "Mp Radius Sm",
-      "defaultValue": "calc(var(--mp-radius)*.65)",
-      "cssPropertyType": "borderRadius"
-    },
-    "mp-shadow-sm": {
-      "displayName": "Mp Shadow Sm",
-      "defaultValue": "0 1px 2px rgb(15 23 42/6%)",
-      "cssPropertyType": "boxShadow"
-    },
-    "mp-shadow": {
-      "displayName": "Mp Shadow",
-      "defaultValue": "0 1px 3px rgb(15 23 42/6%),0 4px 12px -2px rgb(15 23 42/6%)",
-      "cssPropertyType": "boxShadow"
-    },
-    "mp-shadow-lg": {
-      "displayName": "Mp Shadow Lg",
-      "defaultValue": "0 12px 32px -8px rgb(15 23 42/18%),0 4px 8px -4px rgb(15 23 42/6%)",
-      "cssPropertyType": "boxShadow"
-    },
-    "mp-ring": {
-      "displayName": "Mp Ring",
-      "defaultValue": "0 0 0 4px color-mix(in srgb,var(--mp-accent) 18%,transparent)",
-      "cssPropertyType": "boxShadow"
-    },
     "marketplace-accent": {
       "displayName": "Marketplace Accent",
       "defaultValue": "#4f46e5",
@@ -178,7 +143,7 @@ export const editorElement = {
     },
     "marketplace-background": {
       "displayName": "Marketplace Background",
-      "defaultValue": "#f8fafc",
+      "defaultValue": "transparent",
       "cssPropertyType": "color"
     },
     "marketplace-surface": {
@@ -195,16 +160,6 @@ export const editorElement = {
       "displayName": "Marketplace Font",
       "defaultValue": "ui-sans-serif,system-ui,-apple-system,\"Segoe UI\",Roboto,\"Helvetica Neue\",Arial,sans-serif",
       "cssPropertyType": "fontFamily"
-    },
-    "mp-text": {
-      "displayName": "Mp Text",
-      "defaultValue": "#0f172a",
-      "cssPropertyType": "color"
-    },
-    "mp-page": {
-      "displayName": "Mp Page",
-      "defaultValue": "#f8fafc",
-      "cssPropertyType": "background"
     }
   }
 } as EditorElement;

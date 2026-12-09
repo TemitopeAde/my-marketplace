@@ -66,13 +66,15 @@ export function patchFields(collectionId: string, id: string, fields: Record<str
   return patchItem(collectionId, id, Object.entries(fields).map(([key, value]) => setField(key, value)));
 }
 
-export interface MarketplaceSettings { requireApproval: boolean; defaultCurrency: string }
+export interface MarketplaceSettings { requireApproval: boolean; requireSellerApproval: boolean; defaultCurrency: string }
 
 export async function getSettings(): Promise<MarketplaceSettings> {
   const result = await elevatedQuery(COLLECTIONS.settings, { paging: { limit: 1 } });
   const row = result.items[0] ?? {};
   return {
     requireApproval: row.requireApproval === true,
+    // On unless the site admin turned it off; also on for sites created before the setting existed.
+    requireSellerApproval: row.requireSellerApproval !== false,
     defaultCurrency: typeof row.defaultCurrency === 'string' && /^[A-Z]{3}$/.test(row.defaultCurrency) ? row.defaultCurrency : 'USD',
   };
 }

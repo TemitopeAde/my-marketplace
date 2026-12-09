@@ -2,6 +2,7 @@ import { httpClient } from '@wix/essentials';
 import { location } from '@wix/site-location';
 import { authentication } from '@wix/site-members';
 
+import { friendlyErrorMessage, NETWORK_MESSAGE, SERVER_MESSAGE } from './friendly-error';
 import { PAGES } from './pages';
 
 export { PAGES };
@@ -12,13 +13,23 @@ export class ApiClientError extends Error {
 }
 
 export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
-  const response = await httpClient.fetchWithAuth(new URL(path, import.meta.url).href, {
-    method: init.method ?? 'GET',
-    headers: init.body === undefined ? undefined : { 'Content-Type': 'application/json' },
-    body: init.body === undefined ? undefined : JSON.stringify(init.body),
-  });
+  let response: Response;
+  try {
+    response = await httpClient.fetchWithAuth(new URL(path, import.meta.url).href, {
+      method: init.method ?? 'GET',
+      headers: init.body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+    });
+  } catch (error) {
+    // The request never reached the server (offline, blocked, DNS, CORS): status 0.
+    console.error(`Request to ${path} failed`, error);
+    throw new ApiClientError(0, NETWORK_MESSAGE, 'NETWORK_ERROR');
+  }
   const data = await response.json().catch(() => ({})) as T & { error?: string; code?: string };
-  if (!response.ok) throw new ApiClientError(response.status, data.error ?? 'Something went wrong. Please try again.', data.code);
+  if (!response.ok) {
+    const message = response.status >= 500 ? SERVER_MESSAGE : friendlyErrorMessage(new ApiClientError(response.status, data.error ?? ''));
+    throw new ApiClientError(response.status, message, data.code);
+  }
   return data;
 }
 
@@ -128,8 +139,9 @@ export function listingImage(listing: { coverImage?: string; images?: string[] }
   return listing.coverImage || listing.images?.[0] || '';
 }
 
+/** A message safe to show visitors: never raw browser text such as "Failed to fetch". */
 export function errorMessage(error: unknown, fallback = 'Something went wrong. Please try again.'): string {
-  return error instanceof Error && error.message ? error.message : fallback;
+  return friendlyErrorMessage(error, fallback);
 }
 
 // ───────────────────────────── Location ─────────────────────────────

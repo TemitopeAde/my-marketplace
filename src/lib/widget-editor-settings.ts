@@ -42,25 +42,66 @@ export function describeEditorFont(font: EditorFont | null) {
   return weight && weight !== '400' ? `${family}, ${weight}` : family;
 }
 
+/** The family list at the end of a `font` shorthand, or the whole value when it is only a family. */
+function fontFamilyOf(value: string) {
+  if (!isFontShorthand(value)) return value;
+  const sizeIndex = value.search(/\S*\d(px|em|rem|pt|%)\S*\s/i);
+  return sizeIndex >= 0 ? value.slice(sizeIndex).replace(/^\S+\s+/, '').trim() : value;
+}
+
+/**
+ * General font: applied whole (size, weight, style, decoration) to body text, and its family
+ * becomes the fallback (--mp-font) for every element group that has no font of its own.
+ */
 function applyEditorFont(root: HTMLElement, raw: string | null) {
   const font = parseEditorFont(raw);
   root.style.removeProperty('font');
   root.style.removeProperty('text-decoration');
+  root.style.removeProperty('--mp-font');
   if (!font) return;
   const value = normalizeFont(font.font);
   if (isFontShorthand(value)) root.style.font = value;
   else root.style.fontFamily = value;
+  root.style.setProperty('--mp-font', fontFamilyOf(value));
   if (font.textDecoration) root.style.textDecoration = font.textDecoration;
 }
 
+/**
+ * Per-element fonts. Each group's CSS reads `font: var(--mp-font-<key>, <its default>)`, so a
+ * picked font (a `font` shorthand from the Wix font picker) replaces the group's family, size,
+ * weight, style and line height, and an unset group keeps its default with the general family.
+ */
+export const FONT_GROUPS = [
+  { key: 'title', label: 'Page titles font' },
+  { key: 'section', label: 'Section headings font' },
+  { key: 'listing', label: 'Listing titles font' },
+  { key: 'price', label: 'Prices font' },
+  { key: 'button', label: 'Buttons, chips and tabs font' },
+  { key: 'input', label: 'Form fields font' },
+  { key: 'label', label: 'Labels font' },
+] as const;
+
+function applyElementFonts(host: HTMLElement, root: HTMLElement) {
+  for (const { key } of FONT_GROUPS) {
+    const variable = `--mp-font-${key}`;
+    const font = parseEditorFont(host.getAttribute(`editor-font-${key}`));
+    const value = font && normalizeFont(font.font);
+    // The `font` shorthand needs a size and family; anything else leaves the group's default.
+    if (value && isFontShorthand(value)) root.style.setProperty(variable, value);
+    else root.style.removeProperty(variable);
+  }
+}
+
 /** Applies settings authored in the Wix widget panel to a widget's shared UI root. */
-const COLOR_PROPERTIES: Record<string, string> = {
+const COLOR_PROPERTIES: Record<string, string | string[]> = {
   'editor-accent': '--mp-accent',
   'editor-accent-hover': '--mp-accent-hover',
   'editor-accent-soft': '--mp-accent-soft',
   'editor-text': '--mp-text',
   'editor-muted': '--mp-muted',
-  'editor-page': '--mp-page',
+  // The widget background paints the main container (transparent by default) and, when a
+  // color is chosen, also tints inner panels that sit on the page color.
+  'editor-page': ['--mp-root-bg', '--mp-page'],
   'editor-surface': '--mp-surface',
   'editor-border': '--mp-border',
 };
@@ -69,14 +110,16 @@ export function applyWidgetEditorSettings(host: HTMLElement) {
   const root = host.querySelector<HTMLElement>('[data-widget-root]');
   if (!root) return;
 
-  for (const [attribute, variable] of Object.entries(COLOR_PROPERTIES)) {
+  for (const [attribute, variables] of Object.entries(COLOR_PROPERTIES)) {
     const value = host.getAttribute(attribute);
-    if (value && /^#[\da-f]{6}$/i.test(value)) root.style.setProperty(variable, value);
+    if (!value || !/^#[\da-f]{6}$/i.test(value)) continue;
+    for (const variable of ([] as string[]).concat(variables)) root.style.setProperty(variable, value);
   }
 
   const radius = Number(host.getAttribute('editor-radius'));
   if (Number.isFinite(radius) && radius >= 0 && radius <= 32) root.style.setProperty('--mp-radius', `${radius}px`);
   applyEditorFont(root, host.getAttribute('editor-font-family'));
+  applyElementFonts(host, root);
   const fontSize = Number(host.getAttribute('editor-font-size'));
   if (Number.isFinite(fontSize) && fontSize >= 12 && fontSize <= 24) root.style.fontSize = `${fontSize}px`;
   const padding = Number(host.getAttribute('editor-padding'));
@@ -111,6 +154,7 @@ export const EDITOR_ATTRIBUTES = [
   'editor-page', 'editor-surface', 'editor-border', 'editor-radius', 'editor-font-size',
   'editor-padding', 'editor-gap', 'editor-font-family', 'editor-show-search', 'editor-show-filters',
   'editor-show-actions', 'editor-show-profile', 'editor-show-reviews',
+  ...FONT_GROUPS.map(({ key }) => `editor-font-${key}`),
 ];
 
 export const EDITOR_COPY_ATTRIBUTES = [
