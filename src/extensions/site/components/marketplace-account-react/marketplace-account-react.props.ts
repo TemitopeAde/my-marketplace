@@ -1,14 +1,14 @@
-import type { A11y, Direction } from '@wix/editor-react-types';
+import type { A11y, Direction, Wix } from '@wix/editor-react-types';
 
 type PartProps = { className?: string };
 export type MarketplaceAccountReactProps = {
-  id: string; className?: string; direction?: Direction; a11y?: A11y;
+  id: string; className?: string; direction?: Direction; a11y?: A11y; wix?: Wix;
   heading: string; browseButton: string; createButton: string;
-  accentColor: string; accentHoverColor: string; accentTintColor: string; textColor: string; mutedColor: string; backgroundColor: string; surfaceColor: string; borderColor: string; cornerRadius: number; fontSize: number; padding: number; gap: number; fontFamily: string;
+  cornerRadius: number; fontSize: number; padding: number; gap: number;
   elementProps?: { heading?: PartProps; browseButton?: PartProps; createButton?: PartProps };
 };
 
 export const defaultProps = {
-  accentColor: '#0f766e', accentHoverColor: '#115e59', accentTintColor: '#ccfbf1', textColor: '#111827', mutedColor: '#6b7280', backgroundColor: '#f5f6f7', surfaceColor: '#ffffff', borderColor: '#e5e7eb', cornerRadius: 10, fontSize: 15, padding: 20, gap: 16, fontFamily: '-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif',
-  heading: 'Your Marketplace', browseButton: 'Browse', createButton: '+ Create new listing'
+  cornerRadius: 14, fontSize: 15, padding: 24, gap: 16,
+  heading: 'Your Marketplace', browseButton: 'Browse', createButton: 'Create listing'
 } as const satisfies Omit<MarketplaceAccountReactProps, 'id' | 'className'>;

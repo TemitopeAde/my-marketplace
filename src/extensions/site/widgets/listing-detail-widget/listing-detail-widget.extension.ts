@@ -17,7 +17,7 @@ export default extensions.customElement({
     {
       id: '1220c700-a005-49af-b90b-4dc3dc0b1db0',
       name: 'default',
-      thumbnailUrl: '{{BASE_URL}}/listing-detail-widget-thumbnail.png',
+      thumbnailUrl: '{{BASE_URL}}/listing-detail-widget-banner.png',
     },
   ],
   

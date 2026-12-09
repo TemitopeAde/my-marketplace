@@ -26,6 +26,7 @@
     "@wix/data": "^1.0.521",
     "@wix/design-system": "^1.154.0",
     "@wix/editor": "^1.356.0",
+    "@wix/email-transmissions": "^1.0.31",
     "@wix/essentials": "^0.1.23",
     "@wix/media": "^1.0.274",
     "@wix/members": "^1.0.518",

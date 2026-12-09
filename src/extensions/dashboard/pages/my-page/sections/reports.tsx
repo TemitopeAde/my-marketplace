@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { COLLECTIONS, formatDate, type AdminListing, type AdminReport, type ReportStatus } from '../data';
-import { Empty, FilterTabs, Panel, Section, StatusBadge, TablePager, TextInput, useServerTable } from '../ui';
+import { Select, Toolbar, TableSkeleton, Empty, FilterTabs, Panel, Section, StatusBadge, TablePager, TextInput, useServerTable } from '../ui';
 
 type Filter = 'OPEN' | 'RESOLVED' | 'DISMISSED' | 'ALL';
 
@@ -41,15 +41,18 @@ export function ReportsSection({ reports, listings, busyId, onResolve, onArchive
         options={(['OPEN', 'RESOLVED', 'DISMISSED', 'ALL'] as Filter[]).map((value) => ({ value, label: value === 'ALL' ? 'All' : value.charAt(0) + value.slice(1).toLowerCase(), count: count(value) }))}
         value={filter}
       />
-      <div className="flex flex-wrap items-end gap-2">
+      <Toolbar>
         <TextInput aria-label="Search reports" className="sm:w-64" onChange={(event) => { setSearch(event.target.value); setPage(0); }} placeholder="Search reports" type="search" value={search} />
-        <select aria-label="Search field" className="rounded-lg border border-input bg-background px-3 py-2 text-sm" onChange={(event) => { setSearchField(event.target.value); setPage(0); }} value={searchField}><option value="listingTitle">Listing</option><option value="reason">Reason</option><option value="description">Details</option></select>
-        <select aria-label="Sort reports by" className="rounded-lg border border-input bg-background px-3 py-2 text-sm" onChange={(event) => { setSortBy(event.target.value); setPage(0); }} value={sortBy}><option value="_createdDate">Date</option><option value="reason">Reason</option><option value="listingTitle">Listing</option></select>
-        <Button onClick={() => { setSortOrder(sortOrder === 'ASC' ? 'DESC' : 'ASC'); setPage(0); }} size="sm" type="button" variant="outline">{sortOrder === 'ASC' ? 'Oldest first' : 'Newest first'}</Button>
-        <label className="flex flex-col gap-1 text-xs text-muted-foreground">From<input className="rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground" onChange={(event) => { setFromDate(event.target.value); setPage(0); }} type="date" value={fromDate} /></label>
-        <label className="flex flex-col gap-1 text-xs text-muted-foreground">To<input className="rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground" onChange={(event) => { setToDate(event.target.value); setPage(0); }} type="date" value={toDate} /></label>
-      </div>
-      {queryLoading ? <Panel><p className="p-6 text-center text-sm text-muted-foreground">Searching reports…</p></Panel> : visible.length === 0 ? (
+        <Select aria-label="Search field" className="w-auto" onValueChange={(value) => { setSearchField(value); setPage(0); }} options={[{ value: 'listingTitle', label: 'Listing' }, { value: 'reason', label: 'Reason' }, { value: 'description', label: 'Details' }]} value={searchField} />
+        <Select aria-label="Sort reports by" className="w-auto" onValueChange={(value) => { setSortBy(value); setPage(0); }} options={[{ value: '_createdDate', label: 'Date' }, { value: 'reason', label: 'Reason' }, { value: 'listingTitle', label: 'Listing' }]} value={sortBy} />
+        <Button className="h-9 bg-background shadow-xs" onClick={() => { setSortOrder(sortOrder === 'ASC' ? 'DESC' : 'ASC'); setPage(0); }} type="button" variant="outline">{sortOrder === 'ASC' ? 'Oldest first' : 'Newest first'}</Button>
+        <div className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
+          <TextInput aria-label="Reported from" className="w-38" onChange={(event) => { setFromDate(event.target.value); setPage(0); }} type="date" value={fromDate} />
+          <span>to</span>
+          <TextInput aria-label="Reported to" className="w-38" onChange={(event) => { setToDate(event.target.value); setPage(0); }} type="date" value={toDate} />
+        </div>
+      </Toolbar>
+      {queryLoading ? <Panel padded={false}><TableSkeleton rows={4} /></Panel> : visible.length === 0 ? (
         <Panel><Empty>{filter === 'OPEN' ? 'No open reports. Nothing needs your attention.' : 'No reports here.'}</Empty></Panel>
       ) : (
         <div className="space-y-3">

@@ -9,28 +9,21 @@ import type { SellerProfileReactProps } from './seller-profile-react.props';
 const loadWidget = () => import('../../widgets/seller-profile-widget/seller-profile-widget.tsx');
 
 const SellerProfileReact: FC<SellerProfileReactProps> = (props) => {
-  const { id, className, direction, a11y, backButton, listingsHeading, reviewsHeading, accentColor, accentHoverColor, accentTintColor, textColor, mutedColor, backgroundColor, surfaceColor, borderColor, cornerRadius, fontSize, padding, gap, fontFamily } = props;
+  const { wix, id, className, direction, a11y, backButton, listingsHeading, reviewsHeading, cornerRadius, fontSize, padding, gap } = props;
   return (
-    <section id={id} dir={direction} {...(a11y && convertA11yKeysToHtmlFormat(a11y))} className={classNames('seller-profile-react', styles.root, styles.fallbackDirection, className)}>
-      <WidgetRuntime tagName="seller-profile-react-widget-runtime" loadWidget={loadWidget} attributes={{
-      'editor-accent': accentColor,
-      'editor-accent-hover': accentHoverColor,
-      'editor-accent-soft': accentTintColor,
-      'editor-text': textColor,
-      'editor-muted': mutedColor,
-      'editor-page': backgroundColor,
-      'editor-surface': surfaceColor,
-      'editor-border': borderColor,
-      'editor-radius': cornerRadius,
-      'editor-font-size': fontSize,
-      'editor-padding': padding,
-      'editor-gap': gap,
-      'editor-font-family': fontFamily,
-      'editor-copy-back': backButton,
-      'editor-copy-listings': listingsHeading,
-      'editor-copy-reviews': reviewsHeading
-      }} />
-    </section>
+    <div {...wix?.presetsWrapperProps}>
+      <section id={id} dir={direction} {...(a11y && convertA11yKeysToHtmlFormat(a11y))} className={classNames('seller-profile-react', styles.root, styles.fallbackDirection, className)}>
+        <WidgetRuntime tagName="seller-profile-react-widget-runtime" loadWidget={loadWidget} attributes={{
+        'editor-radius': cornerRadius,
+        'editor-font-size': fontSize,
+        'editor-padding': padding,
+        'editor-gap': gap,
+        'editor-copy-back': backButton,
+        'editor-copy-listings': listingsHeading,
+        'editor-copy-reviews': reviewsHeading
+        }} />
+      </section>
+    </div>
   );
 };
 

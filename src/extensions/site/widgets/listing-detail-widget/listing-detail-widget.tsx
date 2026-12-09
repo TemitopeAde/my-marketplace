@@ -2,10 +2,11 @@ import ui from '../../../../lib/marketplace-ui.module.css';
 import { applyWidgetEditorSettings, EDITOR_ATTRIBUTES, EDITOR_COPY_ATTRIBUTES } from '../../../../lib/widget-editor-settings';
 import {
   CONDITION_LABELS, DELIVERY_LABELS, PAGES, type ListingSummary, accountUrl, api, errorMessage, escapeHtml, formatPrice, go,
-  formatDistance, loadCategories, loadSearchArea, mapEmbedUrl, pageId, pageUrl, queryParam, routeLinksThroughWix, sellerUrl, stars, timeAgo, withSignIn,
+  formatDistance, loadCategories, loadSearchArea, mapEmbedUrl, pageId, pageUrl, queryParam, routeLinksThroughWix, sellerUrl, timeAgo, withSignIn,
 } from '../../../../lib/site-client';
 import { distanceKm, isValidCoordinates } from '../../../../lib/geo';
-import { avatar, bindTiles, listingTile, loadSavedIds, statusPill } from '../../../../lib/listing-tile';
+import { avatar, bindTiles, emptyState, listingTile, loadSavedIds, statusPill } from '../../../../lib/listing-tile';
+import { icon } from '../../../../lib/icons';
 import { location } from '@wix/site-location';
 
 type Listing = ListingSummary & {
@@ -40,17 +41,17 @@ class ListingDetailWidget extends HTMLElement {
   }
 
   async render() {
-    this.innerHTML = `<section class="${ui.root}" data-widget-root><div class="${ui.state}">Loading listing…</div></section>`;
+    this.innerHTML = `<section class="${ui.mpRoot}" data-widget-root><div class="${ui.inner} ${ui.detail}" aria-busy="true"><div class="${ui.skeleton}" style="aspect-ratio:4/3;border-radius:var(--mp-radius)"></div><div class="${ui.card} ${ui.pad} ${ui.stack}"><div class="${ui.skeleton}" style="height:28px;width:70%"></div><div class="${ui.skeleton}" style="height:34px;width:40%"></div><div class="${ui.skeleton}" style="height:120px"></div></div></div></section>`;
     applyWidgetEditorSettings(this);
     const root = this.firstElementChild as HTMLElement;
     // `?slug=` from current links; `?id=` (or /listing/<id>) from older ones.
     const listingId = (await queryParam('slug')) || await pageId('listing-detail');
-    if (!listingId) { root.innerHTML = `<div class="${ui.state}" role="alert">This page needs a listing link. <a href="${PAGES.browse}">Browse the marketplace</a></div>`; return; }
+    if (!listingId) { root.innerHTML = `<div class="${ui.card}" role="alert">${emptyState('No listing selected', 'Open a listing from the marketplace to see it here.', 'tag', `<a class="${ui.btn} ${ui.primary}" href="${PAGES.browse}">Browse the marketplace</a>`)}</div>`; return; }
 
     let data: ListingResponse;
     try { data = await api<ListingResponse>(`/api/listings/${encodeURIComponent(listingId)}`); }
     catch (error) {
-      root.innerHTML = `<div class="${ui.state}" role="alert">${escapeHtml(errorMessage(error, 'This listing is unavailable.'))} <a href="${PAGES.browse}">Browse the marketplace</a></div>`;
+      root.innerHTML = `<div class="${ui.card}" role="alert">${emptyState('Listing unavailable', escapeHtml(errorMessage(error, 'This listing is unavailable.')), 'tag', `<a class="${ui.btn} ${ui.primary}" href="${PAGES.browse}">Browse the marketplace</a>`)}</div>`;
       return;
     }
     const { listing, isOwner } = data;
@@ -61,43 +62,51 @@ class ListingDetailWidget extends HTMLElement {
     const available = listing.status === 'ACTIVE';
     const where = listing.location || [listing.city, listing.country].filter(Boolean).join(', ');
 
-    root.innerHTML = `
-      <div class="${ui.row}" style="margin-bottom:12px"><a href="${PAGES.browse}" data-back data-editor-text="back">← Back to Marketplace</a></div>
+    root.innerHTML = `<div class="${ui.inner}">
+      <a class="${ui.backLink}" href="${PAGES.browse}" data-back>${icon('back')}<span data-editor-text="back">Back to Marketplace</span></a>
       <div class="${ui.detail}">
-        <div>
-          ${images.length ? `<img class="${ui.mainImage}" data-main src="${escapeHtml(images[0])}" alt="${escapeHtml(listing.title ?? 'Listing photo')}"/>` : `<div class="${ui.mainImage} ${ui.state}">No photos</div>`}
-          ${images.length > 1 ? `<div class="${ui.thumbs}">${images.map((image, index) => `<button type="button" class="${ui.thumb}" data-thumb="${escapeHtml(image)}" aria-pressed="${index === 0}" aria-label="Photo ${index + 1}"><img src="${escapeHtml(image)}" alt="" loading="lazy"/></button>`).join('')}</div>` : ''}
-        </div>
-        <div class="${ui.stack}">
-          <div class="${ui.card} ${ui.pad} ${ui.stack}">
-            <div class="${ui.row}">${statusPill(listing)}</div>
-            <h1 class="${ui.title}">${escapeHtml(listing.title ?? 'Untitled listing')}</h1>
-            <p class="${ui.price}">${escapeHtml(formatPrice(listing.price, listing.currency))}</p>
-            <p class="${ui.muted}">Listed ${escapeHtml(timeAgo(listing._createdDate))}${where ? ` in ${escapeHtml(where)}` : ''}</p>
-            ${isOwner ? this.ownerPanel(listing) : this.buyerPanel(listing, available)}
-            <p class="${ui.status}" data-feedback role="status" aria-live="polite"></p>
+        <div class="${ui.stack}" style="gap:20px">
+          <div class="${ui.gallery}">
+            ${images.length ? `<img class="${ui.mainImage}" data-main src="${escapeHtml(images[0])}" alt="${escapeHtml(listing.title ?? 'Listing photo')}"/>` : `<div class="${ui.mainImage}" style="display:grid;place-items:center;color:#94a3b8">${icon('image')} No photos</div>`}
+            ${images.length > 1 ? `<div class="${ui.thumbs}">${images.map((image, index) => `<button type="button" class="${ui.thumb}" data-thumb="${escapeHtml(image)}" aria-pressed="${index === 0}" aria-label="Photo ${index + 1}"><img src="${escapeHtml(image)}" alt="" loading="lazy"/></button>`).join('')}</div>` : ''}
           </div>
           <div class="${ui.card} ${ui.pad} ${ui.stack}">
             <h2 class="${ui.sectionTitle}">Details</h2>
             <dl class="${ui.specs}">
-              <dt>Condition</dt><dd>${escapeHtml(CONDITION_LABELS[listing.condition ?? ''] ?? 'Not specified')}</dd>
-              <dt>Category</dt><dd>${category ? `<a href="${PAGES.browse}?category=${encodeURIComponent(category.slug)}" data-nav>${escapeHtml(category.title)}</a>` : escapeHtml(listing.categoryId ?? '—')}</dd>
-              <dt>Delivery</dt><dd>${escapeHtml(DELIVERY_LABELS[listing.deliveryMethod ?? 'PICKUP'] ?? 'Local pickup')}</dd>
+              <div><dt>Condition</dt><dd>${escapeHtml(CONDITION_LABELS[listing.condition ?? ''] ?? 'Not specified')}</dd></div>
+              <div><dt>Category</dt><dd>${category ? `<a href="${PAGES.browse}?category=${encodeURIComponent(category.slug)}" data-nav>${escapeHtml(category.title)}</a>` : escapeHtml(listing.categoryId ?? '—')}</dd></div>
+              <div><dt>Delivery</dt><dd>${escapeHtml(DELIVERY_LABELS[listing.deliveryMethod ?? 'PICKUP'] ?? 'Local pickup')}</dd></div>
             </dl>
-            <p class="${ui.description}">${escapeHtml(listing.description ?? '')}</p>
+            ${listing.description ? `<p class="${ui.description}">${escapeHtml(listing.description)}</p>` : ''}
           </div>
           ${this.locationCard(listing, where)}
+        </div>
+        <aside class="${ui.stack} ${ui.sticky}">
+          <div class="${ui.card} ${ui.padLg} ${ui.stack}">
+            ${statusPill(listing) ? `<div class="${ui.row}">${statusPill(listing)}</div>` : ''}
+            <div class="${ui.stackSm}">
+              <h1 class="${ui.title}">${escapeHtml(listing.title ?? 'Untitled listing')}</h1>
+              <p class="${ui.price}">${escapeHtml(formatPrice(listing.price, listing.currency))}</p>
+            </div>
+            <div class="${ui.metaLine}"><span>${icon('clock')}Listed ${escapeHtml(timeAgo(listing._createdDate))}</span>${where ? `<span>${icon('pin')}${escapeHtml(where)}</span>` : ''}</div>
+            <hr class="${ui.divider}"/>
+            ${isOwner ? this.ownerPanel(listing) : this.buyerPanel(listing, available)}
+            <p class="${ui.status}" data-feedback role="status" aria-live="polite"></p>
+          </div>
           <div class="${ui.card} ${ui.pad} ${ui.stack}" data-seller data-editor-section="profile">
-            <h2 class="${ui.sectionTitle}">Seller information</h2>
-            <a class="${ui.sellerCard}" href="${escapeHtml(sellerUrl(listing.sellerId ?? ''))}" data-nav style="color:inherit;text-decoration:none">
+            <span class="${ui.eyebrow}">Seller</span>
+            <a class="${ui.sellerCard} ${ui.sellerLink}" href="${escapeHtml(sellerUrl(listing.sellerId ?? ''))}" data-nav>
               ${avatar(listing.sellerName ?? 'Seller', listing.sellerPhoto)}
-              <span><strong>${escapeHtml(listing.sellerName ?? 'Seller')}</strong><br/><span class="${ui.muted}" data-seller-meta>View seller profile</span></span>
+              <span class="${ui.stackSm}" style="gap:2px;flex:1;min-width:0"><strong>${escapeHtml(listing.sellerName ?? 'Seller')}</strong><span class="${ui.muted}" data-seller-meta>View seller profile</span></span>
+              ${icon('next')}
             </a>
           </div>
-        </div>
+          ${isOwner ? '' : `<div class="${ui.trust}">${icon('shield')}<span>Meet in a public place, check the item before paying, and never send money in advance.</span></div>`}
+        </aside>
       </div>
-      <h2 class="${ui.sectionTitle}" style="margin-top:28px !important" data-similar-title hidden>Similar items</h2>
-      <div class="${ui.grid}" data-similar></div>`;
+      <div class="${ui.sectionHead}" data-similar-title hidden><h2 class="${ui.sectionTitle}">Similar items</h2></div>
+      <div class="${ui.grid}" data-similar></div>
+    </div>`;
 
     applyWidgetEditorSettings(this);
     this.bindCommon(listing);
@@ -112,31 +121,31 @@ class ListingDetailWidget extends HTMLElement {
     const area = loadSearchArea(), away = area ? formatDistance(distanceKm(area, coordinates)) : '';
     return `<div class="${ui.card} ${ui.pad} ${ui.stack}">
       <h2 class="${ui.sectionTitle}">Location</h2>
-      <iframe title="Approximate location of ${escapeHtml(listing.title ?? 'the item')}" src="${escapeHtml(mapEmbedUrl(coordinates.latitude, coordinates.longitude))}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" style="width:100%;height:220px;border:0;border-radius:8px"></iframe>
-      <p class="${ui.muted}">📍 ${escapeHtml(where || 'Approximate area')}${away ? ` · ${escapeHtml(away)}` : ''} · Location is approximate. Map © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors</p>
+      <iframe class="${ui.mapFrame}" title="Approximate location of ${escapeHtml(listing.title ?? 'the item')}" src="${escapeHtml(mapEmbedUrl(coordinates.latitude, coordinates.longitude))}" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+      <p class="${ui.muted}">${icon('pin')} ${escapeHtml(where || 'Approximate area')}${away ? ` · ${escapeHtml(away)}` : ''} · Location is approximate. Map © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors</p>
     </div>`;
   }
 
   private buyerPanel(listing: Listing, available: boolean): string {
     const isSaved = this.saved.has(listing._id);
     const messageBox = available ? `
-      <div class="${ui.dialog}">
-        <strong>💬 Send seller a message</strong>
-        <div class="${ui.row}">${QUICK_MESSAGES.map((text) => `<button type="button" class="${ui.chip}" data-quick="${escapeHtml(text)}">${escapeHtml(text)}</button>`).join('')}</div>
-        <textarea class="${ui.textarea}" data-message maxlength="2000" style="min-height:64px" aria-label="Message to seller">${escapeHtml(QUICK_MESSAGES[0])}</textarea>
-        <button type="button" class="${ui.btn} ${ui.primary} ${ui.block}" data-editor-section="actions" data-send data-editor-text="contact-seller">Send</button>
-      </div>` : `<p class="${ui.muted}">${listing.status === 'SOLD' ? 'This item has been sold.' : 'This listing is not available.'}</p>`;
+      <div class="${ui.stack}" style="gap:10px">
+        <strong style="display:flex;align-items:center;gap:8px">${icon('message')} Message the seller</strong>
+        <div class="${ui.row}" style="gap:6px">${QUICK_MESSAGES.map((text) => `<button type="button" class="${ui.chip}" style="font-size:.8em;padding:6px 11px;box-shadow:none" data-quick="${escapeHtml(text)}">${escapeHtml(text)}</button>`).join('')}</div>
+        <textarea class="${ui.textarea}" data-message maxlength="2000" style="min-height:84px" aria-label="Message to seller">${escapeHtml(QUICK_MESSAGES[0])}</textarea>
+        <button type="button" class="${ui.btn} ${ui.primary} ${ui.block} ${ui.large}" data-editor-section="actions" data-send>${icon('send')}<span data-editor-text="contact-seller">Send message</span></button>
+      </div>` : `<div class="${ui.dialog}"><strong>${listing.status === 'SOLD' ? 'This item has been sold' : 'This listing is not available'}</strong><span class="${ui.muted}">Browse similar items below.</span></div>`;
     return `${messageBox}
-      <div class="${ui.row}">
-        <button type="button" class="${ui.btn}" data-editor-section="actions" data-save data-editor-text="save" aria-pressed="${isSaved}">${isSaved ? '♥ Saved' : '♡ Save'}</button>
-        <button type="button" class="${ui.btn}" data-share>↗ Share</button>
-        <button type="button" class="${ui.btn}" data-editor-section="actions" data-report-toggle data-editor-text="report">⚑ Report</button>
+      <div class="${ui.row}" style="gap:6px">
+        <button type="button" class="${ui.btn} ${ui.small}" data-editor-section="actions" data-save aria-pressed="${isSaved}">${icon('heart')}<span data-save-label data-editor-text="save">${isSaved ? 'Saved' : 'Save'}</span></button>
+        <button type="button" class="${ui.btn} ${ui.small}" data-share>${icon('share')}Share</button>
+        <button type="button" class="${ui.btn} ${ui.small} ${ui.ghost}" data-editor-section="actions" data-report-toggle style="margin-left:auto">${icon('flag')}<span data-editor-text="report">Report</span></button>
       </div>
       <form class="${ui.dialog}" data-report hidden>
         <strong>Why are you reporting this listing?</strong>
         <select class="${ui.select}" name="reason" required><option value="">Choose a reason</option>${REPORT_REASONS.map(([value, label]) => `<option value="${value}">${label}</option>`).join('')}</select>
-        <textarea class="${ui.textarea}" name="description" maxlength="1000" placeholder="Anything else we should know? (optional)" style="min-height:64px"></textarea>
-        <div class="${ui.row}"><button type="submit" class="${ui.btn} ${ui.primary}">Submit report</button><button type="button" class="${ui.btn}" data-report-cancel>Cancel</button></div>
+        <textarea class="${ui.textarea}" name="description" maxlength="1000" placeholder="Anything else we should know? (optional)" style="min-height:72px"></textarea>
+        <div class="${ui.row}"><button type="submit" class="${ui.btn} ${ui.primary} ${ui.small}">Submit report</button><button type="button" class="${ui.btn} ${ui.small} ${ui.ghost}" data-report-cancel>Cancel</button></div>
       </form>`;
   }
 
@@ -145,18 +154,20 @@ class ListingDetailWidget extends HTMLElement {
     const note = listing.status === 'PENDING' ? 'Your listing is being reviewed and will appear in the marketplace once approved.'
       : listing.status === 'REJECTED' ? `This listing was not approved${listing.rejectionReason ? `: ${escapeHtml(listing.rejectionReason)}` : ''}. Edit it to resubmit.` : '';
     return `<div class="${ui.dialog}">
-        <strong>This is your listing</strong>
+        <strong style="display:flex;align-items:center;gap:8px">${icon('tag')} This is your listing</strong>
         ${note ? `<p class="${ui.muted}">${note}</p>` : ''}
-        <p class="${ui.muted}">👁 ${listing.views ?? 0} views · ♥ ${listing.favoriteCount ?? 0} saves · 💬 ${listing.messageCount ?? 0} chats</p>
-        <div class="${ui.row}">
-          ${live && !listing.salePending ? `<button type="button" class="${ui.btn} ${ui.small}" data-action="MARK_SALE_PENDING">Mark as pending</button>` : ''}
-          ${live ? `<button type="button" class="${ui.btn} ${ui.small} ${ui.primary}" data-action="MARK_SOLD">Mark as sold</button>` : ''}
-          ${listing.status === 'SOLD' || listing.salePending ? `<button type="button" class="${ui.btn} ${ui.small}" data-action="MARK_AVAILABLE">Mark as available</button>` : ''}
-          <button type="button" class="${ui.btn} ${ui.small}" data-edit>Edit listing</button>
-          <button type="button" class="${ui.btn} ${ui.small}" data-manage>All your listings</button>
-        </div>
+        <div class="${ui.metaLine}"><span>${icon('eye')}${listing.views ?? 0} views</span><span>${icon('heart')}${listing.favoriteCount ?? 0} saves</span><span>${icon('message')}${listing.messageCount ?? 0} chats</span></div>
       </div>
-      <div class="${ui.row}"><button type="button" class="${ui.btn}" data-share>↗ Share</button></div>`;
+      <div class="${ui.row}" style="gap:6px">
+        ${live ? `<button type="button" class="${ui.btn} ${ui.primary}" data-action="MARK_SOLD">${icon('check')}Mark as sold</button>` : ''}
+        ${live && !listing.salePending ? `<button type="button" class="${ui.btn}" data-action="MARK_SALE_PENDING">Mark as pending</button>` : ''}
+        ${listing.status === 'SOLD' || listing.salePending ? `<button type="button" class="${ui.btn}" data-action="MARK_AVAILABLE">Mark as available</button>` : ''}
+      </div>
+      <div class="${ui.row}" style="gap:6px">
+        <button type="button" class="${ui.btn} ${ui.small}" data-edit>${icon('edit')}Edit</button>
+        <button type="button" class="${ui.btn} ${ui.small}" data-manage>${icon('grid')}All your listings</button>
+        <button type="button" class="${ui.btn} ${ui.small}" data-share>${icon('share')}Share</button>
+      </div>`;
   }
 
   private bindCommon(listing: Listing) {
@@ -197,7 +208,8 @@ class ListingDetailWidget extends HTMLElement {
       try {
         await withSignIn(() => api('/api/favorites', { method: wasSaved ? 'DELETE' : 'POST', body: { listingId: listing._id } }));
         if (wasSaved) this.saved.delete(listing._id); else this.saved.add(listing._id);
-        saveButton.textContent = this.getAttribute('editor-copy-save') || (wasSaved ? '♡ Save' : '♥ Saved');
+        const label = saveButton.querySelector('[data-save-label]');
+        if (label) label.textContent = this.getAttribute('editor-copy-save') || (wasSaved ? 'Save' : 'Saved');
         saveButton.setAttribute('aria-pressed', String(!wasSaved));
       } catch (error) { this.setStatus(errorMessage(error, 'Unable to update saved items.'), 'error'); }
       finally { saveButton.disabled = false; }
@@ -234,7 +246,7 @@ class ListingDetailWidget extends HTMLElement {
       const meta = this.$('[data-seller-meta]');
       if (!meta) return;
       const parts = [
-        profile.ratingCount ? `<span class="${ui.stars}">${stars(profile.ratingAverage)}</span> ${profile.ratingAverage} (${profile.ratingCount})` : 'No ratings yet',
+        profile.ratingCount ? `<span class="${ui.stars}">★</span> ${profile.ratingAverage} (${profile.ratingCount})` : 'No ratings yet',
         profile.memberSince ? `Joined ${new Date(profile.memberSince).getFullYear()}` : '',
         profile.soldCount ? `${profile.soldCount} sold` : '',
       ].filter(Boolean);

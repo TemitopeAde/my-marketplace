@@ -2,3 +2,32 @@
 .fallbackDirection:not([dir]) { direction: ltr; }
 .preview { display: flex; width: 100%; min-width: 0; flex-direction: column; gap: 12px; box-sizing: border-box; padding: 20px; border: 1px solid #e5e7eb; border-radius: 10px; background: #f5f6f7; color: #111827; font-family: Arial, sans-serif; }
 .previewText { display: block; width: 100%; min-height: 24px; padding: 4px 0; color: inherit; font: 600 15px/1.4 Arial, sans-serif; }
+
+/*
+ * Theme tokens, edited in the editor's Design panel with the native Wix color and
+ * font pickers (declared as typed cssCustomProperties in the extension manifest).
+ */
+.root {
+  --marketplace-accent: #4f46e5;
+  --marketplace-accent-hover: #4338ca;
+  --marketplace-accent-tint: #eef2ff;
+  --marketplace-text: #0f172a;
+  --marketplace-muted: #64748b;
+  --marketplace-background: #f8fafc;
+  --marketplace-surface: #ffffff;
+  --marketplace-border: #e2e8f0;
+  --marketplace-font: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+/* Bridge the tokens into the embedded widget, whose own .root sets --mp-* defaults. */
+.root :global([data-widget-root]) {
+  --mp-accent: var(--marketplace-accent);
+  --mp-accent-hover: var(--marketplace-accent-hover);
+  --mp-accent-soft: var(--marketplace-accent-tint);
+  --mp-text: var(--marketplace-text);
+  --mp-muted: var(--marketplace-muted);
+  --mp-page: var(--marketplace-background);
+  --mp-surface: var(--marketplace-surface);
+  --mp-border: var(--marketplace-border);
+  font-family: var(--marketplace-font);
+}

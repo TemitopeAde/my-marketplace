@@ -2,7 +2,8 @@ import { location } from '@wix/site-location';
 import ui from '../../../../lib/marketplace-ui.module.css';
 import { applyWidgetEditorSettings, EDITOR_ATTRIBUTES, EDITOR_COPY_ATTRIBUTES } from '../../../../lib/widget-editor-settings';
 import { PAGES, type ListingSummary, api, errorMessage, escapeHtml, go, pageId, routeLinksThroughWix, stars, timeAgo, withSignIn } from '../../../../lib/site-client';
-import { avatar, bindTiles, listingTile, loadSavedIds } from '../../../../lib/listing-tile';
+import { avatar, bindTiles, emptyState, listingTile, loadSavedIds, skeletonTiles } from '../../../../lib/listing-tile';
+import { icon } from '../../../../lib/icons';
 
 type Profile = {
   memberId: string; displayName: string; photo: string; bio: string; city: string; memberSince: string | null;
@@ -31,11 +32,11 @@ class SellerProfileWidget extends HTMLElement {
   }
 
   async render() {
-    this.innerHTML = `<section class="${ui.root}" data-widget-root><div class="${ui.state}">Loading seller…</div></section>`;
+    this.innerHTML = `<section class="${ui.mpRoot}" data-widget-root><div class="${ui.inner}"><div class="${ui.card} ${ui.profile}" aria-busy="true"><div class="${ui.skeleton}" style="height:120px;border-radius:0"></div><div class="${ui.pad} ${ui.stack}"><div class="${ui.skeleton}" style="height:26px;width:40%"></div><div class="${ui.skeleton}" style="height:14px;width:60%"></div></div></div></div></section>`;
     applyWidgetEditorSettings(this);
     const root = this.firstElementChild as HTMLElement;
     const sellerId = await pageId('seller');
-    if (!sellerId) { root.innerHTML = `<div class="${ui.state}">This page needs a seller link. <a href="${PAGES.browse}">Browse the marketplace</a></div>`; return; }
+    if (!sellerId) { root.innerHTML = `<div class="${ui.card}">${emptyState('No seller selected', 'Open a seller from a listing to see their profile.', 'user', `<a class="${ui.btn} ${ui.primary}" href="${PAGES.browse}">Browse the marketplace</a>`)}</div>`; return; }
 
     let profile: Profile, reviews: Review[], viewerId: string | undefined;
     try {
@@ -45,41 +46,52 @@ class SellerProfileWidget extends HTMLElement {
       ]);
       ({ profile, reviews } = sellerData); viewerId = me.memberId;
     } catch (error) {
-      root.innerHTML = `<div class="${ui.state}" role="alert">${escapeHtml(errorMessage(error, 'Seller not found.'))} <a href="${PAGES.browse}">Browse the marketplace</a></div>`;
+      root.innerHTML = `<div class="${ui.card}" role="alert">${emptyState('Seller not found', escapeHtml(errorMessage(error, 'Seller not found.')), 'user', `<a class="${ui.btn} ${ui.primary}" href="${PAGES.browse}">Browse the marketplace</a>`)}</div>`;
       return;
     }
     const isSelf = viewerId === sellerId, myReview = reviews.find((review) => review.reviewerId === viewerId);
 
-    root.innerHTML = `
-      <div class="${ui.row}" style="margin-bottom:12px"><a href="${PAGES.browse}" data-back data-editor-text="back">← Back to Marketplace</a></div>
-      <div class="${ui.card} ${ui.pad} ${ui.sellerCard}" data-editor-section="profile" style="margin-bottom:16px">
-        ${avatar(profile.displayName, profile.photo, true)}
-        <div class="${ui.stack}" style="gap:4px">
-          <h1 class="${ui.title}">${escapeHtml(profile.displayName)}</h1>
-          <p>${profile.ratingCount ? `<span class="${ui.stars}">${stars(profile.ratingAverage)}</span> <strong>${profile.ratingAverage}</strong> <span class="${ui.muted}">(${profile.ratingCount} rating${profile.ratingCount === 1 ? '' : 's'})</span>` : `<span class="${ui.muted}">No ratings yet</span>`}</p>
-          <p class="${ui.muted}">${[profile.city && `📍 ${escapeHtml(profile.city)}`, profile.memberSince && `Joined ${escapeHtml(new Date(profile.memberSince).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }))}`, `${profile.activeCount} active`, `${profile.soldCount} sold`].filter(Boolean).join(' · ')}</p>
-          ${profile.bio ? `<p>${escapeHtml(profile.bio)}</p>` : ''}
+    const joined = profile.memberSince ? new Date(profile.memberSince).toLocaleDateString(undefined, { month: 'short', year: 'numeric' }) : '—';
+    root.innerHTML = `<div class="${ui.inner}">
+      <a class="${ui.backLink}" href="${PAGES.browse}" data-back>${icon('back')}<span data-editor-text="back">Back to Marketplace</span></a>
+      <div class="${ui.card} ${ui.profile}" data-editor-section="profile">
+        <div class="${ui.profileBanner}"></div>
+        <div class="${ui.profileBody}">
+          ${avatar(profile.displayName, profile.photo, true)}
+          <div class="${ui.profileInfo}">
+            <h1 class="${ui.title}">${escapeHtml(profile.displayName)}</h1>
+            <div class="${ui.metaLine}">
+              ${profile.ratingCount ? `<span><span class="${ui.stars}">${stars(profile.ratingAverage)}</span><strong style="color:var(--mp-text)">${profile.ratingAverage}</strong> (${profile.ratingCount} rating${profile.ratingCount === 1 ? '' : 's'})</span>` : `<span>${icon('star')}No ratings yet</span>`}
+              ${profile.city ? `<span>${icon('pin')}${escapeHtml(profile.city)}</span>` : ''}
+            </div>
+            ${profile.bio ? `<p style="max-width:640px">${escapeHtml(profile.bio)}</p>` : ''}
+          </div>
+        </div>
+        <div class="${ui.statStrip}">
+          <div><span class="${ui.muted}">Rating</span><strong>${profile.ratingCount ? `${profile.ratingAverage} ★` : '—'}</strong></div>
+          <div><span class="${ui.muted}">Active listings</span><strong>${profile.activeCount}</strong></div>
+          <div><span class="${ui.muted}">Items sold</span><strong>${profile.soldCount}</strong></div>
+          <div><span class="${ui.muted}">Member since</span><strong>${escapeHtml(joined)}</strong></div>
         </div>
       </div>
-      <p class="${ui.status}" data-status role="status" aria-live="polite"></p>
-      <h2 class="${ui.sectionTitle}" data-editor-text="listings">Listings</h2>
-      <div class="${ui.grid}" data-listings><div class="${ui.state}">Loading listings…</div></div>
+      <p class="${ui.status}" data-status role="status" aria-live="polite" style="margin-top:12px"></p>
+      <div class="${ui.sectionHead}"><h2 class="${ui.sectionTitle}" data-editor-text="listings">Listings</h2></div>
+      <div class="${ui.grid}" data-listings>${skeletonTiles(4)}</div>
       <div class="${ui.state}" data-more-wrap hidden><button type="button" class="${ui.btn}" data-more-listings>Show more listings</button></div>
-      <h2 class="${ui.sectionTitle}" style="margin-top:28px !important" data-editor-text="reviews" data-editor-section="reviews">Ratings & reviews</h2>
+      <div class="${ui.sectionHead}" data-editor-section="reviews"><h2 class="${ui.sectionTitle}" data-editor-text="reviews">Ratings & reviews</h2></div>
       <div class="${ui.stack}" data-editor-section="reviews">
         ${isSelf ? '' : `<form class="${ui.card} ${ui.pad} ${ui.stack}" data-review-form>
-          <strong>${myReview ? 'Update your rating' : `Rate ${escapeHtml(profile.displayName)}`}</strong>
-          <div class="${ui.row}" role="radiogroup" aria-label="Rating">${[1, 2, 3, 4, 5].map((value) => `<button type="button" class="${ui.chip}" data-rating="${value}" role="radio" aria-checked="${myReview?.rating === value}" aria-pressed="${myReview?.rating === value}">${'★'.repeat(value)}</button>`).join('')}</div>
+          <div class="${ui.stackSm}"><strong>${myReview ? 'Update your rating' : `Rate ${escapeHtml(profile.displayName)}`}</strong><span class="${ui.hint}">You can rate sellers you've messaged about a listing.</span></div>
+          <div class="${ui.ratingPicker}" role="radiogroup" aria-label="Rating">${[1, 2, 3, 4, 5].map((value) => `<button type="button" class="${ui.ratingStar}" data-rating="${value}" role="radio" aria-checked="${myReview?.rating === value}" aria-label="${value} star${value === 1 ? '' : 's'}" data-on="${(myReview?.rating ?? 0) >= value}">${icon('star')}</button>`).join('')}</div>
           <textarea class="${ui.textarea}" name="comment" maxlength="1000" placeholder="How was your experience buying from this seller?">${escapeHtml(myReview?.comment ?? '')}</textarea>
-          <span class="${ui.hint}">You can rate sellers you've messaged about a listing.</span>
           <div><button type="submit" class="${ui.btn} ${ui.primary}">Submit rating</button></div>
         </form>`}
-        ${reviews.length ? reviews.map((review) => `<div class="${ui.card} ${ui.pad}">
-          <div class="${ui.spread}"><strong>${escapeHtml(review.reviewerName)}</strong><span class="${ui.muted}">${escapeHtml(timeAgo(review.createdAt))}</span></div>
-          <div class="${ui.stars}">${stars(review.rating)}</div>
-          ${review.comment ? `<p style="margin-top:6px">${escapeHtml(review.comment)}</p>` : ''}
-        </div>`).join('') : `<div class="${ui.card} ${ui.state}">No reviews yet.</div>`}
-      </div>`;
+        ${reviews.length ? `<div class="${ui.card}">${reviews.map((review) => `<div class="${ui.pad} ${ui.review}" style="border-bottom:1px solid var(--mp-border)">
+          <div class="${ui.reviewHead}">${avatar(review.reviewerName)}<div class="${ui.stackSm}" style="gap:0;flex:1"><strong>${escapeHtml(review.reviewerName)}</strong><span class="${ui.muted}">${escapeHtml(timeAgo(review.createdAt))}</span></div><span class="${ui.stars}">${stars(review.rating)}</span></div>
+          ${review.comment ? `<p>${escapeHtml(review.comment)}</p>` : ''}
+        </div>`).join('')}</div>` : `<div class="${ui.card}">${emptyState('No reviews yet', 'Reviews from buyers will appear here.', 'star')}</div>`}
+      </div>
+    </div>`;
 
     applyWidgetEditorSettings(this);
     this.$('[data-back]')?.addEventListener('click', (event) => { event.preventDefault(); go(PAGES.browse); });
@@ -93,7 +105,7 @@ class SellerProfileWidget extends HTMLElement {
     let rating = initialRating;
     form.querySelectorAll<HTMLButtonElement>('[data-rating]').forEach((button) => button.addEventListener('click', () => {
       rating = Number(button.dataset.rating);
-      form.querySelectorAll('[data-rating]').forEach((other) => { const selected = other === button; other.setAttribute('aria-pressed', String(selected)); other.setAttribute('aria-checked', String(selected)); });
+      form.querySelectorAll<HTMLElement>('[data-rating]').forEach((other) => { other.setAttribute('aria-checked', String(other === button)); other.dataset.on = String(Number(other.dataset.rating) <= rating); });
     }));
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
@@ -126,9 +138,10 @@ class SellerProfileWidget extends HTMLElement {
       const [data, saved] = await Promise.all([this.fetchListings(sellerId), loadSavedIds()]);
       if (request !== this.listingRequest) return;
       this.savedIds = saved;
-      grid.innerHTML = data.listings.length ? '' : `<div class="${ui.state}">No listings right now.</div>`;
+      grid.innerHTML = '';
+      if (!data.listings.length) grid.insertAdjacentHTML('afterend', `<div class="${ui.card}" data-no-listings>${emptyState('No listings right now', 'Check back later for new items.', 'tag')}</div>`);
       this.appendListings(grid, data, total);
-    } catch (error) { grid.innerHTML = `<div class="${ui.state}">${escapeHtml(errorMessage(error, 'Listings are unavailable.'))}</div>`; }
+    } catch (error) { grid.innerHTML = ''; grid.insertAdjacentHTML('afterend', `<div class="${ui.card}">${emptyState('Listings are unavailable', escapeHtml(errorMessage(error, 'Please try again later.')), 'tag')}</div>`); }
   }
 
   private async loadMoreListings(sellerId: string, total: number, request: number) {

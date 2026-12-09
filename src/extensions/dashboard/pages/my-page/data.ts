@@ -3,6 +3,7 @@ import { COLLECTIONS } from '@/lib/collections';
 export { COLLECTIONS };
 import type { DeliveryMethod, ListingCondition, ListingStatus } from '@/lib/types';
 import { uniqueListingSlug } from '@/lib/listing-slug';
+import { sendImportantEmail, type ImportantEmailInput } from '@/lib/important-email';
 
 /**
  * The dashboard runs as the signed-in Wix user (site owner or collaborator), so it reads and
@@ -28,9 +29,10 @@ export type AdminReport = Item & {
 export type AdminAuditEntry = Item & { action?: string; entityType?: string; entityId?: string; label?: string; actorId?: string; actorName?: string; createdAt?: Date | string };
 export type AdminConversation = Item & {
   listingId?: string; listingTitle?: string; buyerId?: string; buyerName?: string; sellerId?: string; sellerName?: string;
-  lastMessage?: string; lastMessageAt?: Date | string | null; updatedAt?: Date | string;
+  lastMessage?: string; lastMessageAt?: Date | string | null; lastSenderId?: string; updatedAt?: Date | string;
+  buyerUnreadCount?: number; sellerUnreadCount?: number;
 };
-export type AdminMessage = Item & { conversationId?: string; senderId?: string; receiverId?: string; message?: string; createdAt?: Date | string };
+export type AdminMessage = Item & { conversationId?: string; senderId?: string; receiverId?: string; message?: string; read?: boolean; createdAt?: Date | string };
 export type AdminProfile = Item & { memberId?: string; displayName?: string; photo?: string; bio?: string; city?: string; memberSince?: Date | string; lastActiveAt?: Date | string; suspended?: boolean; suspensionReason?: string; suspendedAt?: Date | string | null };
 export type AdminReview = Item & { sellerId?: string; reviewerId?: string; reviewerName?: string; listingId?: string; rating?: number; comment?: string; createdAt?: Date | string };
 export type AdminSettings = Item & { requireApproval?: boolean; defaultCurrency?: string };
@@ -252,6 +254,37 @@ export async function loadMessages(conversationId: string): Promise<AdminMessage
   return result.items as unknown as AdminMessage[];
 }
 
+/**
+ * Deletes one message, then rebuilds the conversation summary (last message, last sender, unread
+ * counts) from the messages that remain, so buyers and sellers never see a deleted message preview.
+ */
+export async function deleteMessage(conversation: AdminConversation, messageId: string): Promise<{ conversation: AdminConversation; messages: AdminMessage[] }> {
+  await items.remove(COLLECTIONS.messages, messageId);
+  const remaining = await loadMessages(conversation._id);
+  const last = remaining[remaining.length - 1];
+  const unreadFor = (memberId?: string) => remaining.filter((message) => message.read !== true && message.receiverId === memberId).length;
+  const saved = await patch(COLLECTIONS.conversations, conversation, {
+    lastMessage: last?.message?.slice(0, 200) ?? '',
+    lastMessageAt: last ? (last.createdAt ?? last._createdDate ?? null) : null,
+    lastSenderId: last?.senderId ?? '',
+    buyerUnreadCount: unreadFor(conversation.buyerId),
+    sellerUnreadCount: unreadFor(conversation.sellerId),
+    updatedAt: new Date(),
+  });
+  return { conversation: saved, messages: remaining };
+}
+
+/** Deletes a conversation together with every message in it. */
+export async function deleteConversation(conversationId: string): Promise<void> {
+  // Messages first, so a failure never leaves orphaned messages behind an already-deleted conversation.
+  for (;;) {
+    const batch = await items.query(COLLECTIONS.messages).eq('conversationId', conversationId).limit(QUERY_LIMIT).find();
+    if (batch.items.length === 0) break;
+    await items.bulkRemove(COLLECTIONS.messages, batch.items.map((item) => item._id as string));
+  }
+  await items.remove(COLLECTIONS.conversations, conversationId);
+}
+
 /** `items.update` replaces the whole item, so changes are always merged onto the current copy. */
 async function patch<T extends Item>(collectionId: string, current: T, changes: Partial<T>): Promise<T> {
   const updated = await items.update(collectionId, { ...current, ...changes, _id: current._id });
@@ -273,11 +306,25 @@ export function setListingStatus(listing: AdminListing, status: ListingStatus, r
     if (listing.sellerId && listing.sellerId !== 'site-admin' && listing.status !== status && ['ACTIVE', 'REJECTED'].includes(status)) {
       const title = status === 'ACTIVE' ? 'Your listing is approved' : 'Your listing needs changes';
       const message = status === 'ACTIVE' ? `“${listing.title || 'Your listing'}” is now live.` : `“${listing.title || 'Your listing'}” was not approved${rejectionReason ? `: ${rejectionReason}` : '.'}`;
-      try { await items.insert(COLLECTIONS.notifications, { memberId: listing.sellerId, title, message, listingId: listing._id, read: false, createdAt: new Date() }); }
-      catch (error) { console.warn('Unable to notify seller about listing status', error); }
+      await notifySeller(listing.sellerId, title, message, {
+        kind: status === 'ACTIVE' ? 'LISTING_APPROVED' : 'LISTING_REJECTED',
+        listingTitle: listing.title, reason: rejectionReason,
+      }, listing._id);
     }
     return saved;
   });
+}
+
+/**
+ * Leaves an in-app update for the seller and, because the change is important, emails them too.
+ * Notification failures never undo the admin action that triggered them.
+ */
+export async function notifySeller(memberId: string, title: string, message: string, email: Omit<ImportantEmailInput, 'memberId'>, listingId?: string): Promise<void> {
+  const results = await Promise.allSettled([
+    items.insert(COLLECTIONS.notifications, { memberId, title, message, listingId: listingId ?? '', read: false, createdAt: new Date() }),
+    sendImportantEmail({ ...email, memberId }),
+  ]);
+  for (const result of results) if (result.status === 'rejected') console.warn('Unable to notify seller', result.reason);
 }
 
 export async function createListing(values: Partial<AdminListing>): Promise<AdminListing> {

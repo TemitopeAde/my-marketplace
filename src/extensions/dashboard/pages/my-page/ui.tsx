@@ -1,95 +1,130 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { ArrowDownIcon, ArrowUpIcon, ArrowUpDownIcon, ChevronLeftIcon, ChevronRightIcon, InboxIcon, type LucideProps } from 'lucide-react';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Select as SelectRoot, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Switch } from '@/components/ui/switch';
+import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { queryAdminTable, type Item, type TableQuery } from './data';
 
-const controlClass =
-  'w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none transition focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50';
+export type Icon = ComponentType<LucideProps>;
 
 export function Field({ label, hint, error, children, className }: { label: string; hint?: string; error?: string; children: ReactNode; className?: string }) {
   return (
     <label className={cn('flex flex-col gap-1.5 text-sm font-medium', className)}>
-      {label}
+      <span className="text-foreground/90">{label}</span>
       {children}
       {error ? <span className="text-xs font-normal text-destructive">{error}</span> : hint ? <span className="text-xs font-normal text-muted-foreground">{hint}</span> : null}
     </label>
   );
 }
 
-export function TextInput(props: React.InputHTMLAttributes<HTMLInputElement>) {
-  return <input {...props} className={cn(controlClass, props.className)} />;
+export function TextInput({ className, ...props }: React.InputHTMLAttributes<HTMLInputElement>) {
+  return <Input {...props} className={cn('h-9 bg-background shadow-xs', className)} />;
 }
 
-export function TextArea(props: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return <textarea {...props} className={cn(controlClass, 'min-h-28', props.className)} />;
+export function TextArea({ className, ...props }: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  return <Textarea {...props} className={cn('min-h-28 bg-background shadow-xs', className)} />;
 }
 
-export function Select({ options, ...props }: React.SelectHTMLAttributes<HTMLSelectElement> & { options: { value: string; label: string }[] }) {
+type Option = { value: string; label: string };
+
+/** shadcn Select with a plain value/onValueChange API. */
+export function Select({ options, value, onValueChange, className, placeholder, disabled, ...rest }: {
+  options: Option[]; value: string; onValueChange: (value: string) => void; className?: string; placeholder?: string; disabled?: boolean; 'aria-label'?: string;
+}) {
+  // Base UI treats '' as "no value", so map it to a sentinel and back.
+  const EMPTY = '__empty__';
+  const items = options.map((option) => ({ value: option.value || EMPTY, label: option.label }));
   return (
-    <select {...props} className={cn(controlClass, props.className)}>
-      {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-    </select>
+    <SelectRoot
+      disabled={disabled}
+      items={items}
+      onValueChange={(next) => onValueChange(next === EMPTY ? '' : String(next ?? ''))}
+      value={value || EMPTY}
+    >
+      <SelectTrigger aria-label={rest['aria-label']} className={cn('h-9! w-full min-w-36 bg-background shadow-xs', className)}>
+        <SelectValue placeholder={placeholder} />
+      </SelectTrigger>
+      <SelectContent>
+        {items.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
+      </SelectContent>
+    </SelectRoot>
   );
 }
 
 export function Toggle({ checked, onChange, label, disabled }: { checked: boolean; onChange: (checked: boolean) => void; label: string; disabled?: boolean }) {
+  return <Switch aria-label={label} checked={checked} disabled={disabled} onCheckedChange={(next) => onChange(next)} />;
+}
+
+/** Destructive action guarded by a shadcn AlertDialog. */
+export function ConfirmButton({ label, confirmLabel, title, description, onConfirm, disabled, variant = 'destructive', icon: IconComp, iconOnly = false, className }: {
+  label: string; confirmLabel?: string; title?: string; description?: string; onConfirm: () => void; disabled?: boolean; variant?: 'destructive' | 'outline' | 'ghost';
+  /** Optional leading icon; with `iconOnly` the label becomes the accessible name. */
+  icon?: Icon; iconOnly?: boolean; className?: string;
+}) {
+  const action = (confirmLabel ?? label).replace(/\?$/, '');
   return (
-    <button
-      aria-checked={checked}
-      aria-label={label}
-      className={cn('relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition disabled:cursor-not-allowed disabled:opacity-50', checked ? 'bg-primary' : 'bg-input')}
-      disabled={disabled}
-      onClick={() => onChange(!checked)}
-      role="switch"
-      type="button"
-    >
-      <span className={cn('inline-block size-4 rounded-full bg-background shadow transition', checked ? 'translate-x-4.5' : 'translate-x-0.5')} />
-    </button>
+    <AlertDialog>
+      <AlertDialogTrigger
+        aria-label={iconOnly ? label : undefined}
+        className={className}
+        disabled={disabled}
+        render={<Button size={iconOnly ? 'icon-sm' : 'sm'} title={iconOnly ? label : undefined} type="button" variant={variant} />}
+      >
+        {IconComp ? <IconComp /> : null}{iconOnly ? null : label}
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title ?? `${action}?`}</AlertDialogTitle>
+          <AlertDialogDescription>{description ?? 'This action cannot be undone.'}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction onClick={onConfirm} variant="destructive">{action}</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 
-/** Two-step confirm for destructive actions: dashboard pages cannot open their own modal. */
-export function ConfirmButton({ label, confirmLabel = 'Confirm', onConfirm, disabled }: { label: string; confirmLabel?: string; onConfirm: () => void; disabled?: boolean }) {
-  const [armed, setArmed] = useState(false);
-  useEffect(() => {
-    if (!armed) return;
-    const timer = window.setTimeout(() => setArmed(false), 4000);
-    return () => window.clearTimeout(timer);
-  }, [armed]);
-  return (
-    <Button
-      disabled={disabled}
-      onClick={() => {
-        if (armed) { setArmed(false); onConfirm(); } else setArmed(true);
-      }}
-      size="sm"
-      type="button"
-      variant="destructive"
-    >
-      {armed ? confirmLabel : label}
-    </Button>
-  );
-}
-
-const statusTone: Record<string, string> = {
-  ACTIVE: 'bg-emerald-100 text-emerald-800', PENDING: 'bg-amber-100 text-amber-800', SOLD: 'bg-sky-100 text-sky-800',
-  REJECTED: 'bg-red-100 text-red-800', ARCHIVED: 'bg-zinc-200 text-zinc-700', DRAFT: 'bg-zinc-100 text-zinc-700',
-  OPEN: 'bg-amber-100 text-amber-800', RESOLVED: 'bg-emerald-100 text-emerald-800', DISMISSED: 'bg-zinc-200 text-zinc-700',
+const statusTone: Record<string, { pill: string; dot: string }> = {
+  ACTIVE: { pill: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20', dot: 'bg-emerald-500' },
+  PENDING: { pill: 'bg-amber-50 text-amber-700 ring-amber-600/20', dot: 'bg-amber-500' },
+  SOLD: { pill: 'bg-sky-50 text-sky-700 ring-sky-600/20', dot: 'bg-sky-500' },
+  REJECTED: { pill: 'bg-rose-50 text-rose-700 ring-rose-600/20', dot: 'bg-rose-500' },
+  ARCHIVED: { pill: 'bg-zinc-100 text-zinc-600 ring-zinc-500/20', dot: 'bg-zinc-400' },
+  DRAFT: { pill: 'bg-zinc-50 text-zinc-600 ring-zinc-500/20', dot: 'bg-zinc-300' },
+  OPEN: { pill: 'bg-amber-50 text-amber-700 ring-amber-600/20', dot: 'bg-amber-500' },
+  RESOLVED: { pill: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20', dot: 'bg-emerald-500' },
+  DISMISSED: { pill: 'bg-zinc-100 text-zinc-600 ring-zinc-500/20', dot: 'bg-zinc-400' },
 };
 
 export function StatusBadge({ status }: { status?: string }) {
   const value = status ?? 'DRAFT';
-  return <Badge className={statusTone[value]} variant="secondary">{value.replace(/_/g, ' ')}</Badge>;
+  const tone = statusTone[value] ?? statusTone.DRAFT;
+  const label = value.replace(/_/g, ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
+  return (
+    <Badge className={cn('h-6 gap-1.5 rounded-full px-2.5 ring-1 ring-inset', tone.pill)} variant="secondary">
+      <span className={cn('size-1.5 rounded-full', tone.dot)} />{label}
+    </Badge>
+  );
 }
 
 export function Section({ title, description, actions, children }: { title: string; description?: string; actions?: ReactNode; children: ReactNode }) {
   return (
-    <section className="space-y-4">
+    <section className="space-y-5 animate-in fade-in-0 slide-in-from-bottom-1 duration-300">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
         <div>
-          <h2 className="font-heading text-xl font-semibold tracking-tight">{title}</h2>
+          <h2 className="font-heading text-2xl font-semibold tracking-tight">{title}</h2>
           {description ? <p className="mt-1 text-sm text-muted-foreground">{description}</p> : null}
         </div>
         {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
@@ -99,12 +134,25 @@ export function Section({ title, description, actions, children }: { title: stri
   );
 }
 
-export function Panel({ title, actions, children, padded = true }: { title?: string; actions?: ReactNode; children: ReactNode; padded?: boolean }) {
+/** Row of search/sort/filter controls above a table. */
+export function Toolbar({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={cn('flex flex-wrap items-center gap-2 rounded-xl bg-card p-2 shadow-xs ring-1 ring-foreground/[0.06]', className)}>{children}</div>;
+}
+
+export function Panel({ title, description, icon: IconComp, actions, children, padded = true, className }: {
+  title?: string; description?: string; icon?: Icon; actions?: ReactNode; children: ReactNode; padded?: boolean; className?: string;
+}) {
   return (
-    <Card>
+    <Card className={cn('gap-0 py-0 shadow-xs ring-foreground/[0.06]', className)}>
       {title ? (
-        <CardHeader className="flex flex-row items-center justify-between border-b">
-          <CardTitle className="text-base">{title}</CardTitle>
+        <CardHeader className="flex flex-row items-center justify-between gap-3 border-b py-3.5!">
+          <div className="flex min-w-0 items-center gap-2.5">
+            {IconComp ? <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"><IconComp className="size-3.5" /></span> : null}
+            <div className="min-w-0">
+              <CardTitle className="text-sm font-semibold">{title}</CardTitle>
+              {description ? <p className="truncate text-xs text-muted-foreground">{description}</p> : null}
+            </div>
+          </div>
           {actions}
         </CardHeader>
       ) : null}
@@ -113,37 +161,71 @@ export function Panel({ title, actions, children, padded = true }: { title?: str
   );
 }
 
-export function Stat({ label, value, tone, onClick }: { label: string; value: number | string; tone?: 'attention'; onClick?: () => void }) {
+const statTones = {
+  default: 'bg-primary/10 text-primary',
+  attention: 'bg-amber-100 text-amber-700',
+  success: 'bg-emerald-100 text-emerald-700',
+  info: 'bg-sky-100 text-sky-700',
+  rose: 'bg-rose-100 text-rose-700',
+  violet: 'bg-violet-100 text-violet-700',
+} as const;
+
+export function Stat({ label, value, hint, icon: IconComp, tone, onClick }: {
+  label: string; value: number | string; hint?: string; icon?: Icon; tone?: keyof typeof statTones; onClick?: () => void;
+}) {
+  const highlight = tone === 'attention' && Number(value) > 0;
   const body = (
-    <>
-      <span className="text-sm text-muted-foreground">{label}</span>
-      <strong className={cn('mt-2 block text-2xl font-semibold tracking-tight', tone === 'attention' && Number(value) > 0 && 'text-amber-700')}>{value}</strong>
-    </>
+    <div className="flex items-start justify-between gap-3">
+      <div className="min-w-0">
+        <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{label}</span>
+        <strong className={cn('mt-2 block text-3xl font-semibold tracking-tight tabular-nums', highlight && 'text-amber-600')}>{value}</strong>
+        {hint ? <span className="mt-1 block truncate text-xs text-muted-foreground">{hint}</span> : null}
+      </div>
+      {IconComp ? <span className={cn('grid size-10 shrink-0 place-items-center rounded-xl', statTones[tone ?? 'default'])}><IconComp className="size-5" /></span> : null}
+    </div>
   );
   return (
-    <Card>
-      <CardContent className="p-0">
-        {onClick ? (
-          <button className="block w-full cursor-pointer rounded-xl p-5 text-left transition hover:bg-muted/50" onClick={onClick} type="button">{body}</button>
-        ) : (
-          <div className="p-5">{body}</div>
-        )}
-      </CardContent>
+    <Card className={cn('relative py-0 shadow-xs ring-foreground/[0.06] transition', onClick && 'hover:-translate-y-0.5 hover:shadow-md', highlight && 'ring-amber-300/60')}>
+      {onClick ? (
+        <button className="block w-full cursor-pointer p-5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50" onClick={onClick} type="button">{body}</button>
+      ) : (
+        <div className="p-5">{body}</div>
+      )}
     </Card>
   );
 }
 
-export function Empty({ children }: { children: ReactNode }) {
-  return <p className="p-6 text-center text-sm text-muted-foreground">{children}</p>;
+export function Empty({ children, icon: IconComp = InboxIcon }: { children: ReactNode; icon?: Icon }) {
+  return (
+    <div className="flex flex-col items-center gap-3 px-6 py-12 text-center">
+      <span className="grid size-11 place-items-center rounded-full bg-muted text-muted-foreground"><IconComp className="size-5" /></span>
+      <p className="max-w-sm text-sm text-muted-foreground">{children}</p>
+    </div>
+  );
+}
+
+/** Placeholder rows shown while a table query is in flight. */
+export function TableSkeleton({ rows = 6 }: { rows?: number }) {
+  return (
+    <div className="divide-y">
+      {Array.from({ length: rows }, (_, index) => (
+        <div className="flex items-center gap-4 px-4 py-3.5" key={index}>
+          <Skeleton className="size-9 rounded-lg" />
+          <div className="flex-1 space-y-2"><Skeleton className="h-3.5 w-1/3" /><Skeleton className="h-3 w-1/5" /></div>
+          <Skeleton className="h-6 w-20 rounded-full" />
+        </div>
+      ))}
+    </div>
+  );
 }
 
 export function DataTable({ headings, children, minWidth = 720 }: { headings: ReactNode[]; children: ReactNode; minWidth?: number }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm" style={{ minWidth }}>
-        <thead className="bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground">
+        <thead className="bg-muted/50 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
           <tr className="border-b">
-            {headings.map((heading, index) => <th className="px-4 py-3 text-left font-medium" key={index}>{heading}</th>)}
+            {headings.map((heading, index) => <th className="px-4 py-2.5 text-left font-semibold" key={index}>{heading}</th>)}
           </tr>
         </thead>
         <tbody>{children}</tbody>
@@ -153,7 +235,19 @@ export function DataTable({ headings, children, minWidth = 720 }: { headings: Re
 }
 
 export function SortButton({ label, field, sortBy, sortOrder, onSort }: { label: string; field: string; sortBy: string; sortOrder: 'ASC' | 'DESC'; onSort: (field: string) => void }) {
-  return <button className="inline-flex cursor-pointer items-center gap-1 hover:text-foreground" onClick={() => onSort(field)} type="button">{label}{sortBy === field ? <span aria-hidden="true">{sortOrder === 'ASC' ? '↑' : '↓'}</span> : null}</button>;
+  const active = sortBy === field;
+  const Arrow = !active ? ArrowUpDownIcon : sortOrder === 'ASC' ? ArrowUpIcon : ArrowDownIcon;
+  return (
+    <button className={cn('inline-flex cursor-pointer items-center gap-1 uppercase hover:text-foreground', active && 'text-foreground')} onClick={() => onSort(field)} type="button">
+      {label}<Arrow aria-hidden="true" className={cn('size-3', !active && 'opacity-40')} />
+    </button>
+  );
+}
+
+/** Ascending/descending toggle used in toolbars. */
+export function SortOrderButton({ order, onToggle, ascLabel = 'Oldest first', descLabel = 'Newest first' }: { order: 'ASC' | 'DESC'; onToggle: () => void; ascLabel?: string; descLabel?: string }) {
+  const Arrow = order === 'ASC' ? ArrowUpIcon : ArrowDownIcon;
+  return <Button className="h-9 bg-background shadow-xs" onClick={onToggle} type="button" variant="outline"><Arrow />{order === 'ASC' ? ascLabel : descLabel}</Button>;
 }
 
 export function useDebouncedValue<T>(value: T, delay = 350): T {
@@ -185,28 +279,38 @@ export function useServerTable<T extends Item>(collectionId: string, params: Tab
 }
 
 export function TablePager({ page, hasMore, loading, onPage }: { page: number; hasMore: boolean; loading: boolean; onPage: (page: number) => void }) {
-  return <div className="flex items-center justify-end gap-2 text-sm text-muted-foreground"><span>Page {page + 1}</span><Button disabled={page === 0 || loading} onClick={() => onPage(page - 1)} size="sm" type="button" variant="outline">Previous</Button><Button disabled={!hasMore || loading} onClick={() => onPage(page + 1)} size="sm" type="button" variant="outline">Next</Button></div>;
+  if (page === 0 && !hasMore) return null;
+  return (
+    <div className="flex items-center justify-end gap-2 text-sm text-muted-foreground">
+      <span className="mr-1 tabular-nums">Page {page + 1}</span>
+      <Button aria-label="Previous page" disabled={page === 0 || loading} onClick={() => onPage(page - 1)} size="icon" type="button" variant="outline"><ChevronLeftIcon /></Button>
+      <Button aria-label="Next page" disabled={!hasMore || loading} onClick={() => onPage(page + 1)} size="icon" type="button" variant="outline"><ChevronRightIcon /></Button>
+    </div>
+  );
 }
 
 export const cellClass = 'px-4 py-3 align-middle';
-export const rowClass = 'border-b last:border-0';
+export const rowClass = 'border-b transition-colors last:border-0 hover:bg-muted/40';
 
 export function FilterTabs<T extends string>({ value, onChange, options }: { value: T; onChange: (value: T) => void; options: { value: T; label: string; count?: number }[] }) {
   return (
-    <div className="flex flex-wrap gap-1 rounded-lg bg-muted p-1" role="tablist">
-      {options.map((option) => (
-        <button
-          aria-selected={value === option.value}
-          className={cn('cursor-pointer rounded-md px-3 py-1 text-sm transition', value === option.value ? 'bg-background font-medium shadow-sm' : 'text-muted-foreground hover:text-foreground')}
-          key={option.value}
-          onClick={() => onChange(option.value)}
-          role="tab"
-          type="button"
-        >
-          {option.label}
-          {option.count !== undefined ? <span className="ml-1.5 text-xs text-muted-foreground">{option.count}</span> : null}
-        </button>
-      ))}
+    <div className="inline-flex flex-wrap gap-1 rounded-xl bg-muted/80 p-1" role="tablist">
+      {options.map((option) => {
+        const active = value === option.value;
+        return (
+          <button
+            aria-selected={active}
+            className={cn('inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm transition', active ? 'bg-background font-medium text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}
+            key={option.value}
+            onClick={() => onChange(option.value)}
+            role="tab"
+            type="button"
+          >
+            {option.label}
+            {option.count !== undefined ? <span className={cn('rounded-full px-1.5 text-[11px] tabular-nums', active ? 'bg-primary/10 text-primary' : 'bg-foreground/5')}>{option.count}</span> : null}
+          </button>
+        );
+      })}
     </div>
   );
 }

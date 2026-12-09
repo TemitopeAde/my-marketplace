@@ -69,46 +69,6 @@ export const editorElement = {
       "dataType": "text",
       "text": {}
     },
-    "accentColor": {
-      "displayName": "Accent Color",
-      "dataType": "text",
-      "text": {}
-    },
-    "accentHoverColor": {
-      "displayName": "Accent Hover Color",
-      "dataType": "text",
-      "text": {}
-    },
-    "accentTintColor": {
-      "displayName": "Accent Tint Color",
-      "dataType": "text",
-      "text": {}
-    },
-    "textColor": {
-      "displayName": "Text Color",
-      "dataType": "text",
-      "text": {}
-    },
-    "mutedColor": {
-      "displayName": "Muted Color",
-      "dataType": "text",
-      "text": {}
-    },
-    "backgroundColor": {
-      "displayName": "Background Color",
-      "dataType": "text",
-      "text": {}
-    },
-    "surfaceColor": {
-      "displayName": "Surface Color",
-      "dataType": "text",
-      "text": {}
-    },
-    "borderColor": {
-      "displayName": "Border Color",
-      "dataType": "text",
-      "text": {}
-    },
     "cornerRadius": {
       "displayName": "Corner Radius",
       "dataType": "number",
@@ -128,11 +88,6 @@ export const editorElement = {
       "displayName": "Gap",
       "dataType": "number",
       "number": {}
-    },
-    "fontFamily": {
-      "displayName": "Font Family",
-      "dataType": "text",
-      "text": {}
     }
   },
   "elements": {},
@@ -145,16 +100,16 @@ export const editorElement = {
     "borderInlineStart": {},
     "borderInlineEnd": {},
     "paddingTop": {
-      "defaultValue": "20px"
+      "defaultValue": "14px"
     },
     "paddingBottom": {
-      "defaultValue": "20px"
+      "defaultValue": "14px"
     },
     "paddingInlineStart": {
-      "defaultValue": "20px"
+      "defaultValue": "14px"
     },
     "paddingInlineEnd": {
-      "defaultValue": "20px"
+      "defaultValue": "14px"
     },
     "borderStartStartRadius": {},
     "borderStartEndRadius": {},
@@ -171,65 +126,85 @@ export const editorElement = {
     }
   },
   "cssCustomProperties": {
-    "mp-accent": {
-      "displayName": "Mp Accent",
-      "defaultValue": "#0f766e",
+    "mp-radius-sm": {
+      "displayName": "Mp Radius Sm",
+      "defaultValue": "calc(var(--mp-radius)*.65)",
+      "cssPropertyType": "borderRadius"
+    },
+    "mp-shadow-sm": {
+      "displayName": "Mp Shadow Sm",
+      "defaultValue": "0 1px 2px rgb(15 23 42/6%)",
+      "cssPropertyType": "boxShadow"
+    },
+    "mp-shadow": {
+      "displayName": "Mp Shadow",
+      "defaultValue": "0 1px 3px rgb(15 23 42/6%),0 4px 12px -2px rgb(15 23 42/6%)",
+      "cssPropertyType": "boxShadow"
+    },
+    "mp-shadow-lg": {
+      "displayName": "Mp Shadow Lg",
+      "defaultValue": "0 12px 32px -8px rgb(15 23 42/18%),0 4px 8px -4px rgb(15 23 42/6%)",
+      "cssPropertyType": "boxShadow"
+    },
+    "mp-ring": {
+      "displayName": "Mp Ring",
+      "defaultValue": "0 0 0 4px color-mix(in srgb,var(--mp-accent) 18%,transparent)",
+      "cssPropertyType": "boxShadow"
+    },
+    "marketplace-accent": {
+      "displayName": "Marketplace Accent",
+      "defaultValue": "#4f46e5",
       "cssPropertyType": "color"
     },
-    "mp-accent-hover": {
-      "displayName": "Mp Accent Hover",
-      "defaultValue": "#115e59",
+    "marketplace-accent-hover": {
+      "displayName": "Marketplace Accent Hover",
+      "defaultValue": "#4338ca",
       "cssPropertyType": "color"
     },
-    "mp-accent-soft": {
-      "displayName": "Mp Accent Soft",
-      "defaultValue": "#ccfbf1",
+    "marketplace-accent-tint": {
+      "displayName": "Marketplace Accent Tint",
+      "defaultValue": "#eef2ff",
       "cssPropertyType": "color"
+    },
+    "marketplace-text": {
+      "displayName": "Marketplace Text",
+      "defaultValue": "#0f172a",
+      "cssPropertyType": "color"
+    },
+    "marketplace-muted": {
+      "displayName": "Marketplace Muted",
+      "defaultValue": "#64748b",
+      "cssPropertyType": "color"
+    },
+    "marketplace-background": {
+      "displayName": "Marketplace Background",
+      "defaultValue": "#f8fafc",
+      "cssPropertyType": "color"
+    },
+    "marketplace-surface": {
+      "displayName": "Marketplace Surface",
+      "defaultValue": "#ffffff",
+      "cssPropertyType": "color"
+    },
+    "marketplace-border": {
+      "displayName": "Marketplace Border",
+      "defaultValue": "#e2e8f0",
+      "cssPropertyType": "color"
+    },
+    "marketplace-font": {
+      "displayName": "Marketplace Font",
+      "defaultValue": "ui-sans-serif,system-ui,-apple-system,\"Segoe UI\",Roboto,\"Helvetica Neue\",Arial,sans-serif",
+      "cssPropertyType": "fontFamily"
     },
     "mp-text": {
       "displayName": "Mp Text",
-      "defaultValue": "#111827",
+      "defaultValue": "#0f172a",
       "cssPropertyType": "color"
-    },
-    "mp-muted": {
-      "displayName": "Mp Muted",
-      "defaultValue": "#6b7280",
-      "cssPropertyType": "color"
-    },
-    "mp-border": {
-      "displayName": "Mp Border",
-      "defaultValue": "#e5e7eb",
-      "cssPropertyType": "color"
-    },
-    "mp-surface": {
-      "displayName": "Mp Surface",
-      "defaultValue": "#ffffff",
-      "cssPropertyType": "background"
     },
     "mp-page": {
       "displayName": "Mp Page",
-      "defaultValue": "#f5f6f7",
+      "defaultValue": "#f8fafc",
       "cssPropertyType": "background"
-    },
-    "mp-danger": {
-      "displayName": "Mp Danger",
-      "defaultValue": "#b42318",
-      "cssPropertyType": "color"
-    },
-    "mp-warning": {
-      "displayName": "Mp Warning",
-      "defaultValue": "#b54708",
-      "cssPropertyType": "color"
-    },
-    "mp-warning-soft": {
-      "displayName": "Mp Warning Soft",
-      "defaultValue": "#fef0c7",
-      "cssPropertyType": "background"
-    },
-    "mp-radius": {
-      "displayName": "Mp Radius",
-      "defaultValue": "10px",
-      "cssPropertyType": "borderRadius"
     }
   }
 } as EditorElement;

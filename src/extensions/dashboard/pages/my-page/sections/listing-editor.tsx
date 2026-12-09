@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import type { DeliveryMethod, ListingCondition, ListingStatus } from '@/lib/types';
 import { listingInputSchema } from '@/lib/validation';
 import { CONDITIONS, DELIVERY_METHODS, LISTING_STATUSES, errorMessage, type AdminCategory, type AdminListing } from '../data';
-import { Field, Panel, Section, Select, TextArea, TextInput, Toggle } from '../ui';
+import { ConfirmButton, Field, Panel, Section, Select, TextArea, TextInput, Toggle } from '../ui';
 
 /** Mirrors listingInputSchema's image limit without pulling the upload client into this bundle. */
 const maxListingImages = 12;
@@ -129,13 +129,13 @@ export function ListingEditor({ listing, categories, defaultCurrency, onCancel, 
                 <TextInput maxLength={3} onChange={(event) => set('currency', event.target.value.toUpperCase())} value={form.currency} />
               </Field>
               <Field error={errors.categoryId} label="Category">
-                <Select onChange={(event) => set('categoryId', event.target.value)} options={categoryOptions} value={form.categoryId} />
+                <Select onValueChange={(value) => set('categoryId', value)} options={categoryOptions} value={form.categoryId} />
               </Field>
               <Field error={errors.condition} label="Condition">
-                <Select onChange={(event) => set('condition', event.target.value as ListingCondition)} options={CONDITIONS} value={form.condition} />
+                <Select onValueChange={(value) => set('condition', value as ListingCondition)} options={CONDITIONS} value={form.condition} />
               </Field>
               <Field label="Delivery">
-                <Select onChange={(event) => set('deliveryMethod', event.target.value as DeliveryMethod | '')} options={[{ value: '', label: 'Not specified' }, ...DELIVERY_METHODS]} value={form.deliveryMethod} />
+                <Select onValueChange={(value) => set('deliveryMethod', value as DeliveryMethod | '')} options={[{ value: '', label: 'Not specified' }, ...DELIVERY_METHODS]} value={form.deliveryMethod} />
               </Field>
             </div>
           </Panel>
@@ -166,7 +166,11 @@ export function ListingEditor({ listing, categories, defaultCurrency, onCancel, 
                     <img alt="" className={`aspect-square w-full rounded-lg object-cover ${form.coverImage === url ? 'ring-2 ring-primary' : ''}`} src={url} />
                     <div className="flex gap-1">
                       <Button disabled={form.coverImage === url} onClick={() => set('coverImage', url)} size="xs" type="button" variant="ghost">{form.coverImage === url ? 'Cover' : 'Make cover'}</Button>
-                      <Button onClick={() => removeImage(url)} size="xs" type="button" variant="ghost">Remove</Button>
+                      <ConfirmButton
+                        confirmLabel="Remove photo"
+                        description={form.coverImage === url ? 'This is the cover photo. The next photo becomes the cover. The change is saved when you save the listing.' : 'The photo is removed from this listing when you save it. It stays in your Media Manager.'}
+                        label="Remove" onConfirm={() => removeImage(url)} title="Remove this photo?" variant="ghost"
+                      />
                     </div>
                   </li>
                 ))}
@@ -179,7 +183,7 @@ export function ListingEditor({ listing, categories, defaultCurrency, onCancel, 
           <Panel title="Publishing">
             <div className="space-y-4">
               <Field label="Status">
-                <Select onChange={(event) => set('status', event.target.value as ListingStatus)} options={LISTING_STATUSES.map((status) => ({ value: status, label: status.charAt(0) + status.slice(1).toLowerCase() }))} value={form.status} />
+                <Select onValueChange={(value) => set('status', value as ListingStatus)} options={LISTING_STATUSES.map((status) => ({ value: status, label: status.charAt(0) + status.slice(1).toLowerCase() }))} value={form.status} />
               </Field>
               {form.status === 'REJECTED' ? (
                 <Field error={errors.rejectionReason} label="Rejection reason">

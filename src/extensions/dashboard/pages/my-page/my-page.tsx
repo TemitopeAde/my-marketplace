@@ -1,16 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Toaster, toast } from 'sonner';
+import {
+  ChartColumnIcon, FlagIcon, LayoutDashboardIcon, ListChecksIcon, MessagesSquareIcon, PackageIcon, PlusIcon, RefreshCwIcon,
+  ScrollTextIcon, SettingsIcon, StoreIcon, TagsIcon, TriangleAlertIcon, UsersIcon,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import type { ListingStatus } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import '@/styles/global.css';
-import '@wix/design-system/styles.global.css';
 import {
-  createCategory, createListing, deleteCategory, deleteListing, deleteReview, errorMessage,
+  createCategory, createListing, deleteCategory, deleteConversation, deleteListing, deleteMessage, deleteReview, errorMessage,
   loadCategories, loadConversations, loadListings, loadProfiles, loadReports, loadReviews, loadSettings,
-  saveSettings, setListingStatus, updateCategory, updateListing, updateProfile, updateReport, createAuditLog, loadAuditLog,
+  notifySeller, saveSettings, setListingStatus, updateCategory, updateListing, updateProfile, updateReport, createAuditLog, loadAuditLog,
   type AdminCategory, type AdminConversation, type AdminListing, type AdminProfile, type AdminReport,
-  type AdminReview, type AdminSettings, type AdminAuditEntry, type ReportStatus,
+  type AdminReview, type AdminSettings, type AdminAuditEntry, type AdminMessage, type ReportStatus,
 } from './data';
 import { CategoriesSection } from './sections/categories';
 import { ConversationsSection } from './sections/conversations';
@@ -21,8 +25,11 @@ import { ReportsSection } from './sections/reports';
 import { SellersSection } from './sections/sellers';
 import { SettingsSection } from './sections/settings';
 import { AuditLogSection } from './sections/audit-log';
+import { PerformanceSection } from './sections/performance';
+import { FloatingChecklist, useChecklistMode, type ChecklistItem } from './checklist';
+import type { Icon } from './ui';
 
-export type SectionId = 'overview' | 'listings' | 'reports' | 'conversations' | 'categories' | 'sellers' | 'activity' | 'settings';
+export type SectionId = 'overview' | 'performance' | 'listings' | 'reports' | 'conversations' | 'categories' | 'sellers' | 'activity' | 'settings';
 
 /** `null` while creating a new listing; a listing while editing one. */
 type Editor = { listing: AdminListing | null } | null;
@@ -49,6 +56,7 @@ export default function DashboardPage() {
   const [listingSearch, setListingSearch] = useState('');
   const [editor, setEditor] = useState<Editor>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [checklistMode, setChecklistMode] = useChecklistMode();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -72,17 +80,24 @@ export default function DashboardPage() {
   useEffect(() => { void load(); }, [load]);
 
   /** Runs one write, keeps the row disabled meanwhile, and reports the outcome as a toast. */
-  async function run(id: string, action: () => Promise<void>, success: string, failure: string) {
+  async function attempt(id: string, action: () => Promise<void>, success: string, failure: string): Promise<boolean> {
     setBusyId(id);
     try {
       await action();
       try { await createAuditLog(success, id); } catch (error) { console.warn('Unable to record dashboard activity', error); }
       notify(success);
+      return true;
     } catch (error) {
       notify(`${failure}: ${errorMessage(error, 'unexpected error')}`, 'error');
+      return false;
     } finally {
       setBusyId(null);
     }
+  }
+
+  /** Same as `attempt`, for callers that don't need to know whether it succeeded. */
+  async function run(id: string, action: () => Promise<void>, success: string, failure: string): Promise<void> {
+    await attempt(id, action, success, failure);
   }
 
   const replaceListing = (listing: AdminListing) =>
@@ -157,6 +172,18 @@ export default function DashboardPage() {
       setData((current) => ({ ...current, reviews: current.reviews.filter((item) => item._id !== review._id) }));
     }, 'Review deleted', 'Could not delete the review');
 
+  const removeMessage = (conversation: AdminConversation, message: AdminMessage) =>
+    attempt(message._id, async () => {
+      const { conversation: saved } = await deleteMessage(conversation, message._id);
+      setData((current) => ({ ...current, conversations: current.conversations.map((item) => (item._id === saved._id ? saved : item)) }));
+    }, 'Message deleted', 'Could not delete the message');
+
+  const removeConversation = (conversation: AdminConversation) =>
+    attempt(conversation._id, async () => {
+      await deleteConversation(conversation._id);
+      setData((current) => ({ ...current, conversations: current.conversations.filter((item) => item._id !== conversation._id) }));
+    }, 'Conversation deleted', 'Could not delete the conversation');
+
   const toggleSellerSuspension = (profile: AdminProfile, suspended: boolean) =>
     run(profile._id, async () => {
       const saved = await updateProfile(profile, { suspended, suspendedAt: suspended ? new Date() : null, suspensionReason: suspended ? 'Suspended by marketplace admin' : '' });
@@ -171,6 +198,12 @@ export default function DashboardPage() {
         }
       }
       setData((current) => ({ ...current, profiles: current.profiles.map((item) => item._id === saved._id ? saved : item) }));
+      if (profile.memberId) {
+        await notifySeller(profile.memberId,
+          suspended ? 'Your seller account is suspended' : 'Your seller account is active again',
+          suspended ? 'Your active listings are hidden until the marketplace team reinstates your account.' : 'Your listings are visible to buyers again.',
+          { kind: suspended ? 'SELLER_SUSPENDED' : 'SELLER_REINSTATED', reason: suspended ? saved.suspensionReason : undefined });
+      }
     }, suspended ? 'Seller suspended' : 'Seller reinstated', 'Could not update seller account');
 
   const saveReportNotes = (report: AdminReport, notes: string) =>
@@ -209,19 +242,39 @@ export default function DashboardPage() {
     };
   }, [data]);
 
-  const nav: { id: SectionId; label: string; count?: number; attention?: boolean }[] = [
-    { id: 'overview', label: 'Overview' },
-    { id: 'listings', label: 'Listings', count: counts.pending || data.listings.length, attention: counts.pending > 0 },
-    { id: 'reports', label: 'Reports', count: counts.openReports, attention: counts.openReports > 0 },
-    { id: 'conversations', label: 'Conversations', count: data.conversations.length },
-    { id: 'categories', label: 'Categories', count: data.categories.length },
-    { id: 'sellers', label: 'Sellers & reviews', count: counts.sellers },
-    { id: 'activity', label: 'Audit log', count: data.auditLog.length },
-    { id: 'settings', label: 'Settings' },
+  const nav: { id: SectionId; label: string; icon: Icon; count?: number; attention?: boolean }[] = [
+    { id: 'overview', label: 'Overview', icon: LayoutDashboardIcon },
+    { id: 'performance', label: 'Performance', icon: ChartColumnIcon },
+    { id: 'listings', label: 'Listings', icon: PackageIcon, count: counts.pending || data.listings.length, attention: counts.pending > 0 },
+    { id: 'reports', label: 'Reports', icon: FlagIcon, count: counts.openReports, attention: counts.openReports > 0 },
+    { id: 'conversations', label: 'Conversations', icon: MessagesSquareIcon, count: data.conversations.length },
+    { id: 'categories', label: 'Categories', icon: TagsIcon, count: data.categories.length },
+    { id: 'sellers', label: 'Sellers & reviews', icon: UsersIcon, count: counts.sellers },
+    { id: 'activity', label: 'Audit log', icon: ScrollTextIcon, count: data.auditLog.length },
+    { id: 'settings', label: 'Settings', icon: SettingsIcon },
   ];
+  const current = nav.find((item) => item.id === section) ?? nav[0];
+
+  const checklist: ChecklistItem[] = [
+    { id: 'categories', label: 'Add categories', description: 'Group listings so buyers can browse the marketplace.', done: data.categories.length > 0, action: 'Add a category', onAction: () => navigate('categories') },
+    { id: 'settings', label: 'Review marketplace settings', description: 'Choose the default currency and whether listings need approval.', done: data.settings !== null, action: 'Open settings', onAction: () => navigate('settings') },
+    { id: 'listing', label: 'Publish your first listing', description: 'Create a listing or approve one a seller submitted.', done: data.listings.some((listing) => listing.status === 'ACTIVE' || listing.status === 'SOLD'), action: 'Create a listing', onAction: () => { setSection('listings'); setEditor({ listing: null }); } },
+    { id: 'seller', label: 'Welcome your first seller', description: 'Sellers appear once a member creates a profile or a listing.', done: counts.sellers > 0, action: 'View sellers', onAction: () => navigate('sellers') },
+    { id: 'queue', label: 'Clear the approval queue', description: `${counts.pending} listing${counts.pending === 1 ? ' is' : 's are'} waiting for review.`, done: counts.pending === 0, action: 'Review pending listings', onAction: () => navigate('listings', 'PENDING') },
+    { id: 'reports', label: 'Resolve open reports', description: `${counts.openReports} report${counts.openReports === 1 ? '' : 's'} from members need a decision.`, done: counts.openReports === 0, action: 'Review reports', onAction: () => navigate('reports') },
+  ];
+  const checklistDone = checklist.filter((item) => item.done).length;
 
   function renderMain() {
-    if (loading) return <p className="py-16 text-center text-sm text-muted-foreground">Loading marketplace…</p>;
+    if (loading) {
+      return (
+        <div className="space-y-5">
+          <div className="space-y-2"><Skeleton className="h-7 w-48" /><Skeleton className="h-4 w-80" /></div>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{Array.from({ length: 4 }, (_, index) => <Skeleton className="h-28 rounded-xl" key={index} />)}</div>
+          <div className="grid gap-4 xl:grid-cols-2"><Skeleton className="h-64 rounded-xl" /><Skeleton className="h-64 rounded-xl" /></div>
+        </div>
+      );
+    }
     switch (section) {
       case 'overview':
         return (
@@ -254,7 +307,12 @@ export default function DashboardPage() {
           />
         );
       case 'conversations':
-        return <ConversationsSection conversations={data.conversations} listings={data.listings} />;
+        return (
+          <ConversationsSection
+            busyId={busyId} conversations={data.conversations} listings={data.listings}
+            onDeleteConversation={removeConversation} onDeleteMessage={removeMessage}
+          />
+        );
       case 'categories':
         return (
           <CategoriesSection
@@ -275,73 +333,105 @@ export default function DashboardPage() {
         return <SettingsSection onSave={storeSettings} settings={data.settings} />;
       case 'activity':
         return <AuditLogSection />;
+      case 'performance':
+        return <PerformanceSection />;
     }
   }
 
   return (
-    <main className="min-h-screen bg-muted/40 px-5 py-8 text-foreground sm:px-8">
-      <Toaster position="top-right" richColors closeButton />
-      <div className="mx-auto max-w-7xl space-y-6">
-        <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-          <div>
-            <h1 className="font-heading text-3xl font-semibold tracking-tight">Marketplace</h1>
-            <p className="mt-1 text-sm text-muted-foreground">Manage listings, moderation, sellers, and marketplace settings.</p>
+    <main className="min-h-screen bg-gradient-to-b from-primary/[0.04] via-muted/40 to-muted/40 text-foreground">
+      <Toaster closeButton position="top-right" richColors />
+      <div className="mx-auto grid max-w-[1400px] items-start gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[248px_minmax(0,1fr)] lg:py-8">
+        {/* Sidebar */}
+        <aside aria-label="Marketplace sections" className="space-y-4 lg:sticky lg:top-6">
+          <div className="flex items-center gap-3 px-1">
+            <span className="grid size-10 place-items-center rounded-xl bg-gradient-to-br from-primary to-violet-600 text-primary-foreground shadow-md shadow-primary/25">
+              <StoreIcon className="size-5" />
+            </span>
+            <div className="leading-tight">
+              <p className="font-heading text-base font-semibold tracking-tight">OpenMarket</p>
+              <p className="text-xs text-muted-foreground">Admin dashboard</p>
+            </div>
           </div>
-          <div className="flex gap-2">
-            <Button disabled={loading} onClick={() => void load()} type="button" variant="outline">Refresh</Button>
-            <Button onClick={() => { setSection('listings'); setEditor({ listing: null }); }} type="button">New listing</Button>
-          </div>
-        </header>
 
-        {loadErrors.length ? (
-          <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive" role="alert">
-            Some data could not be loaded: {loadErrors.join('; ')}
-          </div>
-        ) : null}
-
-        <div className="grid items-start gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
-          {/* Sidebar */}
-          <aside aria-label="Marketplace sections" className="space-y-4 lg:sticky lg:top-6">
-            <nav className="rounded-xl bg-card p-2 ring-1 ring-foreground/10">
-              <ul className="flex gap-1 overflow-x-auto lg:flex-col">
-                {nav.map((item) => (
+          <nav className="rounded-2xl bg-card p-2 shadow-xs ring-1 ring-foreground/[0.06]">
+            <ul className="flex gap-1 overflow-x-auto lg:flex-col">
+              {nav.map((item) => {
+                const active = section === item.id;
+                const NavIcon = item.icon;
+                return (
                   <li key={item.id}>
                     <button
-                      aria-current={section === item.id ? 'page' : undefined}
+                      aria-current={active ? 'page' : undefined}
                       className={cn(
-                        'flex w-full cursor-pointer items-center justify-between gap-3 whitespace-nowrap rounded-lg px-3 py-2 text-left text-sm transition',
-                        section === item.id ? 'bg-primary text-primary-foreground' : 'hover:bg-muted',
+                        'group relative flex w-full cursor-pointer items-center gap-2.5 whitespace-nowrap rounded-xl px-3 py-2 text-left text-sm transition',
+                        active ? 'bg-primary/10 font-medium text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
                       )}
                       onClick={() => navigate(item.id)}
                       type="button"
                     >
-                      {item.label}
+                      {active ? <span className="absolute top-2 bottom-2 left-0 hidden w-0.5 rounded-full bg-primary lg:block" /> : null}
+                      <NavIcon className={cn('size-4 shrink-0', active ? 'text-primary' : 'text-muted-foreground group-hover:text-foreground')} />
+                      <span className="flex-1">{item.label}</span>
                       {item.count ? (
-                        <span className={cn('rounded-full px-1.5 text-xs', section === item.id ? 'bg-primary-foreground/20' : item.attention ? 'bg-amber-100 text-amber-800' : 'text-muted-foreground')}>
+                        <span className={cn(
+                          'min-w-5 rounded-full px-1.5 text-center text-[11px] font-medium tabular-nums',
+                          item.attention ? 'bg-amber-500 text-white' : active ? 'bg-primary/15 text-primary' : 'bg-muted text-muted-foreground',
+                        )}>
                           {item.count}
                         </span>
                       ) : null}
                     </button>
                   </li>
-                ))}
+                );
+              })}
+            </ul>
+          </nav>
+
+          {!loading && (counts.pending > 0 || counts.openReports > 0) ? (
+            <div className="hidden rounded-2xl bg-gradient-to-br from-amber-50 to-orange-50 p-4 text-sm ring-1 ring-amber-200/70 lg:block">
+              <p className="flex items-center gap-2 font-medium text-amber-900"><TriangleAlertIcon className="size-4" />Needs attention</p>
+              <ul className="mt-2 space-y-1 text-amber-800">
+                {counts.pending > 0 ? <li><button className="cursor-pointer hover:underline" onClick={() => navigate('listings', 'PENDING')} type="button">{counts.pending} listing{counts.pending === 1 ? '' : 's'} to approve</button></li> : null}
+                {counts.openReports > 0 ? <li><button className="cursor-pointer hover:underline" onClick={() => navigate('reports')} type="button">{counts.openReports} open report{counts.openReports === 1 ? '' : 's'}</button></li> : null}
               </ul>
+            </div>
+          ) : null}
+        </aside>
+
+        {/* Main */}
+        <div className="min-w-0 space-y-6">
+          <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-card/80 px-4 py-3 shadow-xs ring-1 ring-foreground/[0.06] backdrop-blur">
+            <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-sm">
+              <span className="text-muted-foreground">Marketplace</span>
+              <span className="text-muted-foreground/50">/</span>
+              <span className="font-medium">{current.label}</span>
             </nav>
+            <div className="flex items-center gap-2">
+              {checklistMode === 'hidden' ? (
+                <Button onClick={() => setChecklistMode('open')} type="button" variant="ghost">
+                  <ListChecksIcon />Checklist<span className="text-xs text-muted-foreground tabular-nums">{checklistDone}/{checklist.length}</span>
+                </Button>
+              ) : null}
+              <Button aria-label="Refresh data" disabled={loading} onClick={() => void load()} size="icon-lg" type="button" variant="outline">
+                <RefreshCwIcon className={cn(loading && 'animate-spin')} />
+              </Button>
+              <Button onClick={() => { setSection('listings'); setEditor({ listing: null }); }} size="lg" type="button"><PlusIcon />New listing</Button>
+            </div>
+          </header>
 
-            {!loading && (counts.pending > 0 || counts.openReports > 0) ? (
-              <div className="hidden rounded-xl bg-amber-50 p-4 text-sm ring-1 ring-amber-200 lg:block">
-                <p className="font-medium text-amber-900">Needs attention</p>
-                <ul className="mt-2 space-y-1 text-amber-800">
-                  {counts.pending > 0 ? <li><button className="cursor-pointer hover:underline" onClick={() => navigate('listings', 'PENDING')} type="button">{counts.pending} listing{counts.pending === 1 ? '' : 's'} to approve</button></li> : null}
-                  {counts.openReports > 0 ? <li><button className="cursor-pointer hover:underline" onClick={() => navigate('reports')} type="button">{counts.openReports} open report{counts.openReports === 1 ? '' : 's'}</button></li> : null}
-                </ul>
-              </div>
-            ) : null}
-          </aside>
+          {loadErrors.length ? (
+            <div className="flex gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive" role="alert">
+              <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
+              <span>Some data could not be loaded: {loadErrors.join('; ')}</span>
+            </div>
+          ) : null}
 
-          {/* Main */}
-          <div className="min-w-0">{renderMain()}</div>
+          {renderMain()}
         </div>
       </div>
+
+      {!loading ? <FloatingChecklist items={checklist} mode={checklistMode} onModeChange={setChecklistMode} /> : null}
     </main>
   );
 }

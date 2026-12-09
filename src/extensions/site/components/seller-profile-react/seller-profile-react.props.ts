@@ -1,14 +1,14 @@
-import type { A11y, Direction } from '@wix/editor-react-types';
+import type { A11y, Direction, Wix } from '@wix/editor-react-types';
 
 type PartProps = { className?: string };
 export type SellerProfileReactProps = {
-  id: string; className?: string; direction?: Direction; a11y?: A11y;
+  id: string; className?: string; direction?: Direction; a11y?: A11y; wix?: Wix;
   backButton: string; listingsHeading: string; reviewsHeading: string;
-  accentColor: string; accentHoverColor: string; accentTintColor: string; textColor: string; mutedColor: string; backgroundColor: string; surfaceColor: string; borderColor: string; cornerRadius: number; fontSize: number; padding: number; gap: number; fontFamily: string;
+  cornerRadius: number; fontSize: number; padding: number; gap: number;
   elementProps?: { backButton?: PartProps; listingsHeading?: PartProps; reviewsHeading?: PartProps };
 };
 
 export const defaultProps = {
-  accentColor: '#0f766e', accentHoverColor: '#115e59', accentTintColor: '#ccfbf1', textColor: '#111827', mutedColor: '#6b7280', backgroundColor: '#f5f6f7', surfaceColor: '#ffffff', borderColor: '#e5e7eb', cornerRadius: 10, fontSize: 15, padding: 20, gap: 16, fontFamily: '-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif',
-  backButton: '← Back to Marketplace', listingsHeading: 'Listings', reviewsHeading: 'Ratings & reviews'
+  cornerRadius: 14, fontSize: 15, padding: 24, gap: 16,
+  backButton: 'Back to Marketplace', listingsHeading: 'Listings', reviewsHeading: 'Ratings & reviews'
 } as const satisfies Omit<SellerProfileReactProps, 'id' | 'className'>;

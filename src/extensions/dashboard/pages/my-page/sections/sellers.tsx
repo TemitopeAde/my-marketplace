@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { COLLECTIONS, formatDate, type AdminListing, type AdminProfile, type AdminReview } from '../data';
-import { ConfirmButton, DataTable, Empty, FilterTabs, Panel, Section, TablePager, TextInput, cellClass, rowClass, useServerTable } from '../ui';
+import { ConfirmButton, Select, SortOrderButton, TableSkeleton, Toolbar, DataTable, Empty, FilterTabs, Panel, Section, TablePager, TextInput, cellClass, rowClass, useServerTable } from '../ui';
 
 type Tab = 'sellers' | 'reviews';
 
@@ -70,11 +70,11 @@ export function SellersSection({ profiles, reviews, listings, busyId, onDeleteRe
     <Section description="Everyone selling on the marketplace, and the reviews buyers leave them." title="Sellers & reviews">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <FilterTabs onChange={(next) => { setTab(next); setSearchField(next === 'sellers' ? 'displayName' : 'reviewerName'); setSortBy('_createdDate'); setPage(0); }} options={[{ value: 'sellers' as Tab, label: 'Sellers', count: sellers.length }, { value: 'reviews' as Tab, label: 'Reviews', count: reviews.length }]} value={tab} />
-        <div className="flex flex-wrap gap-2"><TextInput aria-label="Search" className="sm:w-64" onChange={(event) => { setSearch(event.target.value); setPage(0); }} placeholder={tab === 'sellers' ? 'Search sellers or city' : 'Search reviews'} type="search" value={search} /><select aria-label="Search field" className="rounded-lg border border-input bg-background px-2 text-sm" onChange={(event) => { setSearchField(event.target.value); setPage(0); }} value={searchField}>{tab === 'sellers' ? <><option value="displayName">Name</option><option value="city">City</option></> : <><option value="reviewerName">Reviewer</option><option value="comment">Comment</option></>}</select><select aria-label="Sort results by" className="rounded-lg border border-input bg-background px-2 text-sm" onChange={(event) => { setSortBy(event.target.value); setPage(0); }} value={sortBy}>{tab === 'sellers' ? <><option value="_createdDate">Member since</option><option value="displayName">Name</option><option value="city">City</option></> : <><option value="_createdDate">Date</option><option value="rating">Rating</option></>}</select><button className="cursor-pointer rounded-lg border px-3 text-sm" onClick={() => { setSortOrder(sortOrder === 'ASC' ? 'DESC' : 'ASC'); setPage(0); }} type="button">{sortOrder === 'ASC' ? 'Ascending' : 'Descending'}</button></div>
+        <Toolbar><TextInput aria-label="Search" className="sm:w-64" onChange={(event) => { setSearch(event.target.value); setPage(0); }} placeholder={tab === 'sellers' ? 'Search sellers or city' : 'Search reviews'} type="search" value={search} /><Select aria-label="Search field" className="w-auto" onValueChange={(value) => { setSearchField(value); setPage(0); }} options={tab === 'sellers' ? [{ value: 'displayName', label: 'Name' }, { value: 'city', label: 'City' }] : [{ value: 'reviewerName', label: 'Reviewer' }, { value: 'comment', label: 'Comment' }]} value={searchField} /><Select aria-label="Sort results by" className="w-auto" onValueChange={(value) => { setSortBy(value); setPage(0); }} options={tab === 'sellers' ? [{ value: '_createdDate', label: 'Member since' }, { value: 'displayName', label: 'Name' }, { value: 'city', label: 'City' }] : [{ value: '_createdDate', label: 'Date' }, { value: 'rating', label: 'Rating' }]} value={sortBy} /><SortOrderButton ascLabel="Ascending" descLabel="Descending" onToggle={() => { setSortOrder(sortOrder === 'ASC' ? 'DESC' : 'ASC'); setPage(0); }} order={sortOrder} /></Toolbar>
       </div>
 
       <Panel padded={false}>
-        {tab === 'sellers' ? profilePage.loading ? <Empty>Searching sellers…</Empty> : (
+        {tab === 'sellers' ? profilePage.loading ? <TableSkeleton /> : (
           visibleSellers.length === 0 ? <Empty>No sellers yet.</Empty> : (
             <DataTable headings={['Seller', 'City', 'Listings', 'Active', 'Sold', 'Rating', 'Member since', 'Account', 'Actions']}>
               {visibleSellers.map((seller) => (
@@ -87,12 +87,12 @@ export function SellersSection({ profiles, reviews, listings, busyId, onDeleteRe
                   <td className={cellClass}>{seller.rating === null ? <span className="text-muted-foreground">No reviews</span> : <span title={`${seller.rating.toFixed(1)} from ${seller.reviews} reviews`}>{seller.rating.toFixed(1)} <span className="text-amber-500">{stars(seller.rating)}</span> <span className="text-xs text-muted-foreground">({seller.reviews})</span></span>}</td>
                   <td className={`${cellClass} text-muted-foreground`}>{formatDate(seller.since)}</td>
                   <td className={cellClass}>{seller.profile?.suspended ? <span className="font-medium text-destructive">Suspended</span> : <span className="text-muted-foreground">Active</span>}</td>
-                  <td className={cellClass}><div className="flex gap-1">{seller.listings > 0 ? <Button onClick={() => onViewSellerListings(seller.name)} size="sm" type="button" variant="ghost">View listings</Button> : null}{seller.profile?.suspended ? <Button disabled={busyId === seller.profile._id} onClick={() => onToggleSuspended(seller.profile!, false)} size="sm" type="button" variant="outline">Reinstate</Button> : seller.profile ? <ConfirmButton disabled={busyId === seller.profile._id} label="Suspend" confirmLabel="Suspend?" onConfirm={() => onToggleSuspended(seller.profile!, true)} /> : null}</div></td>
+                  <td className={cellClass}><div className="flex gap-1">{seller.listings > 0 ? <Button onClick={() => onViewSellerListings(seller.name)} size="sm" type="button" variant="ghost">View listings</Button> : null}{seller.profile?.suspended ? <Button disabled={busyId === seller.profile._id} onClick={() => onToggleSuspended(seller.profile!, false)} size="sm" type="button" variant="outline">Reinstate</Button> : seller.profile ? <ConfirmButton disabled={busyId === seller.profile._id} label="Suspend" confirmLabel="Suspend seller" title="Suspend this seller?" description="Their active listings will be archived until you reinstate them." variant="outline" onConfirm={() => onToggleSuspended(seller.profile!, true)} /> : null}</div></td>
                 </tr>
               ))}
             </DataTable>
           )
-        ) : reviewPage.loading ? <Empty>Searching reviews…</Empty> : visibleReviews.length === 0 ? <Empty>No reviews yet.</Empty> : (
+        ) : reviewPage.loading ? <TableSkeleton /> : visibleReviews.length === 0 ? <Empty>No reviews yet.</Empty> : (
           <DataTable headings={['Rating', 'Review', 'Seller', 'Reviewer', 'Listing', 'Date', '']}>
             {visibleReviews.map((review) => (
               <tr className={rowClass} key={review._id}>
@@ -102,7 +102,7 @@ export function SellersSection({ profiles, reviews, listings, busyId, onDeleteRe
                 <td className={cellClass}>{review.reviewerName || 'Member'}</td>
                 <td className={`${cellClass} text-muted-foreground`}>{(review.listingId && listingTitle.get(review.listingId)) || '—'}</td>
                 <td className={`${cellClass} text-muted-foreground`}>{formatDate(review.createdAt ?? review._createdDate)}</td>
-                <td className={cellClass}><ConfirmButton confirmLabel="Delete?" disabled={busyId === review._id} label="Delete" onConfirm={() => onDeleteReview(review)} /></td>
+                <td className={cellClass}><ConfirmButton confirmLabel="Delete review" description="The review will be permanently removed from the seller profile." disabled={busyId === review._id} label="Delete" variant="ghost" onConfirm={() => onDeleteReview(review)} /></td>
               </tr>
             ))}
           </DataTable>

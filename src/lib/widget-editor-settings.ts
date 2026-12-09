@@ -1,3 +1,58 @@
+export type EditorFont = { font: string; textDecoration?: string };
+
+/**
+ * Reads the `editor-font-family` value. The panel stores the Wix font picker result as
+ * JSON (`{ font, textDecoration }`); older values and Editor React components pass a plain
+ * CSS font-family string, which is still accepted.
+ */
+export function parseEditorFont(raw: string | null | undefined): EditorFont | null {
+  const value = raw?.trim();
+  if (!value) return null;
+  if (value.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(value) as Partial<EditorFont>;
+      return typeof parsed.font === 'string' && parsed.font.trim()
+        ? { font: parsed.font, textDecoration: parsed.textDecoration ?? '' }
+        : null;
+    } catch {
+      return null;
+    }
+  }
+  return { font: value, textDecoration: '' };
+}
+
+/** The picker's `font` may be a full CSS shorthand ("font:normal normal 700 16px/1.4em lato,sans-serif;"). */
+function normalizeFont(font: string) {
+  return font.trim().replace(/^font\s*:\s*/i, '').replace(/;\s*$/, '').trim();
+}
+
+/** True when the value carries a size (so it is a `font` shorthand, not just a family list). */
+function isFontShorthand(font: string) {
+  return /\d(px|em|rem|pt|%)/i.test(font.split(',')[0]);
+}
+
+/** Short human label for the panel, e.g. "lato, 700". */
+export function describeEditorFont(font: EditorFont | null) {
+  if (!font) return '';
+  const value = normalizeFont(font.font);
+  if (!isFontShorthand(value)) return value.split(',')[0].replace(/["']/g, '').trim();
+  const sizeIndex = value.search(/\S*\d(px|em|rem|pt|%)\S*\s/i);
+  const family = (sizeIndex >= 0 ? value.slice(sizeIndex).replace(/^\S+\s+/, '') : value).split(',')[0].replace(/["']/g, '').trim();
+  const weight = value.slice(0, Math.max(sizeIndex, 0)).match(/\b(bold|[1-9]00)\b/i)?.[1];
+  return weight && weight !== '400' ? `${family}, ${weight}` : family;
+}
+
+function applyEditorFont(root: HTMLElement, raw: string | null) {
+  const font = parseEditorFont(raw);
+  root.style.removeProperty('font');
+  root.style.removeProperty('text-decoration');
+  if (!font) return;
+  const value = normalizeFont(font.font);
+  if (isFontShorthand(value)) root.style.font = value;
+  else root.style.fontFamily = value;
+  if (font.textDecoration) root.style.textDecoration = font.textDecoration;
+}
+
 /** Applies settings authored in the Wix widget panel to a widget's shared UI root. */
 const COLOR_PROPERTIES: Record<string, string> = {
   'editor-accent': '--mp-accent',
@@ -21,14 +76,13 @@ export function applyWidgetEditorSettings(host: HTMLElement) {
 
   const radius = Number(host.getAttribute('editor-radius'));
   if (Number.isFinite(radius) && radius >= 0 && radius <= 32) root.style.setProperty('--mp-radius', `${radius}px`);
+  applyEditorFont(root, host.getAttribute('editor-font-family'));
   const fontSize = Number(host.getAttribute('editor-font-size'));
   if (Number.isFinite(fontSize) && fontSize >= 12 && fontSize <= 24) root.style.fontSize = `${fontSize}px`;
   const padding = Number(host.getAttribute('editor-padding'));
   if (Number.isFinite(padding) && padding >= 0 && padding <= 48) root.style.padding = `${padding}px`;
   const gap = Number(host.getAttribute('editor-gap'));
   if (Number.isFinite(gap) && gap >= 4 && gap <= 40) root.style.setProperty('--mp-gap', `${gap}px`);
-  const family = host.getAttribute('editor-font-family');
-  if (family) root.style.fontFamily = family;
 
   for (const [attribute, selector] of [
     ['editor-show-search', '[data-editor-section="search"]'],

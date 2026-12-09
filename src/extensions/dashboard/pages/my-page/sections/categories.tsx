@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { COLLECTIONS, slugify, type AdminCategory, type AdminListing } from '../data';
-import { ConfirmButton, DataTable, Empty, Field, Panel, Section, TablePager, TextInput, Toggle, cellClass, rowClass, useServerTable } from '../ui';
+import { ConfirmButton, Select, SortOrderButton, TableSkeleton, Toolbar, DataTable, Empty, Field, Panel, Section, TablePager, TextInput, Toggle, cellClass, rowClass, useServerTable } from '../ui';
 
 type Draft = { title: string; icon: string; sortOrder: string };
 
@@ -58,9 +58,9 @@ export function CategoriesSection({ categories, listings, busyId, onCreate, onUp
         </form>
       </Panel>
 
-      <div className="flex flex-wrap gap-2"><TextInput aria-label="Search categories" className="sm:w-72" onChange={(event) => { setSearch(event.target.value); setPage(0); }} placeholder="Search categories" type="search" value={search} /><select aria-label="Filter categories by enabled state" className="rounded-lg border border-input bg-background px-3 py-2 text-sm" onChange={(event) => { setEnabledFilter(event.target.value); setPage(0); }} value={enabledFilter}><option value="ALL">All categories</option><option value="ENABLED">Enabled</option><option value="DISABLED">Disabled</option></select><button className="cursor-pointer rounded-lg border px-3 text-sm" onClick={() => setSortOrder(sortOrder === 'ASC' ? 'DESC' : 'ASC')} type="button">{sortOrder === 'ASC' ? 'Order ↑' : 'Order ↓'}</button></div>
+      <Toolbar><TextInput aria-label="Search categories" className="sm:w-72" onChange={(event) => { setSearch(event.target.value); setPage(0); }} placeholder="Search categories" type="search" value={search} /><Select aria-label="Filter categories by enabled state" className="w-auto" onValueChange={(value) => { setEnabledFilter(value); setPage(0); }} options={[{ value: 'ALL', label: 'All categories' }, { value: 'ENABLED', label: 'Enabled' }, { value: 'DISABLED', label: 'Disabled' }]} value={enabledFilter} /><SortOrderButton ascLabel="Order ascending" descLabel="Order descending" onToggle={() => setSortOrder(sortOrder === 'ASC' ? 'DESC' : 'ASC')} order={sortOrder} /></Toolbar>
       <Panel padded={false}>
-        {loading ? <p className="p-6 text-center text-sm text-muted-foreground">Searching categories…</p> : visibleCategories.length === 0 ? (
+        {loading ? <TableSkeleton /> : visibleCategories.length === 0 ? (
           <Empty>No categories yet.</Empty>
         ) : (
           <DataTable headings={['Order', 'Category', 'Slug', 'Listings', 'Enabled', 'Actions']}>
@@ -99,7 +99,7 @@ export function CategoriesSection({ categories, listings, busyId, onCreate, onUp
                         <>
                           <Button disabled={busy} onClick={() => setEditing({ id: category._id, title: category.title ?? '', icon: category.icon ?? '', sortOrder: String(category.sortOrder ?? '') })} size="sm" type="button" variant="ghost">Edit</Button>
                           {used === 0 ? (
-                            <ConfirmButton confirmLabel="Delete?" disabled={busy} label="Delete" onConfirm={() => void onDelete(category).then(refresh)} />
+                            <ConfirmButton confirmLabel="Delete category" description="Listings in this category will keep their category reference but it will no longer be shown to buyers." disabled={busy} label="Delete" variant="ghost" onConfirm={() => void onDelete(category).then(refresh)} />
                           ) : (
                             <span className="self-center px-2 text-xs text-muted-foreground" title="Move or delete its listings first, or disable it instead">In use</span>
                           )}

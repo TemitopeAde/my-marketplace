@@ -1,5 +1,7 @@
 import ui from './marketplace-ui.module.css';
 import { type ListingSummary, api, escapeHtml, formatDistance, formatPrice, go, listingImage, listingUrl, withSignIn, errorMessage } from './site-client';
+import { observeListingImpressions, trackListingClick } from './listing-tracking';
+import { icon } from './icons';
 
 const initial = (name: string) => escapeHtml((name.trim()[0] ?? '?').toUpperCase());
 
@@ -17,18 +19,40 @@ export function statusPill(listing: { status?: string; salePending?: boolean }):
   return '';
 }
 
+export function heartButton(id: string, saved: boolean): string {
+  return `<button type="button" class="${ui.heart}" data-heart="${escapeHtml(id)}" aria-pressed="${saved ? 'true' : 'false'}" aria-label="${saved ? 'Remove from saved' : 'Save listing'}">${icon('heart')}</button>`;
+}
+
 export function listingTile(listing: ListingSummary, options: { saved?: boolean; showHeart?: boolean } = {}): string {
   const pill = statusPill(listing);
-  const heart = options.showHeart === false ? '' : `<button type="button" class="${ui.heart}" data-heart="${escapeHtml(listing._id)}" aria-pressed="${options.saved ? 'true' : 'false'}" aria-label="${options.saved ? 'Remove from saved' : 'Save listing'}">${options.saved ? '♥' : '♡'}</button>`;
-  return `<div class="${ui.tile}">
-    <a class="${ui.tile}" href="${escapeHtml(listingUrl(listing))}" data-open>
-      <img class="${ui.tileImage}" loading="lazy" src="${escapeHtml(listingImage(listing))}" alt="${escapeHtml(listing.title ?? 'Listing')}"/>
-      ${pill ? `<span class="${ui.tileBadge}">${pill}</span>` : ''}
-      <span class="${ui.tilePrice}">${escapeHtml(formatPrice(listing.price, listing.currency))}</span>
-      <span class="${ui.tileTitle}">${escapeHtml(listing.title ?? 'Untitled listing')}</span>
-      <span class="${ui.tileMeta}">${escapeHtml([listing.city, formatDistance(listing.distanceKm)].filter(Boolean).join(' · '))}</span>
+  const meta = [listing.city, formatDistance(listing.distanceKm)].filter(Boolean).join(' · ');
+  const heart = options.showHeart === false ? '' : heartButton(listing._id, Boolean(options.saved));
+  return `<article class="${ui.tile}">
+    <a class="${ui.tileLink}" href="${escapeHtml(listingUrl(listing))}" data-open data-listing-id="${escapeHtml(listing._id)}">
+      <span class="${ui.tileMedia}">
+        <img class="${ui.tileImage}" loading="lazy" src="${escapeHtml(listingImage(listing))}" alt="${escapeHtml(listing.title ?? 'Listing')}"/>
+        ${pill ? `<span class="${ui.tileBadge}">${pill}</span>` : ''}
+      </span>
+      <span class="${ui.tileBody}">
+        <span class="${ui.tilePrice}">${escapeHtml(formatPrice(listing.price, listing.currency))}</span>
+        <span class="${ui.tileTitle}">${escapeHtml(listing.title ?? 'Untitled listing')}</span>
+        ${meta ? `<span class="${ui.tileMeta}">${icon('pin')}<span>${escapeHtml(meta)}</span></span>` : ''}
+      </span>
     </a>${heart}
-  </div>`;
+  </article>`;
+}
+
+/** Placeholder tiles shown while a page of listings loads. */
+export function skeletonTiles(count = 8): string {
+  return Array.from({ length: count }, () => `<div class="${ui.tile} ${ui.tileSkeleton}" aria-hidden="true">
+    <span class="${ui.tileMedia} ${ui.skeleton}"></span>
+    <span class="${ui.tileBody}"><span class="${ui.skeleton} ${ui.skeletonLine}" style="width:40%;height:16px;margin:0"></span><span class="${ui.skeleton} ${ui.skeletonLine}" style="width:85%"></span><span class="${ui.skeleton} ${ui.skeletonLine}" style="width:55%"></span></span>
+  </div>`).join('');
+}
+
+/** A friendly empty or error state with an icon. */
+export function emptyState(title: string, message = '', iconName: Parameters<typeof icon>[0] = 'search', action = ''): string {
+  return `<div class="${ui.empty}"><span class="${ui.emptyIcon}">${icon(iconName)}</span><strong>${escapeHtml(title)}</strong>${message ? `<span>${message}</span>` : ''}${action}</div>`;
 }
 
 /**
@@ -44,8 +68,11 @@ export function bindTiles(container: HTMLElement, saved: Set<string>, onError: (
     element.setAttribute('data-bound', '');
     return element;
   });
-  unbound<HTMLAnchorElement>('[data-open]').forEach((link) => link.addEventListener('click', (event) => {
+  const links = unbound<HTMLAnchorElement>('[data-open]');
+  observeListingImpressions(links);
+  links.forEach((link) => link.addEventListener('click', (event) => {
     event.preventDefault();
+    trackListingClick(link.dataset.listingId ?? '');
     go(link.getAttribute('href') ?? '/');
   }));
   unbound<HTMLButtonElement>('[data-heart]').forEach((button) => button.addEventListener('click', async (event) => {
@@ -57,7 +84,6 @@ export function bindTiles(container: HTMLElement, saved: Set<string>, onError: (
       if (wasSaved) { saved.delete(id); onUnsave?.(id); } else saved.add(id);
       button.setAttribute('aria-pressed', String(!wasSaved));
       button.setAttribute('aria-label', wasSaved ? 'Save listing' : 'Remove from saved');
-      button.textContent = wasSaved ? '♡' : '♥';
     } catch (error) { onError(errorMessage(error, 'Unable to update saved items')); }
     finally { button.disabled = false; }
   }));
