@@ -8,6 +8,7 @@ import { isValidCoordinates } from '../../../../lib/geo';
 import { icon } from '../../../../lib/icons';
 import { emptyState } from '../../../../lib/listing-tile';
 import { subcategoriesOf, topLevelCategories } from '../../../../lib/categories';
+import { richTextForEditor, sanitizeRichText } from '../../../../lib/rich-text';
 import { VENDOR_LIMITS, validateVendorApplication, type SellerAccess, type VendorApplicationInput } from '../../../../lib/vendor';
 
 type EditableListing = {
@@ -67,7 +68,7 @@ class AddListingWidget extends HTMLElement {
       }
     }
 
-    const listing = this.editing, currency = listing?.currency ?? me.marketplace?.defaultCurrency ?? '';
+    const listing = this.editing, currency = me.marketplace?.defaultCurrency ?? '';
     const option = (value: string, label: string, selected?: string) => `<option value="${escapeHtml(value)}" ${value === selected ? 'selected' : ''}>${escapeHtml(label)}</option>`;
     const intro = listing ? 'Update your listing details.' : me.marketplace?.requireApproval ? 'New listings are reviewed before they appear in the marketplace.' : 'Your listing appears in the marketplace as soon as you publish it.';
     const section = (title: string, hint: string, body: string) => `<section class="${ui.formSection}"><div class="${ui.formSectionHead}"><h2>${title}</h2><span class="${ui.hint}">${hint}</span></div>${body}</section>`;
@@ -79,10 +80,9 @@ class AddListingWidget extends HTMLElement {
             <input type="file" accept="image/*" multiple data-files aria-label="Add photos"/></label>
           <div class="${ui.previews}" data-previews></div>`)}
         ${section('Details', 'Clear titles and honest descriptions sell faster.', `
-          <label class="${ui.field}">Title<input class="${ui.input}" name="title" required maxlength="120" placeholder="What are you selling?" value="${escapeHtml(listing?.title ?? '')}"/></label>
+          <label class="${ui.field}">Item name<input class="${ui.input}" name="title" required maxlength="120" placeholder="What are you selling?" value="${escapeHtml(listing?.title ?? '')}"/></label>
           <div class="${ui.formGrid}">
-            <label class="${ui.field}">Price<input class="${ui.input}" name="price" required min="0" step="0.01" type="number" placeholder="0 for free" value="${listing?.price ?? ''}"/></label>
-            <label class="${ui.field}">Currency<input class="${ui.input}" name="currency" required maxlength="3" value="${escapeHtml(currency)}"/></label>
+            <label class="${ui.field}">Price${currency ? ` (${escapeHtml(currency)})` : ''}<input class="${ui.input}" name="price" required min="0" step="0.01" type="number" inputmode="decimal" placeholder="0 for free" value="${listing?.price ?? ''}"/></label>
           </div>
           <div class="${ui.formGrid}">
             <label class="${ui.field}">Category<select class="${ui.select}" name="categoryId" required data-category-select>${option('', 'Choose a category')}${topLevelCategories(categories).map((category) => option(category.slug, `${category.icon} ${category.title}`.trim(), listing?.categoryId)).join('')}</select></label>
@@ -91,12 +91,20 @@ class AddListingWidget extends HTMLElement {
           <div class="${ui.formGrid}">
             <label class="${ui.field}">Condition<select class="${ui.select}" name="condition">${[['NEW', 'New'], ['LIKE_NEW', 'Used – like new'], ['GOOD', 'Used – good'], ['FAIR', 'Used – fair'], ['FOR_PARTS', 'For parts']].map(([value, label]) => option(value, label, listing?.condition ?? 'GOOD')).join('')}</select></label>
           </div>
-          <label class="${ui.field}">Description<textarea class="${ui.textarea}" name="description" required maxlength="5000" placeholder="Describe the item: brand, size, age, any flaws.">${escapeHtml(listing?.description ?? '')}</textarea></label>`)}
+          <div class="${ui.field}"><span id="listing-description-label">Description</span>
+            <div class="${ui.richEditor}">
+              <div class="${ui.richToolbar}" role="toolbar" aria-label="Description formatting">
+                ${[['bold', 'Bold', '<strong>B</strong>'], ['italic', 'Italic', '<em>I</em>'], ['underline', 'Underline', '<u>U</u>'], ['insertUnorderedList', 'Bulleted list', '• List'], ['insertOrderedList', 'Numbered list', '1. List']]
+                  .map(([command, label, glyph]) => `<button type="button" class="${ui.richButton}" data-format="${command}" aria-label="${label}" title="${label}" aria-pressed="false">${glyph}</button>`).join('')}
+              </div>
+              <div class="${ui.richContent}" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="listing-description-label" data-description data-placeholder="Describe the item: brand, size, age, any flaws.">${richTextForEditor(listing?.description)}</div>
+            </div>
+          </div>`)}
         ${section('Location & delivery', 'Buyers searching nearby will find your item. Only an approximate area is shown.', `
           <div class="${ui.formGrid}">
-            <label class="${ui.field}">Neighborhood / area<input class="${ui.input}" name="location" maxlength="200" placeholder="e.g. Yaba" value="${escapeHtml(listing?.location && listing.location !== listing.city ? listing.location : '')}"/></label>
-            <label class="${ui.field}">City<input class="${ui.input}" name="city" required maxlength="100" placeholder="e.g. Lagos" value="${escapeHtml(listing?.city ?? '')}"/></label>
-            <label class="${ui.field}">Country<input class="${ui.input}" name="country" required maxlength="100" placeholder="e.g. Nigeria" value="${escapeHtml(listing?.country ?? '')}"/></label>
+            <label class="${ui.field}">Neighborhood / area<input class="${ui.input}" name="location" maxlength="200" placeholder="e.g. Downtown" value="${escapeHtml(listing?.location && listing.location !== listing.city ? listing.location : '')}"/></label>
+            <label class="${ui.field}">City<input class="${ui.input}" name="city" required maxlength="100" placeholder="Your city" value="${escapeHtml(listing?.city ?? '')}"/></label>
+            <label class="${ui.field}">Country<input class="${ui.input}" name="country" required maxlength="100" placeholder="Your country" value="${escapeHtml(listing?.country ?? '')}"/></label>
           </div>
           <div class="${ui.row}"><button type="button" class="${ui.btn} ${ui.small}" data-use-location>${icon('locate')}Use my current location</button><span class="${ui.hint}" data-location-note>${listing && isValidCoordinates({ latitude: listing.latitude, longitude: listing.longitude }) ? 'Shown on the map as an approximate area.' : ''}</span></div>
           <label class="${ui.field}">Delivery<select class="${ui.select}" name="deliveryMethod">${[['PICKUP', 'Local pickup only'], ['SHIPPING', 'Shipping only'], ['BOTH', 'Pickup or shipping']].map(([value, label]) => option(value, label, listing?.deliveryMethod ?? 'PICKUP')).join('')}</select></label>`)}
@@ -121,12 +129,43 @@ class AddListingWidget extends HTMLElement {
     };
     renderSubcategories(listing?.subcategoryId);
     categorySelect.addEventListener('change', () => renderSubcategories());
+    this.setupDescriptionEditor();
     this.$('[data-files]')?.addEventListener('change', (event) => this.addFiles(event.currentTarget as HTMLInputElement));
     this.$('[data-cancel]')?.addEventListener('click', () => go(listing ? listingUrl(listing) : PAGES.browse));
     this.$('[data-form]')?.addEventListener('submit', (event) => void this.submit(event));
     this.$('[data-use-location]')?.addEventListener('click', () => void this.useCurrentLocation());
     // Typing a different address discards a GPS fix that no longer matches it.
     ['location', 'city', 'country'].forEach((name) => this.querySelector(`[name="${name}"]`)?.addEventListener('input', () => { this.gpsPosition = null; }));
+  }
+
+  /** Toolbar formatting, toolbar state and clean pasting for the description editor. */
+  private setupDescriptionEditor() {
+    const editor = this.$('[data-description]');
+    if (!editor) return;
+    try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch { /* browser default */ }
+    const buttons = [...this.querySelectorAll<HTMLButtonElement>('[data-format]')];
+    const syncToolbar = () => buttons.forEach((button) => {
+      let active = false;
+      try { active = editor.contains(document.getSelection()?.anchorNode ?? null) && document.queryCommandState(button.dataset.format ?? ''); } catch { /* unsupported */ }
+      button.setAttribute('aria-pressed', String(active));
+    });
+    buttons.forEach((button) => {
+      // Keep the text selection in the editor while clicking the toolbar.
+      button.addEventListener('mousedown', (event) => event.preventDefault());
+      button.addEventListener('click', () => { editor.focus(); document.execCommand(button.dataset.format ?? '', false); syncToolbar(); });
+    });
+    editor.addEventListener('keyup', syncToolbar);
+    editor.addEventListener('mouseup', syncToolbar);
+    editor.addEventListener('focus', syncToolbar);
+    // Pasted content keeps its basic formatting only (no fonts, colors, links or scripts).
+    editor.addEventListener('paste', (event) => {
+      const clipboard = event.clipboardData;
+      if (!clipboard) return;
+      event.preventDefault();
+      const html = clipboard.getData('text/html');
+      if (html) document.execCommand('insertHTML', false, sanitizeRichText(html));
+      else document.execCommand('insertText', false, clipboard.getData('text/plain'));
+    });
   }
 
   /** Seller application: the form (new or rejected applicants) or the under-review state. */
@@ -249,13 +288,16 @@ class AddListingWidget extends HTMLElement {
     if (!this.photos.length) return this.setStatus('Add at least one photo.', 'error');
     const city = String(data.get('city') ?? '').trim(), area = String(data.get('location') ?? '').trim();
     const details = listingDetailsSchema.safeParse({
-      title: String(data.get('title') ?? ''), description: String(data.get('description') ?? ''), price: Number(data.get('price')),
-      currency: String(data.get('currency') ?? ''), categoryId: String(data.get('categoryId') ?? ''), subcategoryId: String(data.get('subcategoryId') ?? ''), condition: String(data.get('condition') ?? 'GOOD'),
+      title: String(data.get('title') ?? ''), description: this.$('[data-description]')?.innerHTML ?? '', price: Number(data.get('price')),
+      categoryId: String(data.get('categoryId') ?? ''), subcategoryId: String(data.get('subcategoryId') ?? ''), condition: String(data.get('condition') ?? 'GOOD'),
       deliveryMethod: String(data.get('deliveryMethod') ?? 'PICKUP'), location: area ? `${area}, ${city}` : city, city, country: String(data.get('country') ?? ''),
     });
     if (!details.success) {
       const issue = details.error.issues[0];
-      return this.setStatus(issue ? `${String(issue.path[0] ?? 'Field')}: ${issue.message}` : 'Check the listing details.', 'error');
+      const labels: Record<string, string> = { title: 'Item name', description: 'Description', price: 'Price', categoryId: 'Category', condition: 'Condition', location: 'Location', city: 'City', country: 'Country' };
+      const field = String(issue?.path[0] ?? '');
+      const message = field === 'price' ? 'Enter a price of 0 or more' : issue?.message;
+      return this.setStatus(message ? `${labels[field] ?? 'Check this field'}: ${message}` : 'Check the listing details.', 'error');
     }
     if (button) button.disabled = true;
     try {

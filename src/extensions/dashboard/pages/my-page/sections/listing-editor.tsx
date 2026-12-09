@@ -4,14 +4,15 @@ import { Button } from '@/components/ui/button';
 import type { DeliveryMethod, ListingCondition, ListingStatus } from '@/lib/types';
 import { listingInputSchema } from '@/lib/validation';
 import { defaultCategories } from '@/lib/categories';
+import { richTextForEditor } from '@/lib/rich-text';
 import { CONDITIONS, DELIVERY_METHODS, LISTING_STATUSES, errorMessage, type AdminCategory, type AdminListing } from '../data';
-import { ConfirmButton, Field, Panel, Section, Select, TextArea, TextInput, Toggle } from '../ui';
+import { ConfirmButton, Field, Panel, RichTextEditor, Section, Select, TextArea, TextInput, Toggle } from '../ui';
 
 /** Mirrors listingInputSchema's image limit without pulling the upload client into this bundle. */
 const maxListingImages = 12;
 
 type FormState = {
-  title: string; description: string; price: string; currency: string; categoryId: string; subcategoryId: string; condition: ListingCondition;
+  title: string; description: string; price: string; categoryId: string; subcategoryId: string; condition: ListingCondition;
   deliveryMethod: DeliveryMethod | ''; location: string; city: string; country: string; images: string[]; coverImage: string;
   status: ListingStatus; sellerName: string; salePending: boolean; rejectionReason: string;
 };
@@ -24,11 +25,11 @@ type Props = {
   onSave: (values: Partial<AdminListing>) => Promise<void>;
 };
 
-function initialState(listing: AdminListing | null, defaultCurrency: string, categories: AdminCategory[]): FormState {
+function initialState(listing: AdminListing | null, categories: AdminCategory[]): FormState {
   const images = listing?.images?.length ? listing.images : listing?.image ? [listing.image] : [];
   return {
-    title: listing?.title ?? '', description: listing?.description ?? '',
-    price: listing?.price !== undefined ? String(listing.price) : '', currency: listing?.currency ?? defaultCurrency,
+    title: listing?.title ?? '', description: richTextForEditor(listing?.description),
+    price: listing?.price !== undefined ? String(listing.price) : '',
     categoryId: listing?.categoryId ?? categories.find((category) => !category.parentSlug)?.slug ?? '', subcategoryId: listing?.subcategoryId ?? '', condition: listing?.condition ?? 'GOOD',
     deliveryMethod: listing?.deliveryMethod ?? '', location: listing?.location ?? '', city: listing?.city ?? '', country: listing?.country ?? '',
     images, coverImage: listing?.coverImage ?? images[0] ?? '',
@@ -45,7 +46,7 @@ function selectableCategories(stored: AdminCategory[]): AdminCategory[] {
 
 export function ListingEditor({ listing, categories: storedCategories, defaultCurrency, onCancel, onSave }: Props) {
   const categories = selectableCategories(storedCategories);
-  const [form, setForm] = useState<FormState>(() => initialState(listing, defaultCurrency, categories));
+  const [form, setForm] = useState<FormState>(() => initialState(listing, categories));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -78,7 +79,7 @@ export function ListingEditor({ listing, categories: storedCategories, defaultCu
     setSaveError(null);
     const parsed = listingInputSchema.safeParse({
       title: form.title, description: form.description, price: form.price === '' ? Number.NaN : Number(form.price),
-      currency: form.currency, categoryId: form.categoryId, subcategoryId: form.subcategoryId, condition: form.condition,
+      categoryId: form.categoryId, subcategoryId: form.subcategoryId, condition: form.condition,
       deliveryMethod: form.deliveryMethod || undefined, location: form.location || [form.city, form.country].filter(Boolean).join(', '),
       city: form.city, country: form.country, images: form.images, coverImage: form.coverImage || undefined,
     });
@@ -100,6 +101,8 @@ export function ListingEditor({ listing, categories: storedCategories, defaultCu
     try {
       await onSave({
         ...parsed.data,
+        // Every listing is priced in the marketplace currency (the site currency unless changed in Settings).
+        ...(defaultCurrency ? { currency: defaultCurrency } : {}),
         status: form.status,
         sellerName: form.sellerName.trim() || 'Marketplace team',
         salePending: form.salePending,
@@ -126,17 +129,15 @@ export function ListingEditor({ listing, categories: storedCategories, defaultCu
         <div className="space-y-6">
           <Panel title="Details">
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field className="sm:col-span-2" error={errors.title} label="Title">
+              <Field className="sm:col-span-2" error={errors.title} label="Item name">
                 <TextInput maxLength={120} onChange={(event) => set('title', event.target.value)} value={form.title} />
               </Field>
-              <Field className="sm:col-span-2" error={errors.description} label="Description">
-                <TextArea maxLength={5000} onChange={(event) => set('description', event.target.value)} value={form.description} />
-              </Field>
-              <Field error={errors.price} label="Price">
-                <TextInput min={0} onChange={(event) => set('price', event.target.value)} step="0.01" type="number" value={form.price} />
-              </Field>
-              <Field error={errors.currency} hint="3-letter code, e.g. USD or NGN" label="Currency">
-                <TextInput maxLength={3} onChange={(event) => set('currency', event.target.value.toUpperCase())} value={form.currency} />
+              <RichTextEditor
+                className="sm:col-span-2" error={errors.description} label="Description" onChange={(html) => set('description', html)}
+                placeholder="Describe the item: brand, size, age, any flaws." value={form.description}
+              />
+              <Field error={errors.price} label={defaultCurrency ? `Price (${defaultCurrency})` : 'Price'}>
+                <TextInput inputMode="decimal" min={0} onChange={(event) => set('price', event.target.value)} step="0.01" type="number" value={form.price} />
               </Field>
               <Field error={errors.categoryId} label="Category">
                 <Select onValueChange={(value) => setForm((current) => ({ ...current, categoryId: value, subcategoryId: '' }))} options={categoryOptions} value={form.categoryId} />

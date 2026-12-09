@@ -7,6 +7,7 @@ import {
 import { distanceKm, isValidCoordinates } from '../../../../lib/geo';
 import { avatar, bindTiles, emptyState, listingTile, loadSavedIds, statusPill } from '../../../../lib/listing-tile';
 import { icon } from '../../../../lib/icons';
+import { richTextToHtml } from '../../../../lib/rich-text';
 import { location } from '@wix/site-location';
 
 type Listing = ListingSummary & {
@@ -78,7 +79,7 @@ class ListingDetailWidget extends HTMLElement {
               <div><dt>Category</dt><dd>${category ? `<a href="${PAGES.browse}?category=${encodeURIComponent(category.slug)}" data-nav>${escapeHtml(category.title)}</a>${subcategory ? ` › <a href="${PAGES.browse}?category=${encodeURIComponent(category.slug)}&subcategory=${encodeURIComponent(subcategory.slug)}" data-nav>${escapeHtml(subcategory.title)}</a>` : ''}` : escapeHtml(listing.categoryId ?? '—')}</dd></div>
               <div><dt>Delivery</dt><dd>${escapeHtml(DELIVERY_LABELS[listing.deliveryMethod ?? 'PICKUP'] ?? 'Local pickup')}</dd></div>
             </dl>
-            ${listing.description ? `<p class="${ui.description}">${escapeHtml(listing.description)}</p>` : ''}
+            ${listing.description ? `<div class="${ui.description}">${richTextToHtml(listing.description)}</div>` : ''}
           </div>
           ${this.locationCard(listing, where)}
         </div>

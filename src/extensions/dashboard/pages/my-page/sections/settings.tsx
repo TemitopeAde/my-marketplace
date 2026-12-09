@@ -47,7 +47,7 @@ export function SettingsSection({ settings, siteCurrency, onSave }: Props) {
         </Panel>
         <Panel title="Pricing">
           <Field label="Default currency"
-            hint="Pre-filled on new listings. Sellers can still choose another currency. The site currency is set in Wix under Settings → Language & region.">
+            hint="Every listing is priced in this currency. Leave it on the site currency, which is set in Wix under Settings → Language & region.">
             <Select aria-label="Default currency" className="sm:w-80" onValueChange={setCurrency} value={currency}
               options={[
                 { value: '', label: siteCurrency ? `Use site currency (${siteCurrency})` : 'Use site currency' },

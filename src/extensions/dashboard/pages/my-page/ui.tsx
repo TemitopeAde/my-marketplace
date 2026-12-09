@@ -13,6 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
+import { sanitizeRichText } from '@/lib/rich-text';
 import { queryAdminTable, type Item, type TableQuery } from './data';
 
 export type Icon = ComponentType<LucideProps>;
@@ -29,6 +30,74 @@ export function Field({ label, hint, error, children, className }: { label: stri
 
 export function TextInput({ className, ...props }: React.InputHTMLAttributes<HTMLInputElement>) {
   return <Input {...props} className={cn('h-9 bg-background shadow-xs', className)} />;
+}
+
+const RICH_COMMANDS = [
+  { command: 'bold', label: 'Bold', glyph: <strong>B</strong> },
+  { command: 'italic', label: 'Italic', glyph: <em>I</em> },
+  { command: 'underline', label: 'Underline', glyph: <u>U</u> },
+  { command: 'insertUnorderedList', label: 'Bulleted list', glyph: '• List' },
+  { command: 'insertOrderedList', label: 'Numbered list', glyph: '1. List' },
+] as const;
+
+/**
+ * Small WYSIWYG editor (bold, italic, underline, lists). `value` is HTML and is read once on mount,
+ * so give the component a new `key` to load different content. Not inside <Field>: a <label> would
+ * forward clicks to the toolbar buttons.
+ */
+export function RichTextEditor({ label, value, onChange, error, placeholder, className }: {
+  label: string; value: string; onChange: (html: string) => void; error?: string; placeholder?: string; className?: string;
+}) {
+  const editorRef = useRef<HTMLDivElement>(null);
+  const [active, setActive] = useState<Record<string, boolean>>({});
+  const [labelId] = useState(() => `rich-label-${Math.random().toString(36).slice(2)}`);
+
+  useEffect(() => {
+    if (editorRef.current) editorRef.current.innerHTML = value;
+    try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch { /* browser default */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- uncontrolled after mount
+  }, []);
+
+  const sync = () => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    onChange(editor.innerHTML);
+    const inEditor = editor.contains(document.getSelection()?.anchorNode ?? null);
+    setActive(Object.fromEntries(RICH_COMMANDS.map(({ command }) => {
+      try { return [command, inEditor && document.queryCommandState(command)]; } catch { return [command, false]; }
+    })));
+  };
+
+  return (
+    <div className={cn('flex flex-col gap-1.5 text-sm font-medium', className)}>
+      <span className="text-foreground/90" id={labelId}>{label}</span>
+      <div className={cn('overflow-hidden rounded-md border bg-background shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50', error && 'border-destructive')}>
+        <div aria-label={`${label} formatting`} className="flex flex-wrap gap-1 border-b bg-muted/40 p-1.5" role="toolbar">
+          {RICH_COMMANDS.map(({ command, label: commandLabel, glyph }) => (
+            <button
+              aria-label={commandLabel} aria-pressed={Boolean(active[command])} key={command} title={commandLabel} type="button"
+              className={cn('h-8 min-w-8 rounded px-2 text-sm font-normal hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', active[command] && 'bg-accent')}
+              onClick={() => { editorRef.current?.focus(); document.execCommand(command, false); sync(); }}
+              onMouseDown={(event) => event.preventDefault()}
+            >{glyph}</button>
+          ))}
+        </div>
+        <div
+          aria-invalid={Boolean(error)} aria-labelledby={labelId} aria-multiline="true" contentEditable data-placeholder={placeholder} ref={editorRef} role="textbox" suppressContentEditableWarning
+          className="max-h-96 min-h-36 overflow-y-auto px-3 py-2 font-normal leading-relaxed outline-none empty:before:pointer-events-none empty:before:text-muted-foreground empty:before:content-[attr(data-placeholder)] [&_ol]:mb-2 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:mb-2 [&_ul]:mb-2 [&_ul]:list-disc [&_ul]:pl-6"
+          onBlur={sync} onInput={sync} onKeyUp={sync} onMouseUp={sync}
+          onPaste={(event) => {
+            event.preventDefault();
+            const html = event.clipboardData.getData('text/html');
+            if (html) document.execCommand('insertHTML', false, sanitizeRichText(html));
+            else document.execCommand('insertText', false, event.clipboardData.getData('text/plain'));
+            sync();
+          }}
+        />
+      </div>
+      {error ? <span className="text-xs font-normal text-destructive">{error}</span> : null}
+    </div>
+  );
 }
 
 export function TextArea({ className, ...props }: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
