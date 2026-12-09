@@ -1,4 +1,5 @@
 /** Seller (vendor) applications: shared by the site widgets, the API routes and the dashboard. */
+import type { SiteKey } from './i18n/types';
 
 export type VendorStatus = 'NONE' | 'PENDING' | 'APPROVED' | 'REJECTED';
 
@@ -20,12 +21,12 @@ export interface VendorApplicationInput {
 
 export const VENDOR_LIMITS = { businessName: 120, phone: 40, city: 100, website: 300, about: 2000 } as const;
 
-/** Returns the first problem with an application, or null when it can be submitted. */
-export function validateVendorApplication(input: Partial<VendorApplicationInput>): string | null {
-  if (!input.businessName?.trim()) return 'Add your business or seller name';
-  if (!input.city?.trim()) return 'Add the city you sell from';
-  if ((input.about?.trim().length ?? 0) < 20) return 'Tell us what you plan to sell (at least 20 characters)';
+/** Returns the first problem with an application as a message key, or null when it can be submitted. */
+export function validateVendorApplication(input: Partial<VendorApplicationInput>): SiteKey | null {
+  if (!input.businessName?.trim()) return 'validation.vendorBusinessName';
+  if (!input.city?.trim()) return 'validation.vendorCity';
+  if ((input.about?.trim().length ?? 0) < 20) return 'validation.vendorAbout';
   const website = input.website?.trim();
-  if (website && !/^https?:\/\/\S+\.\S+/i.test(website)) return 'Website must start with http:// or https://';
+  if (website && !/^https?:\/\/\S+\.\S+/i.test(website)) return 'validation.vendorWebsite';
   return null;
 }

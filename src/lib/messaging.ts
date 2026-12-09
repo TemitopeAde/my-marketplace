@@ -10,7 +10,7 @@ const unreadFieldFor = (conversation: WixDataItem, memberId: string) => (convers
 
 export async function getParticipantConversation(conversationId: string, memberId: string): Promise<WixDataItem> {
   const conversation = conversationId ? await elevatedGet(COLLECTIONS.conversations, conversationId) : null;
-  if (!conversation || (conversation.buyerId !== memberId && conversation.sellerId !== memberId)) throw new HttpError(404, 'Conversation not found');
+  if (!conversation || (conversation.buyerId !== memberId && conversation.sellerId !== memberId)) throw new HttpError(404, 'api.conversationNotFound');
   return conversation;
 }
 
@@ -22,7 +22,7 @@ export interface SendContext { senderName: string; siteUrl: string }
  */
 export async function sendMessage(conversation: WixDataItem, senderId: string, text: string, context: SendContext): Promise<WixDataItem> {
   const receiverId = conversation.buyerId === senderId ? conversation.sellerId : conversation.buyerId;
-  if (!receiverId) throw new HttpError(400, 'Conversation recipient is missing');
+  if (!receiverId) throw new HttpError(400, 'api.recipientMissing');
   const now = new Date();
   const saved = await elevatedInsert(COLLECTIONS.messages, { conversationId: conversation._id, senderId, receiverId, message: text, messageType: 'TEXT', read: false, createdAt: now });
   const unreadField = unreadFieldFor(conversation, receiverId);

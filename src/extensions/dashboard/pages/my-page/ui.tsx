@@ -13,7 +13,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
-import { sanitizeRichText } from '@/lib/rich-text';
+import { createDescriptionEditor, DESCRIPTION_TOOLS } from '@/lib/description-editor';
+import { formatNumber, isMessageKey, t } from '@/lib/i18n';
 import { queryAdminTable, type Item, type TableQuery } from './data';
 
 export type Icon = ComponentType<LucideProps>;
@@ -32,68 +33,50 @@ export function TextInput({ className, ...props }: React.InputHTMLAttributes<HTM
   return <Input {...props} className={cn('h-9 bg-background shadow-xs', className)} />;
 }
 
-const RICH_COMMANDS = [
-  { command: 'bold', label: 'Bold', glyph: <strong>B</strong> },
-  { command: 'italic', label: 'Italic', glyph: <em>I</em> },
-  { command: 'underline', label: 'Underline', glyph: <u>U</u> },
-  { command: 'insertUnorderedList', label: 'Bulleted list', glyph: '• List' },
-  { command: 'insertOrderedList', label: 'Numbered list', glyph: '1. List' },
-] as const;
-
 /**
- * Small WYSIWYG editor (bold, italic, underline, lists). `value` is HTML and is read once on mount,
+ * WYSIWYG editor (Tiptap: bold, italic, underline, lists). `value` is HTML and is read once on mount,
  * so give the component a new `key` to load different content. Not inside <Field>: a <label> would
  * forward clicks to the toolbar buttons.
  */
 export function RichTextEditor({ label, value, onChange, error, placeholder, className }: {
   label: string; value: string; onChange: (html: string) => void; error?: string; placeholder?: string; className?: string;
 }) {
-  const editorRef = useRef<HTMLDivElement>(null);
+  const mountRef = useRef<HTMLDivElement>(null);
+  const editorRef = useRef<ReturnType<typeof createDescriptionEditor> | null>(null);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
   const [active, setActive] = useState<Record<string, boolean>>({});
   const [labelId] = useState(() => `rich-label-${Math.random().toString(36).slice(2)}`);
 
   useEffect(() => {
-    if (editorRef.current) editorRef.current.innerHTML = value;
-    try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch { /* browser default */ }
+    if (!mountRef.current) return;
+    const editor = createDescriptionEditor({
+      element: mountRef.current, content: value, placeholder, labelledBy: labelId,
+      className: 'max-h-96 min-h-36 overflow-y-auto px-3 py-2 font-normal leading-relaxed outline-none [&_li>p]:mb-0 [&_ol]:mb-2 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:mb-2 [&_ul]:mb-2 [&_ul]:list-disc [&_ul]:pl-6 [&_p.is-editor-empty:first-child]:before:pointer-events-none [&_p.is-editor-empty:first-child]:before:float-left [&_p.is-editor-empty:first-child]:before:h-0 [&_p.is-editor-empty:first-child]:before:text-muted-foreground [&_p.is-editor-empty:first-child]:before:content-[attr(data-placeholder)]',
+      onUpdate: (html) => onChangeRef.current(html),
+      onStateChange: (current) => setActive(Object.fromEntries(DESCRIPTION_TOOLS.map((tool) => [tool.id, tool.isActive(current)]))),
+    });
+    editorRef.current = editor;
+    return () => { editor.destroy(); editorRef.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- uncontrolled after mount
   }, []);
-
-  const sync = () => {
-    const editor = editorRef.current;
-    if (!editor) return;
-    onChange(editor.innerHTML);
-    const inEditor = editor.contains(document.getSelection()?.anchorNode ?? null);
-    setActive(Object.fromEntries(RICH_COMMANDS.map(({ command }) => {
-      try { return [command, inEditor && document.queryCommandState(command)]; } catch { return [command, false]; }
-    })));
-  };
 
   return (
     <div className={cn('flex flex-col gap-1.5 text-sm font-medium', className)}>
       <span className="text-foreground/90" id={labelId}>{label}</span>
       <div className={cn('overflow-hidden rounded-md border bg-background shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50', error && 'border-destructive')}>
-        <div aria-label={`${label} formatting`} className="flex flex-wrap gap-1 border-b bg-muted/40 p-1.5" role="toolbar">
-          {RICH_COMMANDS.map(({ command, label: commandLabel, glyph }) => (
+        <div aria-label={t('dash.ui.formatting', { label })} className="flex flex-wrap gap-1 border-b bg-muted/40 p-1.5" role="toolbar">
+          {DESCRIPTION_TOOLS.map((tool) => (
             <button
-              aria-label={commandLabel} aria-pressed={Boolean(active[command])} key={command} title={commandLabel} type="button"
-              className={cn('h-8 min-w-8 rounded px-2 text-sm font-normal hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', active[command] && 'bg-accent')}
-              onClick={() => { editorRef.current?.focus(); document.execCommand(command, false); sync(); }}
+              aria-label={tool.label} aria-pressed={Boolean(active[tool.id])} key={tool.id} title={tool.label} type="button"
+              className={cn('h-8 min-w-8 rounded px-2 text-sm font-normal hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', active[tool.id] && 'bg-accent')}
+              dangerouslySetInnerHTML={{ __html: tool.glyph }}
+              onClick={() => { if (editorRef.current) tool.run(editorRef.current); }}
               onMouseDown={(event) => event.preventDefault()}
-            >{glyph}</button>
+            />
           ))}
         </div>
-        <div
-          aria-invalid={Boolean(error)} aria-labelledby={labelId} aria-multiline="true" contentEditable data-placeholder={placeholder} ref={editorRef} role="textbox" suppressContentEditableWarning
-          className="max-h-96 min-h-36 overflow-y-auto px-3 py-2 font-normal leading-relaxed outline-none empty:before:pointer-events-none empty:before:text-muted-foreground empty:before:content-[attr(data-placeholder)] [&_ol]:mb-2 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:mb-2 [&_ul]:mb-2 [&_ul]:list-disc [&_ul]:pl-6"
-          onBlur={sync} onInput={sync} onKeyUp={sync} onMouseUp={sync}
-          onPaste={(event) => {
-            event.preventDefault();
-            const html = event.clipboardData.getData('text/html');
-            if (html) document.execCommand('insertHTML', false, sanitizeRichText(html));
-            else document.execCommand('insertText', false, event.clipboardData.getData('text/plain'));
-            sync();
-          }}
-        />
+        <div aria-invalid={Boolean(error)} ref={mountRef} />
       </div>
       {error ? <span className="text-xs font-normal text-destructive">{error}</span> : null}
     </div>
@@ -140,7 +123,7 @@ export function ConfirmButton({ label, confirmLabel, title, description, onConfi
   /** Optional leading icon; with `iconOnly` the label becomes the accessible name. */
   icon?: Icon; iconOnly?: boolean; className?: string;
 }) {
-  const action = (confirmLabel ?? label).replace(/\?$/, '');
+  const action = (confirmLabel ?? label).replace(/[?？؟]$/, '');
   return (
     <AlertDialog>
       <AlertDialogTrigger
@@ -153,11 +136,11 @@ export function ConfirmButton({ label, confirmLabel, title, description, onConfi
       </AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>{title ?? `${action}?`}</AlertDialogTitle>
-          <AlertDialogDescription>{description ?? 'This action cannot be undone.'}</AlertDialogDescription>
+          <AlertDialogTitle>{title ?? t('dash.ui.confirmTitle', { action })}</AlertDialogTitle>
+          <AlertDialogDescription>{description ?? t('dash.ui.cannotUndo')}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
           <AlertDialogAction onClick={onConfirm} variant="destructive">{action}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -181,7 +164,8 @@ const statusTone: Record<string, { pill: string; dot: string }> = {
 export function StatusBadge({ status }: { status?: string }) {
   const value = status ?? 'DRAFT';
   const tone = statusTone[value] ?? statusTone.DRAFT;
-  const label = value.replace(/_/g, ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
+  const key = `status.${value}`;
+  const label = isMessageKey(key) ? t(key) : value.replace(/_/g, ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
   return (
     <Badge className={cn('h-6 gap-1.5 rounded-full px-2.5 ring-1 ring-inset', tone.pill)} variant="secondary">
       <span className={cn('size-1.5 rounded-full', tone.dot)} />{label}
@@ -248,7 +232,7 @@ export function Stat({ label, value, hint, icon: IconComp, tone, onClick }: {
     <div className="flex items-start justify-between gap-3">
       <div className="min-w-0">
         <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{label}</span>
-        <strong className={cn('mt-2 block text-3xl font-semibold tracking-tight tabular-nums', highlight && 'text-amber-600')}>{value}</strong>
+        <strong className={cn('mt-2 block text-3xl font-semibold tracking-tight tabular-nums', highlight && 'text-amber-600')}>{typeof value === 'number' ? formatNumber(value) : value}</strong>
         {hint ? <span className="mt-1 block truncate text-xs text-muted-foreground">{hint}</span> : null}
       </div>
       {IconComp ? <span className={cn('grid size-10 shrink-0 place-items-center rounded-xl', statTones[tone ?? 'default'])}><IconComp className="size-5" /></span> : null}
@@ -257,7 +241,7 @@ export function Stat({ label, value, hint, icon: IconComp, tone, onClick }: {
   return (
     <Card className={cn('relative py-0 shadow-xs ring-foreground/[0.06] transition', onClick && 'hover:-translate-y-0.5 hover:shadow-md', highlight && 'ring-amber-300/60')}>
       {onClick ? (
-        <button className="block w-full cursor-pointer p-5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50" onClick={onClick} type="button">{body}</button>
+        <button className="block w-full cursor-pointer p-5 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50" onClick={onClick} type="button">{body}</button>
       ) : (
         <div className="p-5">{body}</div>
       )}
@@ -295,7 +279,7 @@ export function DataTable({ headings, children, minWidth = 720 }: { headings: Re
       <table className="w-full text-sm" style={{ minWidth }}>
         <thead className="bg-muted/50 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
           <tr className="border-b">
-            {headings.map((heading, index) => <th className="px-4 py-2.5 text-left font-semibold" key={index}>{heading}</th>)}
+            {headings.map((heading, index) => <th className="px-4 py-2.5 text-start font-semibold" key={index}>{heading}</th>)}
           </tr>
         </thead>
         <tbody>{children}</tbody>
@@ -315,7 +299,7 @@ export function SortButton({ label, field, sortBy, sortOrder, onSort }: { label:
 }
 
 /** Ascending/descending toggle used in toolbars. */
-export function SortOrderButton({ order, onToggle, ascLabel = 'Oldest first', descLabel = 'Newest first' }: { order: 'ASC' | 'DESC'; onToggle: () => void; ascLabel?: string; descLabel?: string }) {
+export function SortOrderButton({ order, onToggle, ascLabel = t('dash.sort.oldest'), descLabel = t('sort.newest') }: { order: 'ASC' | 'DESC'; onToggle: () => void; ascLabel?: string; descLabel?: string }) {
   const Arrow = order === 'ASC' ? ArrowUpIcon : ArrowDownIcon;
   return <Button className="h-9 bg-background shadow-xs" onClick={onToggle} type="button" variant="outline"><Arrow />{order === 'ASC' ? ascLabel : descLabel}</Button>;
 }
@@ -352,9 +336,9 @@ export function TablePager({ page, hasMore, loading, onPage }: { page: number; h
   if (page === 0 && !hasMore) return null;
   return (
     <div className="flex items-center justify-end gap-2 text-sm text-muted-foreground">
-      <span className="mr-1 tabular-nums">Page {page + 1}</span>
-      <Button aria-label="Previous page" disabled={page === 0 || loading} onClick={() => onPage(page - 1)} size="icon" type="button" variant="outline"><ChevronLeftIcon /></Button>
-      <Button aria-label="Next page" disabled={!hasMore || loading} onClick={() => onPage(page + 1)} size="icon" type="button" variant="outline"><ChevronRightIcon /></Button>
+      <span className="me-1 tabular-nums">{t('dash.ui.page', { page: page + 1 })}</span>
+      <Button aria-label={t('dash.ui.previousPage')} disabled={page === 0 || loading} onClick={() => onPage(page - 1)} size="icon" type="button" variant="outline"><ChevronLeftIcon className="rtl:rotate-180" /></Button>
+      <Button aria-label={t('dash.ui.nextPage')} disabled={!hasMore || loading} onClick={() => onPage(page + 1)} size="icon" type="button" variant="outline"><ChevronRightIcon className="rtl:rotate-180" /></Button>
     </div>
   );
 }
@@ -377,7 +361,7 @@ export function FilterTabs<T extends string>({ value, onChange, options }: { val
             type="button"
           >
             {option.label}
-            {option.count !== undefined ? <span className={cn('rounded-full px-1.5 text-[11px] tabular-nums', active ? 'bg-primary/10 text-primary' : 'bg-foreground/5')}>{option.count}</span> : null}
+            {option.count !== undefined ? <span className={cn('rounded-full px-1.5 text-[11px] tabular-nums', active ? 'bg-primary/10 text-primary' : 'bg-foreground/5')}>{formatNumber(option.count)}</span> : null}
           </button>
         );
       })}

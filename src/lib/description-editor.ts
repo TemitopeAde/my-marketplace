@@ -1,6 +1,7 @@
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
+import { escapeHtml, t } from './i18n';
 
 /**
  * The listing description editor (Tiptap), shared by the site's Sell form and the dashboard.
@@ -13,12 +14,13 @@ export interface DescriptionTool {
   isActive: (editor: Editor) => boolean;
 }
 
+/** `label` and `glyph` are getters so they always read the current language. */
 export const DESCRIPTION_TOOLS: DescriptionTool[] = [
-  { id: 'bold', label: 'Bold', glyph: '<strong>B</strong>', run: (editor) => editor.chain().focus().toggleBold().run(), isActive: (editor) => editor.isActive('bold') },
-  { id: 'italic', label: 'Italic', glyph: '<em>I</em>', run: (editor) => editor.chain().focus().toggleItalic().run(), isActive: (editor) => editor.isActive('italic') },
-  { id: 'underline', label: 'Underline', glyph: '<u>U</u>', run: (editor) => editor.chain().focus().toggleUnderline().run(), isActive: (editor) => editor.isActive('underline') },
-  { id: 'bulletList', label: 'Bulleted list', glyph: '• List', run: (editor) => editor.chain().focus().toggleBulletList().run(), isActive: (editor) => editor.isActive('bulletList') },
-  { id: 'orderedList', label: 'Numbered list', glyph: '1. List', run: (editor) => editor.chain().focus().toggleOrderedList().run(), isActive: (editor) => editor.isActive('orderedList') },
+  { id: 'bold', get label() { return t('editor.bold'); }, glyph: '<strong>B</strong>', run: (editor) => editor.chain().focus().toggleBold().run(), isActive: (editor) => editor.isActive('bold') },
+  { id: 'italic', get label() { return t('editor.italic'); }, glyph: '<em>I</em>', run: (editor) => editor.chain().focus().toggleItalic().run(), isActive: (editor) => editor.isActive('italic') },
+  { id: 'underline', get label() { return t('editor.underline'); }, glyph: '<u>U</u>', run: (editor) => editor.chain().focus().toggleUnderline().run(), isActive: (editor) => editor.isActive('underline') },
+  { id: 'bulletList', get label() { return t('editor.bulletList'); }, get glyph() { return `• ${escapeHtml(t('editor.list'))}`; }, run: (editor) => editor.chain().focus().toggleBulletList().run(), isActive: (editor) => editor.isActive('bulletList') },
+  { id: 'orderedList', get label() { return t('editor.orderedList'); }, get glyph() { return `1. ${escapeHtml(t('editor.list'))}`; }, run: (editor) => editor.chain().focus().toggleOrderedList().run(), isActive: (editor) => editor.isActive('orderedList') },
 ];
 
 export interface DescriptionEditorOptions {

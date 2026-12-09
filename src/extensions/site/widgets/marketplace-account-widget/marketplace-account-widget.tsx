@@ -10,6 +10,9 @@ import {
 import { bindTiles, emptyState, listingTile, statusPill } from '../../../../lib/listing-tile';
 import { icon, type IconName } from '../../../../lib/icons';
 import { InfiniteLoader, supportsInfiniteScroll } from '../../../../lib/infinite-scroll';
+import { clickRate, formatDate, formatNumber, t, th, type MessageKey } from '../../../../lib/i18n';
+import { loadSiteLanguage } from '../../../../lib/i18n/site';
+import { isSellerUpdateKind, sellerUpdateText } from '../../../../lib/seller-notifications';
 
 type Tab = 'inbox' | 'selling' | 'saved' | 'notifications';
 type ConversationRow = {
@@ -19,8 +22,8 @@ type ConversationRow = {
 type MessageRow = { _id: string; senderId: string; message: string; createdAt: string; readAt?: string | null };
 type MyListing = ListingSummary & { views?: number; impressions?: number; clicks?: number; favoriteCount?: number; messageCount?: number; rejectionReason?: string; _createdDate?: string };
 
-const TABS: [Tab, string, IconName][] = [['inbox', 'Inbox', 'inbox'], ['selling', 'Selling', 'tag'], ['saved', 'Saved', 'heart'], ['notifications', 'Updates', 'bell']];
-const REPLIES = ['Yes, it is still available.', 'Sorry, it has been sold.', 'When would you like to pick it up?', 'Thanks for your interest!'];
+const TABS: [Tab, MessageKey, IconName][] = [['inbox', 'common.inbox', 'inbox'], ['selling', 'account.tab.selling', 'tag'], ['saved', 'account.tab.saved', 'heart'], ['notifications', 'account.tab.updates', 'bell']];
+const REPLIES = ['account.reply.available', 'account.reply.sold', 'account.reply.pickup', 'account.reply.thanks'] as const;
 const INBOX_POLL_MS = 20000;
 const SELLING_PAGE_SIZE = 25;
 
@@ -28,19 +31,16 @@ type SellingStats = { active: number; sold: number; views: number; saves: number
 type DailyStat = { date: string; impressions: number; clicks: number };
 type SellingStatsResponse = { stats: SellingStats; daily: DailyStat[] };
 
-/** Clicks as a share of impressions, e.g. "3.2%". */
-const clickRate = (clicks: number, impressions: number) => (impressions ? `${((clicks / impressions) * 100).toFixed(1)}%` : '—');
-
 function sellingStatCards(stats: SellingStats | null): string {
-  const value = (key: keyof SellingStats) => (stats ? stats[key].toLocaleString() : '—');
-  const cards: [string, string, string?][] = [
-    ['Active', value('active')], ['Sold', value('sold')],
-    ['Impressions', value('impressions'), 'Times your listings were shown in the marketplace'],
-    ['Clicks', value('clicks'), 'Times buyers opened your listings from the marketplace'],
-    ['Click rate', stats ? clickRate(stats.clicks, stats.impressions) : '—', 'Clicks ÷ impressions'],
-    ['Listing views', value('views')], ['Saves', value('saves')], ['Chats', value('chats')],
+  const value = (key: keyof SellingStats) => (stats ? formatNumber(stats[key]) : '—');
+  const cards: [MessageKey, string, MessageKey?][] = [
+    ['stats.active', value('active')], ['stats.sold', value('sold')],
+    ['stats.impressions', value('impressions'), 'stats.impressionsHint'],
+    ['stats.clicks', value('clicks'), 'stats.clicksHint'],
+    ['stats.clickRate', stats ? clickRate(stats.clicks, stats.impressions) : '—', 'stats.clickRateHint'],
+    ['stats.listingViews', value('views')], ['stats.savesLabel', value('saves')], ['stats.chatsLabel', value('chats')],
   ];
-  return cards.map(([label, stat, hint]) => `<div class="${ui.card} ${ui.stat}"${hint ? ` title="${escapeHtml(hint)}"` : ''}><span class="${ui.muted}">${label}</span><strong>${stat}</strong></div>`).join('');
+  return cards.map(([label, stat, hint]) => `<div class="${ui.card} ${ui.stat}"${hint ? ` title="${th(hint)}"` : ''}><span class="${ui.muted}">${th(label)}</span><strong>${stat}</strong></div>`).join('');
 }
 
 /** Last 30 days of impressions (bars) and clicks (dark overlay), with a text summary for screen readers. */
@@ -49,15 +49,15 @@ function sellingTrend(daily: DailyStat[]): string {
   const peak = Math.max(1, ...daily.map((day) => day.impressions));
   const impressions = daily.reduce((sum, day) => sum + day.impressions, 0), clicks = daily.reduce((sum, day) => sum + day.clicks, 0);
   const bars = daily.map((day) => {
-    const label = `${new Date(`${day.date}T00:00:00Z`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })}: ${day.impressions} impressions, ${day.clicks} clicks`;
+    const label = t('trend.day', { date: formatDate(`${day.date}T00:00:00Z`, { month: 'short', day: 'numeric', timeZone: 'UTC' }), impressions: t('trend.impressions', { count: day.impressions }), clicks: t('trend.clicks', { count: day.clicks }) });
     return `<span title="${escapeHtml(label)}" style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%">
       <span style="display:block;height:${Math.max(day.impressions ? 4 : 1, (day.impressions / peak) * 100)}%;background:color-mix(in srgb, var(--mp-accent) 22%, var(--mp-surface));border-radius:4px 4px 1px 1px;position:relative">
-        <span style="position:absolute;bottom:0;left:0;right:0;height:${day.impressions ? Math.min(100, (day.clicks / day.impressions) * 100) : 0}%;background:var(--mp-accent);border-radius:4px 4px 1px 1px"></span>
+        <span style="position:absolute;bottom:0;inset-inline:0;height:${day.impressions ? Math.min(100, (day.clicks / day.impressions) * 100) : 0}%;background:var(--mp-accent);border-radius:4px 4px 1px 1px"></span>
       </span></span>`;
   }).join('');
   return `<div class="${ui.card} ${ui.pad}" style="margin-bottom:16px" data-selling-trend>
-    <div class="${ui.spread}"><strong style="display:flex;align-items:center;gap:8px">${icon('chart')} Last 30 days</strong><span class="${ui.muted}">${impressions.toLocaleString()} impressions · ${clicks.toLocaleString()} clicks · ${clickRate(clicks, impressions)} click rate</span></div>
-    <div role="img" aria-label="Daily impressions and clicks for the last 30 days: ${impressions} impressions, ${clicks} clicks in total" class="${ui.chart}">${bars}</div>
+    <div class="${ui.spread}"><strong style="display:flex;align-items:center;gap:8px">${icon('chart')} ${th('trend.title')}</strong><span class="${ui.muted}">${th('trend.summary', { impressions: t('trend.impressions', { count: impressions }), clicks: t('trend.clicks', { count: clicks }), rate: clickRate(clicks, impressions) })}</span></div>
+    <div role="img" aria-label="${th('trend.chartLabel', { impressions: t('trend.impressions', { count: impressions }), clicks: t('trend.clicks', { count: clicks }) })}" class="${ui.chart}">${bars}</div>
   </div>`;
 }
 type MyListingsPage = { listings: MyListing[]; hasMore: boolean; nextOffset: number };
@@ -103,15 +103,16 @@ class MarketplaceAccountWidget extends HTMLElement {
 
   async start() {
     this.stopPolling();
+    await loadSiteLanguage();
     const tab = await queryParam('tab');
     this.tab = TABS.some(([id]) => id === tab) ? tab as Tab : 'inbox';
     this.activeConversation = await queryParam('c');
     this.innerHTML = `<section class="${ui.mpRoot}" data-widget-root><div class="${ui.inner}">
       <div class="${ui.pageHead}">
-        <div class="${ui.stackSm}"><span class="${ui.eyebrow}">${icon('user')} Account</span><h1 class="${ui.title}" data-editor-text="heading">Your Marketplace</h1></div>
-        <div class="${ui.row}" data-editor-section="actions"><button type="button" class="${ui.btn}" data-browse>${icon('store')}<span data-editor-text="browse">Browse</span></button><button type="button" class="${ui.btn} ${ui.primary}" data-sell>${icon('plus')}<span data-editor-text="create-listing">Create listing</span></button></div>
+        <div class="${ui.stackSm}"><span class="${ui.eyebrow}">${icon('user')} ${th('account.eyebrow')}</span><h1 class="${ui.title}" data-editor-text="heading">${th('account.heading')}</h1></div>
+        <div class="${ui.row}" data-editor-section="actions"><button type="button" class="${ui.btn}" data-browse>${icon('store')}<span data-editor-text="browse">${th('common.browse')}</span></button><button type="button" class="${ui.btn} ${ui.primary}" data-sell>${icon('plus')}<span data-editor-text="create-listing">${th('common.createListing')}</span></button></div>
       </div>
-      <div class="${ui.tabs}" role="tablist">${TABS.map(([id, label, iconName]) => `<button type="button" role="tab" class="${ui.tab}" data-tab="${id}" aria-selected="${id === this.tab}">${icon(iconName)}${label}<span class="${ui.tabCount}" data-tab-count="${id}"></span></button>`).join('')}</div>
+      <div class="${ui.tabs}" role="tablist">${TABS.map(([id, label, iconName]) => `<button type="button" role="tab" class="${ui.tab}" data-tab="${id}" aria-selected="${id === this.tab}">${icon(iconName)}${th(label)}<span class="${ui.tabCount}" data-tab-count="${id}"></span></button>`).join('')}</div>
       <p class="${ui.status}" data-status role="status" aria-live="polite" style="margin-bottom:10px"></p>
       <div data-panel><div class="${ui.card} ${ui.pad} ${ui.stack}" aria-busy="true"><div class="${ui.skeleton}" style="height:18px;width:35%"></div><div class="${ui.skeleton}" style="height:64px"></div><div class="${ui.skeleton}" style="height:64px"></div></div></div>
     </div></section>`;
@@ -126,7 +127,7 @@ class MarketplaceAccountWidget extends HTMLElement {
     this.stopWatching?.();
     this.stopWatching = watchUnread((unread) => {
       const count = this.$('[data-tab-count="inbox"]');
-      if (count) count.textContent = unread ? String(unread) : '';
+      if (count) count.textContent = unread ? formatNumber(unread) : '';
     });
     await this.showTab();
   }
@@ -145,9 +146,9 @@ class MarketplaceAccountWidget extends HTMLElement {
       const panel = this.$('[data-panel]');
       if (!panel) return;
       if (error instanceof ApiClientError && error.needsSignIn) {
-        panel.innerHTML = `<div class="${ui.card}">${emptyState('Sign in to your account', 'See your messages, listings and saved items in one place.', 'user', `<button type="button" class="${ui.btn} ${ui.primary}" data-signin>Sign in</button>`)}</div>`;
+        panel.innerHTML = `<div class="${ui.card}">${emptyState(t('account.signInTitle'), th('account.signInMessage'), 'user', `<button type="button" class="${ui.btn} ${ui.primary}" data-signin>${th('common.signIn')}</button>`)}</div>`;
         this.$('[data-signin]')?.addEventListener('click', async () => { if (await promptSignIn()) void this.showTab(); });
-      } else panel.innerHTML = `<div class="${ui.card}" role="alert">${emptyState('Something went wrong', escapeHtml(errorMessage(error)), 'x')}</div>`;
+      } else panel.innerHTML = `<div class="${ui.card}" role="alert">${emptyState(t('error.somethingWrongTitle'), escapeHtml(errorMessage(error)), 'x')}</div>`;
     }
   }
 
@@ -157,7 +158,7 @@ class MarketplaceAccountWidget extends HTMLElement {
     const data = await api<{ conversations: ConversationRow[]; unreadTotal: number; memberId: string }>('/api/conversations');
     this.conversations = data.conversations; this.memberId = data.memberId;
     const count = this.$('[data-tab-count="inbox"]');
-    if (count) count.textContent = data.unreadTotal ? String(data.unreadTotal) : '';
+    if (count) count.textContent = data.unreadTotal ? formatNumber(data.unreadTotal) : '';
   }
 
   private async showInbox() {
@@ -165,18 +166,18 @@ class MarketplaceAccountWidget extends HTMLElement {
     const panel = this.$('[data-panel]');
     if (!panel) return;
     if (!this.conversations.length) {
-      panel.innerHTML = `<div class="${ui.card}">${emptyState('No messages yet', 'When you message a seller, or a buyer messages you, the conversation shows up here.', 'message')}</div>`;
+      panel.innerHTML = `<div class="${ui.card}">${emptyState(t('inbox.emptyTitle'), th('inbox.emptyMessage'), 'message')}</div>`;
       return;
     }
     if (this.activeConversation && !this.conversations.some((item) => item._id === this.activeConversation)) this.activeConversation = '';
     panel.innerHTML = this.alertsPrompt() + `<div class="${ui.card} ${ui.inbox}" data-inbox data-open="${Boolean(this.activeConversation)}">
       <div class="${ui.threadList}" data-thread-list></div>
-      <div class="${ui.thread}" data-thread>${emptyState('Select a conversation', 'Pick a chat on the left to read and reply.', 'message')}</div>
+      <div class="${ui.thread}" data-thread>${emptyState(t('inbox.selectTitle'), th('inbox.selectMessage'), 'message')}</div>
     </div>`;
     this.$('[data-enable-alerts]')?.addEventListener('click', async () => {
       const enabled = await enableBrowserAlerts();
       this.$('[data-alerts-prompt]')?.remove();
-      this.setStatus(enabled ? 'Alerts are on. You’ll be notified of new messages while the site is open.' : 'Alerts are blocked. You can allow notifications in your browser settings.', enabled ? 'success' : 'error');
+      this.setStatus(t(enabled ? 'inbox.alertsOn' : 'inbox.alertsBlocked'), enabled ? 'success' : 'error');
     });
     this.renderConversationList();
     if (this.activeConversation) await this.openConversation(this.activeConversation);
@@ -185,7 +186,7 @@ class MarketplaceAccountWidget extends HTMLElement {
 
   private alertsPrompt(): string {
     if (!browserAlertsSupported() || browserAlertsEnabled() || Notification.permission === 'denied') return '';
-    return `<div class="${ui.card} ${ui.banner}" data-alerts-prompt><span><span class="${ui.noticeIcon}">${icon('bell')}</span>Get notified when someone messages you.</span><button type="button" class="${ui.btn} ${ui.small} ${ui.primary}" data-enable-alerts>Turn on alerts</button></div>`;
+    return `<div class="${ui.card} ${ui.banner}" data-alerts-prompt><span><span class="${ui.noticeIcon}">${icon('bell')}</span>${th('inbox.alertsPrompt')}</span><button type="button" class="${ui.btn} ${ui.small} ${ui.primary}" data-enable-alerts>${th('inbox.turnOnAlerts')}</button></div>`;
   }
 
   private renderConversationList() {
@@ -193,15 +194,15 @@ class MarketplaceAccountWidget extends HTMLElement {
     if (!list) return;
     list.innerHTML = this.conversations.map((item) => {
       const mine = item.lastSenderId === this.memberId;
-      const preview = item.lastMessage ? `${mine ? 'You: ' : ''}${item.lastMessage}` : 'No messages yet';
+      const preview = item.lastMessage ? (mine ? t('inbox.youPrefix', { message: item.lastMessage }) : item.lastMessage) : t('inbox.emptyTitle');
       return `<button type="button" class="${ui.threadItem} ${item.unread ? ui.unread : ''}" data-conversation="${escapeHtml(item._id)}" aria-current="${item._id === this.activeConversation}">
         <img class="${ui.threadThumb}" src="${escapeHtml(item.listingImage ?? '')}" alt=""/>
         <span class="${ui.threadText}">
-          <strong>${escapeHtml(item.otherName ?? 'Member')} · ${escapeHtml(item.listingTitle ?? 'Listing')}</strong>
+          <strong>${escapeHtml(item.otherName || t('common.member'))} · ${escapeHtml(item.listingTitle || t('common.listing'))}</strong>
           <span class="${ui.threadPreview}">${escapeHtml(preview)}</span>
-          <span class="${ui.threadMeta}">${item.role === 'SELLER' ? 'Selling' : 'Buying'} · ${escapeHtml(timeAgo(item.lastMessageAt))}</span>
+          <span class="${ui.threadMeta}">${th(item.role === 'SELLER' ? 'inbox.selling' : 'inbox.buying')} · ${escapeHtml(timeAgo(item.lastMessageAt))}</span>
         </span>
-        ${item.unread ? `<span class="${ui.dot}" aria-label="${item.unread} unread"></span>` : ''}
+        ${item.unread ? `<span class="${ui.dot}" aria-label="${th('inbox.unreadCount', { count: item.unread })}"></span>` : ''}
       </button>`;
     }).join('');
     list.querySelectorAll<HTMLButtonElement>('[data-conversation]').forEach((button) => button.addEventListener('click', () => void this.openConversation(button.dataset.conversation ?? '')));
@@ -224,17 +225,17 @@ class MarketplaceAccountWidget extends HTMLElement {
     const isBuyer = conversation.role === 'BUYER';
     thread.innerHTML = `
       <div class="${ui.threadHeader}">
-        <button type="button" class="${ui.btn} ${ui.small} ${ui.ghost}" data-back-list aria-label="Back to conversations">${icon('back')}</button>
+        <button type="button" class="${ui.btn} ${ui.small} ${ui.ghost}" data-back-list aria-label="${th('inbox.backToList')}">${icon('back')}</button>
         <img class="${ui.threadThumb}" src="${escapeHtml(conversation.listingImage ?? '')}" alt=""/>
-        <div class="${ui.threadText}"><strong>${escapeHtml(conversation.listingTitle ?? 'Listing')}</strong><span class="${ui.muted}">${isBuyer ? 'Seller' : 'Buyer'}: ${escapeHtml(conversation.otherName ?? 'Member')}</span></div>
-        <a class="${ui.btn} ${ui.small}" href="${escapeHtml(listingUrl(conversation.listingId))}" data-nav>${icon('eye')}View listing</a>
-        ${isBuyer ? `<a class="${ui.btn} ${ui.small}" href="${escapeHtml(sellerUrl(conversation.sellerId))}" data-nav>${icon('star')}Rate seller</a>` : ''}
+        <div class="${ui.threadText}"><strong>${escapeHtml(conversation.listingTitle || t('common.listing'))}</strong><span class="${ui.muted}">${th(isBuyer ? 'inbox.sellerName' : 'inbox.buyerName', { name: conversation.otherName || t('common.member') })}</span></div>
+        <a class="${ui.btn} ${ui.small}" href="${escapeHtml(listingUrl(conversation.listingId))}" data-nav>${icon('eye')}${th('inbox.viewListing')}</a>
+        ${isBuyer ? `<a class="${ui.btn} ${ui.small}" href="${escapeHtml(sellerUrl(conversation.sellerId))}" data-nav>${icon('star')}${th('inbox.rateSeller')}</a>` : ''}
       </div>
-      <div class="${ui.messages}" data-messages aria-live="polite"><div class="${ui.state}">Loading messages…</div></div>
-      ${isBuyer ? '' : `<div class="${ui.quickReplies}">${REPLIES.map((text) => `<button type="button" class="${ui.chip}" data-reply="${escapeHtml(text)}">${escapeHtml(text)}</button>`).join('')}</div>`}
+      <div class="${ui.messages}" data-messages aria-live="polite"><div class="${ui.state}">${th('inbox.loadingMessages')}</div></div>
+      ${isBuyer ? '' : `<div class="${ui.quickReplies}">${REPLIES.map((key) => `<button type="button" class="${ui.chip}" data-reply="${th(key)}">${th(key)}</button>`).join('')}</div>`}
       <form class="${ui.composer}" data-composer>
-        <input class="${ui.input}" name="message" maxlength="2000" autocomplete="off" placeholder="Type a message…" aria-label="Message"/>
-        <button type="submit" class="${ui.btn} ${ui.primary}">${icon('send')}Send</button>
+        <input class="${ui.input}" name="message" maxlength="2000" autocomplete="off" placeholder="${th('inbox.typeMessage')}" aria-label="${th('inbox.message')}"/>
+        <button type="submit" class="${ui.btn} ${ui.primary}">${icon('send')}${th('common.send')}</button>
       </form>`;
 
     thread.querySelectorAll<HTMLAnchorElement>('[data-nav]').forEach((link) => link.addEventListener('click', (event) => { event.preventDefault(); go(link.getAttribute('href') ?? PAGES.browse); }));
@@ -251,7 +252,7 @@ class MarketplaceAccountWidget extends HTMLElement {
         await api('/api/messages', { method: 'POST', body: { conversationId, message: text } });
         input.value = '';
         await this.loadMessages(conversationId);
-      } catch (error) { this.setStatus(errorMessage(error, 'Unable to send your message.'), 'error'); }
+      } catch (error) { this.setStatus(errorMessage(error, t('inbox.sendFailed')), 'error'); }
       finally { button.disabled = false; input.focus(); }
     });
 
@@ -276,10 +277,10 @@ class MarketplaceAccountWidget extends HTMLElement {
       const latestKey = `${latest?._id ?? ''}:${latest?.readAt ?? ''}`;
       if (latestKey === this.lastMessageId && box.dataset.loaded) return;
       this.lastMessageId = latestKey; box.dataset.loaded = 'true';
-      if (!data.messages.length) { box.innerHTML = `<div class="${ui.state}">Say hello 👋</div>`; return; }
+      if (!data.messages.length) { box.innerHTML = `<div class="${ui.state}">${th('inbox.sayHello')} 👋</div>`; return; }
       const lastMine = [...data.messages].reverse().find((message) => message.senderId === this.memberId);
-      box.innerHTML = data.messages.map((message) => `<div class="${ui.bubble} ${message.senderId === this.memberId ? ui.mine : ''}" title="${escapeHtml(new Date(message.createdAt).toLocaleString())}">${escapeHtml(message.message)}</div>`).join('')
-        + (lastMine && lastMine === latest ? `<span class="${ui.bubbleMeta}">${lastMine.readAt ? 'Seen' : 'Sent'} · ${escapeHtml(timeAgo(lastMine.createdAt))}</span>` : '');
+      box.innerHTML = data.messages.map((message) => `<div class="${ui.bubble} ${message.senderId === this.memberId ? ui.mine : ''}" title="${escapeHtml(formatDate(message.createdAt, { dateStyle: 'medium', timeStyle: 'short' }))}">${escapeHtml(message.message)}</div>`).join('')
+        + (lastMine && lastMine === latest ? `<span class="${ui.bubbleMeta}">${th(lastMine.readAt ? 'inbox.seen' : 'inbox.sent')} · ${escapeHtml(timeAgo(lastMine.createdAt))}</span>` : '');
       box.scrollTop = box.scrollHeight;
     } catch { /* keep the current messages; the next poll will retry */ }
   }
@@ -301,7 +302,7 @@ class MarketplaceAccountWidget extends HTMLElement {
       ${sellingTrend(statsData?.daily ?? [])}
       ${first.listings.length ? `<div class="${ui.card}" data-selling-list></div>
         <div data-selling-sentinel aria-hidden="true"></div>
-        <div class="${ui.state}" data-selling-more-wrap hidden><button type="button" class="${ui.btn}" data-selling-more>Load more</button></div>` : `<div class="${ui.card}">${emptyState('You haven’t listed anything yet', 'Turn things you no longer need into cash.', 'tag', `<button type="button" class="${ui.btn} ${ui.primary}" data-first-listing>${icon('plus')}Create your first listing</button>`)}</div>`}`;
+        <div class="${ui.state}" data-selling-more-wrap hidden><button type="button" class="${ui.btn}" data-selling-more>${th('common.loadMore')}</button></div>` : `<div class="${ui.card}">${emptyState(t('selling.emptyTitle'), th('selling.emptyMessage'), 'tag', `<button type="button" class="${ui.btn} ${ui.primary}" data-first-listing>${icon('plus')}${th('selling.firstListing')}</button>`)}</div>`}`;
     this.$('[data-first-listing]')?.addEventListener('click', () => go(PAGES.sell));
     if (!first.listings.length) return;
     this.appendMyListings(first);
@@ -325,7 +326,7 @@ class MarketplaceAccountWidget extends HTMLElement {
       return page.hasMore;
     } catch (error) {
       if (request !== this.sellingRequest) return null;
-      this.setStatus(errorMessage(error, 'Unable to load more listings.'), 'error');
+      this.setStatus(errorMessage(error, t('error.loadMoreListings')), 'error');
       const wrap = this.$('[data-selling-more-wrap]');
       if (wrap) wrap.hidden = false; // Let the member retry.
       throw error;
@@ -362,21 +363,21 @@ class MarketplaceAccountWidget extends HTMLElement {
   private manageRow(item: MyListing): string {
     const id = escapeHtml(item._id), live = item.status === 'ACTIVE';
     const actions = [
-      live && !item.salePending ? `<button type="button" class="${ui.btn} ${ui.small}" data-action="MARK_SALE_PENDING" data-id="${id}">Mark pending</button>` : '',
-      live ? `<button type="button" class="${ui.btn} ${ui.small} ${ui.primary}" data-action="MARK_SOLD" data-id="${id}">Mark sold</button>` : '',
-      item.status === 'SOLD' || item.status === 'ARCHIVED' || item.salePending ? `<button type="button" class="${ui.btn} ${ui.small}" data-action="MARK_AVAILABLE" data-id="${id}">${item.status === 'ARCHIVED' ? 'Relist' : 'Mark available'}</button>` : '',
-      `<a class="${ui.btn} ${ui.small}" href="${PAGES.sell}?edit=${encodeURIComponent(item._id)}" data-nav>${icon('edit')}Edit</a>`,
-      item.status !== 'ARCHIVED' && item.status !== 'PENDING' ? `<button type="button" class="${ui.btn} ${ui.small}" data-action="ARCHIVE" data-id="${id}">Hide</button>` : '',
-      `<button type="button" class="${ui.btn} ${ui.small} ${ui.danger}" data-action="DELETE" data-id="${id}" aria-label="Delete listing">${icon('trash')}</button>`,
+      live && !item.salePending ? `<button type="button" class="${ui.btn} ${ui.small}" data-action="MARK_SALE_PENDING" data-id="${id}">${th('selling.markPending')}</button>` : '',
+      live ? `<button type="button" class="${ui.btn} ${ui.small} ${ui.primary}" data-action="MARK_SOLD" data-id="${id}">${th('selling.markSold')}</button>` : '',
+      item.status === 'SOLD' || item.status === 'ARCHIVED' || item.salePending ? `<button type="button" class="${ui.btn} ${ui.small}" data-action="MARK_AVAILABLE" data-id="${id}">${th(item.status === 'ARCHIVED' ? 'selling.relist' : 'selling.markAvailable')}</button>` : '',
+      `<a class="${ui.btn} ${ui.small}" href="${PAGES.sell}?edit=${encodeURIComponent(item._id)}" data-nav>${icon('edit')}${th('common.edit')}</a>`,
+      item.status !== 'ARCHIVED' && item.status !== 'PENDING' ? `<button type="button" class="${ui.btn} ${ui.small}" data-action="ARCHIVE" data-id="${id}">${th('selling.hide')}</button>` : '',
+      `<button type="button" class="${ui.btn} ${ui.small} ${ui.danger}" data-action="DELETE" data-id="${id}" aria-label="${th('selling.deleteListing')}">${icon('trash')}</button>`,
     ].join('');
-    const note = item.status === 'REJECTED' && item.rejectionReason ? `<span class="${ui.muted}" style="color:var(--mp-danger)">Reason: ${escapeHtml(item.rejectionReason)}</span>` : '';
+    const note = item.status === 'REJECTED' && item.rejectionReason ? `<span class="${ui.muted}" style="color:var(--mp-danger)">${th('selling.reason', { reason: item.rejectionReason })}</span>` : '';
     return `<div class="${ui.manageRow}">
       <img src="${escapeHtml(listingImage(item))}" alt=""/>
       <div class="${ui.manageInfo}">
-        <a class="${ui.manageTitle}" href="${escapeHtml(listingUrl(item))}" data-nav>${escapeHtml(item.title ?? 'Untitled')}</a>
-        <div class="${ui.row}"><strong>${escapeHtml(formatPrice(item.price, item.currency))}</strong> ${statusPill(item) || `<span class="${ui.pill} ${ui.pillActive}">Active</span>`}</div>
+        <a class="${ui.manageTitle}" href="${escapeHtml(listingUrl(item))}" data-nav>${escapeHtml(item.title ?? t('listing.untitled'))}</a>
+        <div class="${ui.row}"><strong>${escapeHtml(formatPrice(item.price, item.currency))}</strong> ${statusPill(item) || `<span class="${ui.pill} ${ui.pillActive}">${th('pill.active')}</span>`}</div>
         ${note}
-        <div class="${ui.metaLine}" style="font-size:.8em"><span>${icon('clock')}${escapeHtml(timeAgo(item._createdDate))}</span><span title="Impressions">${icon('chart')}${(item.impressions ?? 0).toLocaleString()}</span><span title="Clicks (${clickRate(item.clicks ?? 0, item.impressions ?? 0)} click rate)">${icon('next')}${(item.clicks ?? 0).toLocaleString()} clicks</span><span title="Listing views">${icon('eye')}${item.views ?? 0}</span><span title="Saves">${icon('heart')}${item.favoriteCount ?? 0}</span><span title="Chats">${icon('message')}${item.messageCount ?? 0}</span></div>
+        <div class="${ui.metaLine}" style="font-size:.8em"><span>${icon('clock')}${escapeHtml(timeAgo(item._createdDate))}</span><span title="${th('stats.impressions')}">${icon('chart')}${formatNumber(item.impressions ?? 0)}</span><span title="${th('selling.clicksTitle', { rate: clickRate(item.clicks ?? 0, item.impressions ?? 0) })}">${icon('next')}${th('trend.clicks', { count: item.clicks ?? 0 })}</span><span title="${th('stats.listingViews')}">${icon('eye')}${formatNumber(item.views ?? 0)}</span><span title="${th('stats.savesLabel')}">${icon('heart')}${formatNumber(item.favoriteCount ?? 0)}</span><span title="${th('stats.chatsLabel')}">${icon('message')}${formatNumber(item.messageCount ?? 0)}</span></div>
       </div>
       <div class="${ui.manageActions}">${actions}</div>
     </div>`;
@@ -385,11 +386,11 @@ class MarketplaceAccountWidget extends HTMLElement {
   private async listingAction(button: HTMLButtonElement) {
     const id = button.dataset.id ?? '', action = button.dataset.action ?? '';
     if (action === 'DELETE') {
-      const title = button.closest(`.${ui.manageRow}`)?.querySelector('a[data-nav]')?.textContent?.trim() || 'this listing';
+      const title = button.closest(`.${ui.manageRow}`)?.querySelector('a[data-nav]')?.textContent?.trim() || t('selling.thisListing');
       const confirmed = await confirmDialog(this.querySelector('[data-widget-root]') ?? this, {
-        title: 'Delete this listing?',
-        message: `“${title}” will be permanently deleted and buyers will no longer be able to see it. This can’t be undone.`,
-        confirmLabel: 'Delete listing',
+        title: t('selling.deleteTitle'),
+        message: t('selling.deleteMessage', { title }),
+        confirmLabel: t('selling.deleteListing'),
       });
       if (!confirmed) return;
     }
@@ -406,8 +407,8 @@ class MarketplaceAccountWidget extends HTMLElement {
         if (row) row.replaceWith(this.wireRows(this.manageRow(listing)));
       }
       void this.refreshSellingStats();
-      this.setStatus(action === 'DELETE' ? 'Listing deleted.' : 'Listing updated.', 'success');
-    } catch (error) { this.setStatus(errorMessage(error, 'Unable to update the listing.'), 'error'); button.disabled = false; }
+      this.setStatus(t(action === 'DELETE' ? 'selling.deleted' : 'selling.updated'), 'success');
+    } catch (error) { this.setStatus(errorMessage(error, t('error.updateListing')), 'error'); button.disabled = false; }
   }
 
   // ───────────────────────────── Saved ─────────────────────────────
@@ -416,7 +417,7 @@ class MarketplaceAccountWidget extends HTMLElement {
     const data = await api<{ listings: ListingSummary[] }>('/api/favorites?expand=1');
     const panel = this.$('[data-panel]');
     if (!panel) return;
-    if (!data.listings.length) { panel.innerHTML = `<div class="${ui.card}">${emptyState('Nothing saved yet', 'Tap the heart on any listing to keep it here.', 'heart')}</div>`; return; }
+    if (!data.listings.length) { panel.innerHTML = `<div class="${ui.card}">${emptyState(t('saved.emptyTitle'), th('saved.emptyMessage'), 'heart')}</div>`; return; }
     const saved = new Set(data.listings.map((item) => item._id));
     panel.innerHTML = `<div class="${ui.grid}" data-saved-grid>${data.listings.map((item) => listingTile(item, { saved: true })).join('')}</div>`;
     const grid = this.$('[data-saved-grid]') as HTMLElement;
@@ -427,13 +428,17 @@ class MarketplaceAccountWidget extends HTMLElement {
   }
 
   private async showNotifications() {
-    const data = await api<{ notifications: Array<{ _id: string; title?: string; message?: string; createdAt?: string; read?: boolean }>; unread: number }>('/api/notifications');
+    const data = await api<{ notifications: Array<{ _id: string; title?: string; message?: string; kind?: string; listingTitle?: string; reason?: string; createdAt?: string; read?: boolean }>; unread: number }>('/api/notifications');
     const panel = this.$('[data-panel]');
     const count = this.$('[data-tab-count="notifications"]');
-    if (count) count.textContent = data.unread ? String(data.unread) : '';
+    if (count) count.textContent = data.unread ? formatNumber(data.unread) : '';
     if (!panel) return;
-    if (!data.notifications.length) { panel.innerHTML = `<div class="${ui.card}">${emptyState('You’re all caught up', 'Listing decisions and account updates will appear here.', 'bell')}</div>`; return; }
-    panel.innerHTML = `<div class="${ui.card}">${data.notifications.map((item) => `<article class="${ui.notice}" data-read="${item.read === true}"><span class="${ui.noticeIcon}">${icon('bell')}</span><div class="${ui.stackSm}" style="gap:2px;flex:1;min-width:0"><div class="${ui.spread}"><strong>${escapeHtml(item.title ?? 'Marketplace update')}</strong><span class="${ui.muted}">${escapeHtml(timeAgo(item.createdAt))}</span></div><p class="${ui.muted}" style="font-size:.92em">${escapeHtml(item.message ?? '')}</p></div>${item.read ? '' : `<span class="${ui.dot}" aria-label="Unread"></span>`}</article>`).join('')}</div>`;
+    if (!data.notifications.length) { panel.innerHTML = `<div class="${ui.card}">${emptyState(t('updates.emptyTitle'), th('updates.emptyMessage'), 'bell')}</div>`; return; }
+    // Updates saved with their kind are written in the current language; older ones keep their stored text.
+    const text = (item: (typeof data.notifications)[number]) => (isSellerUpdateKind(item.kind)
+      ? sellerUpdateText({ kind: item.kind, listingTitle: item.listingTitle, reason: item.reason }, t)
+      : { title: item.title || t('updates.defaultTitle'), message: item.message ?? '' });
+    panel.innerHTML = `<div class="${ui.card}">${data.notifications.map((item) => { const { title, message } = text(item); return `<article class="${ui.notice}" data-read="${item.read === true}"><span class="${ui.noticeIcon}">${icon('bell')}</span><div class="${ui.stackSm}" style="gap:2px;flex:1;min-width:0"><div class="${ui.spread}"><strong>${escapeHtml(title)}</strong><span class="${ui.muted}">${escapeHtml(timeAgo(item.createdAt))}</span></div><p class="${ui.muted}" style="font-size:.92em">${escapeHtml(message)}</p></div>${item.read ? '' : `<span class="${ui.dot}" aria-label="${th('common.unread')}"></span>`}</article>`; }).join('')}</div>`;
     if (data.unread) {
       try { await api('/api/notifications', { method: 'PATCH' }); if (count) count.textContent = ''; } catch { /* keep the updates visible; they can be marked read next time */ }
     }

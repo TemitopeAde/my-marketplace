@@ -12,7 +12,8 @@
     "release": "wix release",
     "generate": "wix generate",
     "skills": "wix skills",
-    "typecheck": "astro check"
+    "typecheck": "astro check",
+    "i18n:check": "node scripts/check-translations.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.8.0",

@@ -1,3 +1,5 @@
+import { applyLanguageTo } from './i18n';
+
 export type EditorFont = { font: string; textDecoration?: string };
 
 /**
@@ -72,13 +74,13 @@ function applyEditorFont(root: HTMLElement, raw: string | null) {
  * weight, style and line height, and an unset group keeps its default with the general family.
  */
 export const FONT_GROUPS = [
-  { key: 'title', label: 'Page titles font' },
-  { key: 'section', label: 'Section headings font' },
-  { key: 'listing', label: 'Listing titles font' },
-  { key: 'price', label: 'Prices font' },
-  { key: 'button', label: 'Buttons, chips and tabs font' },
-  { key: 'input', label: 'Form fields font' },
-  { key: 'label', label: 'Labels font' },
+  { key: 'title', label: 'panel.font.title' },
+  { key: 'section', label: 'panel.font.section' },
+  { key: 'listing', label: 'panel.font.listing' },
+  { key: 'price', label: 'panel.font.price' },
+  { key: 'button', label: 'panel.font.button' },
+  { key: 'input', label: 'panel.font.input' },
+  { key: 'label', label: 'panel.font.label' },
 ] as const;
 
 function applyElementFonts(host: HTMLElement, root: HTMLElement) {
@@ -122,6 +124,7 @@ const COLOR_PROPERTIES: Record<string, string | string[]> = {
 export function applyWidgetEditorSettings(host: HTMLElement) {
   const root = host.querySelector<HTMLElement>('[data-widget-root]');
   if (!root) return;
+  applyLanguageTo(root);
 
   for (const [attribute, variables] of Object.entries(COLOR_PROPERTIES)) {
     const value = editorColor(host.getAttribute(attribute));
@@ -157,12 +160,31 @@ export function applyWidgetEditorSettings(host: HTMLElement) {
   }
 
   for (const attribute of EDITOR_COPY_ATTRIBUTES) {
-    const value = host.getAttribute(attribute);
+    const value = customCopy(host, attribute);
     if (!value) continue;
     const key = attribute.slice('editor-copy-'.length);
     root.querySelectorAll<HTMLElement>(`[data-editor-text=\"${key}\"]`).forEach((element) => { element.textContent = value; });
     if (key === 'search-placeholder') root.querySelectorAll<HTMLInputElement>('[data-editor-placeholder=\"search\"]').forEach((input) => { input.placeholder = value; input.setAttribute('aria-label', value); });
   }
+}
+
+/**
+ * The English texts that earlier versions saved as panel and component defaults. They are treated
+ * as "not customised", so the widget shows its text in the marketplace language instead.
+ */
+const LEGACY_DEFAULT_COPY = new Set([
+  'Today’s picks', "Today's picks", 'Search for anything', 'Create listing', 'Inbox', 'Your listings',
+  'Back to Marketplace', 'Send message', 'Save', 'Report', 'Listings', 'Ratings & reviews',
+  'Item for sale', 'Publish listing', 'Cancel', 'Your Marketplace', 'Browse',
+]);
+
+/** True for a saved copy value that is really an old English default rather than the owner's own text. */
+export const isLegacyDefaultCopy = (value: string | null | undefined) => LEGACY_DEFAULT_COPY.has(value?.trim() ?? '');
+
+/** Text the site owner typed for an `editor-copy-*` attribute, or '' to use the translated default. */
+export function customCopy(host: Element, attribute: string): string {
+  const value = host.getAttribute(attribute)?.trim() ?? '';
+  return isLegacyDefaultCopy(value) ? '' : value;
 }
 
 export const EDITOR_ATTRIBUTES = [

@@ -3,13 +3,22 @@ import { confirmDialog } from '../../../../lib/confirm-dialog';
 import { applyWidgetEditorSettings, EDITOR_ATTRIBUTES, EDITOR_COPY_ATTRIBUTES } from '../../../../lib/widget-editor-settings';
 import { listingDetailsSchema, listingInputSchema } from '../../../../lib/validation';
 import { maxListingImageSize, maxListingImages, uploadListingImages } from '../../../../lib/upload-listing-images';
-import { PAGES, type Place, api, currentPosition, errorMessage, escapeHtml, geocode, go, listingUrl, loadCategories, promptSignIn, queryParam, ApiClientError } from '../../../../lib/site-client';
+import { CONDITIONS, DELIVERY_METHODS, PAGES, type Place, api, conditionLabel, currentPosition, errorMessage, escapeHtml, geocode, go, listingUrl, loadCategories, promptSignIn, queryParam, ApiClientError } from '../../../../lib/site-client';
 import { isValidCoordinates } from '../../../../lib/geo';
 import { icon } from '../../../../lib/icons';
 import { emptyState } from '../../../../lib/listing-tile';
 import { subcategoriesOf, topLevelCategories } from '../../../../lib/categories';
-import { richTextForEditor, sanitizeRichText } from '../../../../lib/rich-text';
+import { richTextForEditor } from '../../../../lib/rich-text';
+import type { Editor } from '@tiptap/core';
 import { VENDOR_LIMITS, validateVendorApplication, type SellerAccess, type VendorApplicationInput } from '../../../../lib/vendor';
+import { t, th, translateKey, type MessageKey } from '../../../../lib/i18n';
+import { loadSiteLanguage } from '../../../../lib/i18n/site';
+
+/** Form fields named in validation messages. */
+const FIELD_LABELS: Record<string, MessageKey> = {
+  title: 'sell.itemName', description: 'sell.description', price: 'sell.price', categoryId: 'sell.category', subcategoryId: 'sell.subcategory',
+  condition: 'sell.condition', deliveryMethod: 'sell.delivery', location: 'sell.area', city: 'sell.city', country: 'sell.country',
+};
 
 type EditableListing = {
   _id: string; title?: string; description?: string; price?: number; currency?: string; categoryId?: string; subcategoryId?: string; condition?: string;
@@ -28,8 +37,12 @@ class AddListingWidget extends HTMLElement {
   private editing: EditableListing | null = null;
   /** Position from the device's GPS, kept until the seller edits the address fields. */
   private gpsPosition: Place | null = null;
+  private descriptionEditor: Editor | null = null;
 
   connectedCallback() { void this.render(); }
+  disconnectedCallback() { this.destroyDescriptionEditor(); }
+
+  private destroyDescriptionEditor() { this.descriptionEditor?.destroy(); this.descriptionEditor = null; }
 
   private $(selector: string) { return this.querySelector<HTMLElement>(selector); }
 
@@ -39,6 +52,8 @@ class AddListingWidget extends HTMLElement {
   }
 
   async render() {
+    this.destroyDescriptionEditor();
+    await loadSiteLanguage();
     this.innerHTML = `<section class="${ui.mpRoot}" data-widget-root><div class="${ui.narrow} ${ui.card} ${ui.padLg} ${ui.stack}" aria-busy="true"><div class="${ui.skeleton}" style="height:28px;width:45%"></div><div class="${ui.skeleton}" style="height:120px"></div><div class="${ui.skeleton}" style="height:42px"></div><div class="${ui.skeleton}" style="height:42px"></div></div></section>`;
     applyWidgetEditorSettings(this);
     const root = this.firstElementChild as HTMLElement;
@@ -46,7 +61,7 @@ class AddListingWidget extends HTMLElement {
     const [categories, me] = await Promise.all([loadCategories(), api<Me>('/api/me').catch((): Me => ({ signedIn: false }))]);
 
     if (!me.signedIn) {
-      root.innerHTML = `<div class="${ui.narrow} ${ui.card}">${emptyState('Sign in to start selling', 'List items in minutes and reach buyers nearby.', 'tag', `<button type="button" class="${ui.btn} ${ui.primary}" data-signin>Sign in</button>`)}</div>`;
+      root.innerHTML = `<div class="${ui.narrow} ${ui.card}">${emptyState(t('sell.signInTitle'), th('sell.signInMessage'), 'tag', `<button type="button" class="${ui.btn} ${ui.primary}" data-signin>${th('common.signIn')}</button>`)}</div>`;
       this.$('[data-signin]')?.addEventListener('click', async () => { if (await promptSignIn()) void this.render(); });
       return;
     }
@@ -58,61 +73,58 @@ class AddListingWidget extends HTMLElement {
     if (editId) {
       try {
         const data = await api<{ listing: EditableListing; isOwner: boolean }>(`/api/listings/${encodeURIComponent(editId)}`);
-        if (!data.isOwner) throw new Error('You can only edit your own listings.');
+        if (!data.isOwner) throw new Error(t('sell.ownOnly'));
         this.editing = data.listing;
         const images = [data.listing.coverImage, ...(data.listing.images ?? [])].filter((url, index, all): url is string => Boolean(url) && all.indexOf(url) === index);
         this.photos = images.map((url) => ({ url }));
       } catch (error) {
-        root.innerHTML = `<div class="${ui.narrow} ${ui.card}" role="alert">${emptyState('Can’t edit this listing', escapeHtml(errorMessage(error, 'Listing not found.')), 'tag')}</div>`;
+        root.innerHTML = `<div class="${ui.narrow} ${ui.card}" role="alert">${emptyState(t('sell.cannotEdit'), escapeHtml(errorMessage(error, t('sell.listingNotFound'))), 'tag')}</div>`;
         return;
       }
     }
 
     const listing = this.editing, currency = me.marketplace?.defaultCurrency ?? '';
     const option = (value: string, label: string, selected?: string) => `<option value="${escapeHtml(value)}" ${value === selected ? 'selected' : ''}>${escapeHtml(label)}</option>`;
-    const intro = listing ? 'Update your listing details.' : me.marketplace?.requireApproval ? 'New listings are reviewed before they appear in the marketplace.' : 'Your listing appears in the marketplace as soon as you publish it.';
+    const intro = th(listing ? 'sell.introEdit' : me.marketplace?.requireApproval ? 'sell.introReview' : 'sell.introLive');
     const section = (title: string, hint: string, body: string) => `<section class="${ui.formSection}"><div class="${ui.formSectionHead}"><h2>${title}</h2><span class="${ui.hint}">${hint}</span></div>${body}</section>`;
     root.innerHTML = `<div class="${ui.narrow}">
-      <div class="${ui.pageHead}"><div class="${ui.stackSm}"><span class="${ui.eyebrow}">${icon('tag')} ${listing ? 'Edit listing' : 'Sell an item'}</span><h1 class="${ui.title}" data-editor-text="heading">${listing ? 'Edit listing' : 'Item for sale'}</h1><p class="${ui.lead}">${intro}</p></div></div>
+      <div class="${ui.pageHead}"><div class="${ui.stackSm}"><span class="${ui.eyebrow}">${icon('tag')} ${th(listing ? 'sell.editListing' : 'sell.eyebrow')}</span><h1 class="${ui.title}" ${listing ? '' : 'data-editor-text="heading"'}>${th(listing ? 'sell.editListing' : 'sell.heading')}</h1><p class="${ui.lead}">${intro}</p></div></div>
       <form class="${ui.card}" data-form novalidate>
-        ${section('Photos', `Add up to ${maxListingImages} photos. The first one is the cover.`, `
-          <label class="${ui.dropzone}">${icon('camera')}<strong>Add photos</strong><span>Click to upload · JPG or PNG, up to 100 MB each</span>
-            <input type="file" accept="image/*" multiple data-files aria-label="Add photos"/></label>
+        ${section(th('sell.photos'), th('sell.photosHint', { max: maxListingImages }), `
+          <label class="${ui.dropzone}">${icon('camera')}<strong>${th('sell.addPhotos')}</strong><span>${th('sell.uploadHint')}</span>
+            <input type="file" accept="image/*" multiple data-files aria-label="${th('sell.addPhotos')}"/></label>
           <div class="${ui.previews}" data-previews></div>`)}
-        ${section('Details', 'Clear titles and honest descriptions sell faster.', `
-          <label class="${ui.field}">Item name<input class="${ui.input}" name="title" required maxlength="120" placeholder="What are you selling?" value="${escapeHtml(listing?.title ?? '')}"/></label>
+        ${section(th('detail.details'), th('sell.detailsHint'), `
+          <label class="${ui.field}">${th('sell.itemName')}<input class="${ui.input}" name="title" required maxlength="120" placeholder="${th('sell.itemNamePlaceholder')}" value="${escapeHtml(listing?.title ?? '')}"/></label>
           <div class="${ui.formGrid}">
-            <label class="${ui.field}">Price${currency ? ` (${escapeHtml(currency)})` : ''}<input class="${ui.input}" name="price" required min="0" step="0.01" type="number" inputmode="decimal" placeholder="0 for free" value="${listing?.price ?? ''}"/></label>
+            <label class="${ui.field}">${currency ? th('sell.priceWithCurrency', { currency }) : th('sell.price')}<input class="${ui.input}" name="price" required min="0" step="0.01" type="number" inputmode="decimal" placeholder="${th('sell.pricePlaceholder')}" value="${listing?.price ?? ''}"/></label>
           </div>
           <div class="${ui.formGrid}">
-            <label class="${ui.field}">Category<select class="${ui.select}" name="categoryId" required data-category-select>${option('', 'Choose a category')}${topLevelCategories(categories).map((category) => option(category.slug, `${category.icon} ${category.title}`.trim(), listing?.categoryId)).join('')}</select></label>
-            <label class="${ui.field}" data-subcategory-field hidden>Subcategory<select class="${ui.select}" name="subcategoryId" data-subcategory-select></select></label>
+            <label class="${ui.field}">${th('sell.category')}<select class="${ui.select}" name="categoryId" required data-category-select>${option('', t('sell.chooseCategory'))}${topLevelCategories(categories).map((category) => option(category.slug, `${category.icon} ${category.title}`.trim(), listing?.categoryId)).join('')}</select></label>
+            <label class="${ui.field}" data-subcategory-field hidden>${th('sell.subcategory')}<select class="${ui.select}" name="subcategoryId" data-subcategory-select></select></label>
           </div>
           <div class="${ui.formGrid}">
-            <label class="${ui.field}">Condition<select class="${ui.select}" name="condition">${[['NEW', 'New'], ['LIKE_NEW', 'Used – like new'], ['GOOD', 'Used – good'], ['FAIR', 'Used – fair'], ['FOR_PARTS', 'For parts']].map(([value, label]) => option(value, label, listing?.condition ?? 'GOOD')).join('')}</select></label>
+            <label class="${ui.field}">${th('sell.condition')}<select class="${ui.select}" name="condition">${CONDITIONS.map((value) => option(value, conditionLabel(value), listing?.condition ?? 'GOOD')).join('')}</select></label>
           </div>
-          <div class="${ui.field}"><span id="listing-description-label">Description</span>
+          <div class="${ui.field}"><span id="listing-description-label">${th('sell.description')}</span>
             <div class="${ui.richEditor}">
-              <div class="${ui.richToolbar}" role="toolbar" aria-label="Description formatting">
-                ${[['bold', 'Bold', '<strong>B</strong>'], ['italic', 'Italic', '<em>I</em>'], ['underline', 'Underline', '<u>U</u>'], ['insertUnorderedList', 'Bulleted list', '• List'], ['insertOrderedList', 'Numbered list', '1. List']]
-                  .map(([command, label, glyph]) => `<button type="button" class="${ui.richButton}" data-format="${command}" aria-label="${label}" title="${label}" aria-pressed="false">${glyph}</button>`).join('')}
-              </div>
-              <div class="${ui.richContent}" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="listing-description-label" data-description data-placeholder="Describe the item: brand, size, age, any flaws.">${richTextForEditor(listing?.description)}</div>
+              <div class="${ui.richToolbar}" role="toolbar" aria-label="${th('sell.descriptionToolbar')}" data-description-toolbar></div>
+              <div data-description><div class="${ui.richContent}">${richTextForEditor(listing?.description)}</div></div>
             </div>
           </div>`)}
-        ${section('Location & delivery', 'Buyers searching nearby will find your item. Only an approximate area is shown.', `
+        ${section(th('sell.locationSection'), th('sell.locationHint'), `
           <div class="${ui.formGrid}">
-            <label class="${ui.field}">Neighborhood / area<input class="${ui.input}" name="location" maxlength="200" placeholder="e.g. Downtown" value="${escapeHtml(listing?.location && listing.location !== listing.city ? listing.location : '')}"/></label>
-            <label class="${ui.field}">City<input class="${ui.input}" name="city" required maxlength="100" placeholder="Your city" value="${escapeHtml(listing?.city ?? '')}"/></label>
-            <label class="${ui.field}">Country<input class="${ui.input}" name="country" required maxlength="100" placeholder="Your country" value="${escapeHtml(listing?.country ?? '')}"/></label>
+            <label class="${ui.field}">${th('sell.area')}<input class="${ui.input}" name="location" maxlength="200" placeholder="${th('sell.areaPlaceholder')}" value="${escapeHtml(listing?.location && listing.location !== listing.city ? listing.location : '')}"/></label>
+            <label class="${ui.field}">${th('sell.city')}<input class="${ui.input}" name="city" required maxlength="100" placeholder="${th('sell.cityPlaceholder')}" value="${escapeHtml(listing?.city ?? '')}"/></label>
+            <label class="${ui.field}">${th('sell.country')}<input class="${ui.input}" name="country" required maxlength="100" placeholder="${th('sell.countryPlaceholder')}" value="${escapeHtml(listing?.country ?? '')}"/></label>
           </div>
-          <div class="${ui.row}"><button type="button" class="${ui.btn} ${ui.small}" data-use-location>${icon('locate')}Use my current location</button><span class="${ui.hint}" data-location-note>${listing && isValidCoordinates({ latitude: listing.latitude, longitude: listing.longitude }) ? 'Shown on the map as an approximate area.' : ''}</span></div>
-          <label class="${ui.field}">Delivery<select class="${ui.select}" name="deliveryMethod">${[['PICKUP', 'Local pickup only'], ['SHIPPING', 'Shipping only'], ['BOTH', 'Pickup or shipping']].map(([value, label]) => option(value, label, listing?.deliveryMethod ?? 'PICKUP')).join('')}</select></label>`)}
+          <div class="${ui.row}"><button type="button" class="${ui.btn} ${ui.small}" data-use-location>${icon('locate')}${th('sell.useLocation')}</button><span class="${ui.hint}" data-location-note>${listing && isValidCoordinates({ latitude: listing.latitude, longitude: listing.longitude }) ? th('sell.onMap') : ''}</span></div>
+          <label class="${ui.field}">${th('sell.delivery')}<select class="${ui.select}" name="deliveryMethod">${DELIVERY_METHODS.map((value) => option(value, t(`delivery.option.${value}`), listing?.deliveryMethod ?? 'PICKUP')).join('')}</select></label>`)}
         <div class="${ui.formFooter}">
           <p class="${ui.status}" data-status role="status" aria-live="polite"></p>
-          <div class="${ui.row}" style="margin-left:auto">
-            <button type="button" class="${ui.btn} ${ui.ghost}" data-cancel data-editor-text="cancel">Cancel</button>
-            <button type="submit" class="${ui.btn} ${ui.primary} ${ui.large}" data-editor-text="submit">${listing ? 'Save changes' : 'Publish listing'}</button>
+          <div class="${ui.row}" style="margin-inline-start:auto">
+            <button type="button" class="${ui.btn} ${ui.ghost}" data-cancel data-editor-text="cancel">${th('common.cancel')}</button>
+            <button type="submit" class="${ui.btn} ${ui.primary} ${ui.large}" ${listing ? '' : 'data-editor-text="submit"'}>${th(listing ? 'sell.saveChanges' : 'sell.publish')}</button>
           </div>
         </div>
       </form>
@@ -125,11 +137,11 @@ class AddListingWidget extends HTMLElement {
       const children = subcategoriesOf(categories, categorySelect.value), field = this.$('[data-subcategory-field]') as HTMLElement;
       field.hidden = children.length === 0;
       (this.$('[data-subcategory-select]') as HTMLSelectElement).innerHTML = children.length
-        ? option('', 'Choose a subcategory') + children.map((child) => option(child.slug, child.title, selected)).join('') : '';
+        ? option('', t('sell.chooseSubcategory')) + children.map((child) => option(child.slug, child.title, selected)).join('') : '';
     };
     renderSubcategories(listing?.subcategoryId);
     categorySelect.addEventListener('change', () => renderSubcategories());
-    this.setupDescriptionEditor();
+    void this.setupDescriptionEditor(richTextForEditor(listing?.description));
     this.$('[data-files]')?.addEventListener('change', (event) => this.addFiles(event.currentTarget as HTMLInputElement));
     this.$('[data-cancel]')?.addEventListener('click', () => go(listing ? listingUrl(listing) : PAGES.browse));
     this.$('[data-form]')?.addEventListener('submit', (event) => void this.submit(event));
@@ -138,67 +150,68 @@ class AddListingWidget extends HTMLElement {
     ['location', 'city', 'country'].forEach((name) => this.querySelector(`[name="${name}"]`)?.addEventListener('input', () => { this.gpsPosition = null; }));
   }
 
-  /** Toolbar formatting, toolbar state and clean pasting for the description editor. */
-  private setupDescriptionEditor() {
-    const editor = this.$('[data-description]');
-    if (!editor) return;
-    try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch { /* browser default */ }
-    const buttons = [...this.querySelectorAll<HTMLButtonElement>('[data-format]')];
-    const syncToolbar = () => buttons.forEach((button) => {
-      let active = false;
-      try { active = editor.contains(document.getSelection()?.anchorNode ?? null) && document.queryCommandState(button.dataset.format ?? ''); } catch { /* unsupported */ }
-      button.setAttribute('aria-pressed', String(active));
+  /** Mounts the Tiptap description editor and its toolbar; loaded on demand to keep the widget light. */
+  private async setupDescriptionEditor(content: string) {
+    this.destroyDescriptionEditor();
+    const mount = this.$('[data-description]'), toolbar = this.$('[data-description-toolbar]');
+    if (!mount || !toolbar) return;
+    let editorModule: typeof import('../../../../lib/description-editor');
+    try { editorModule = await import('../../../../lib/description-editor'); } catch (error) {
+      console.error('Unable to load the description editor', error);
+      return this.setStatus(t('sell.editorFailed'), 'error');
+    }
+    // The form may have been re-rendered while the editor loaded.
+    if (!mount.isConnected) return;
+    const { DESCRIPTION_TOOLS, createDescriptionEditor } = editorModule;
+    toolbar.innerHTML = DESCRIPTION_TOOLS.map((tool) => `<button type="button" class="${ui.richButton}" data-tool="${tool.id}" aria-label="${escapeHtml(tool.label)}" title="${escapeHtml(tool.label)}" aria-pressed="false">${tool.glyph}</button>`).join('');
+    const buttons = [...toolbar.querySelectorAll<HTMLButtonElement>('[data-tool]')];
+    mount.innerHTML = '';
+    const editor = createDescriptionEditor({
+      element: mount, content, className: ui.richContent, labelledBy: 'listing-description-label',
+      placeholder: t('sell.descriptionPlaceholder'),
+      onStateChange: (current) => buttons.forEach((button) => {
+        const tool = DESCRIPTION_TOOLS.find((item) => item.id === button.dataset.tool);
+        button.setAttribute('aria-pressed', String(Boolean(tool?.isActive(current))));
+      }),
     });
+    this.descriptionEditor = editor;
     buttons.forEach((button) => {
-      // Keep the text selection in the editor while clicking the toolbar.
       button.addEventListener('mousedown', (event) => event.preventDefault());
-      button.addEventListener('click', () => { editor.focus(); document.execCommand(button.dataset.format ?? '', false); syncToolbar(); });
-    });
-    editor.addEventListener('keyup', syncToolbar);
-    editor.addEventListener('mouseup', syncToolbar);
-    editor.addEventListener('focus', syncToolbar);
-    // Pasted content keeps its basic formatting only (no fonts, colors, links or scripts).
-    editor.addEventListener('paste', (event) => {
-      const clipboard = event.clipboardData;
-      if (!clipboard) return;
-      event.preventDefault();
-      const html = clipboard.getData('text/html');
-      if (html) document.execCommand('insertHTML', false, sanitizeRichText(html));
-      else document.execCommand('insertText', false, clipboard.getData('text/plain'));
+      button.addEventListener('click', () => DESCRIPTION_TOOLS.find((tool) => tool.id === button.dataset.tool)?.run(editor));
     });
   }
 
   /** Seller application: the form (new or rejected applicants) or the under-review state. */
   private renderApplication(root: HTMLElement, access: SellerAccess) {
     if (access.status === 'PENDING') {
-      root.innerHTML = `<div class="${ui.narrow} ${ui.card}">${emptyState('Your application is being reviewed',
-        'Thanks for applying to sell. We’ll email you as soon as the marketplace team has reviewed it.', 'clock',
-        `<button type="button" class="${ui.btn}" data-browse>Browse the marketplace</button>`)}</div>`;
+      root.innerHTML = `<div class="${ui.narrow} ${ui.card}">${emptyState(t('apply.pendingTitle'),
+        th('apply.pendingMessage'), 'clock',
+        `<button type="button" class="${ui.btn}" data-browse>${th('detail.browseCta')}</button>`)}</div>`;
       this.$('[data-browse]')?.addEventListener('click', () => go(PAGES.browse));
       return;
     }
     const rejected = access.status === 'REJECTED', saved = access.application;
     const value = (key: keyof VendorApplicationInput) => escapeHtml(saved?.[key] ?? '');
     root.innerHTML = `<div class="${ui.narrow}">
-      <div class="${ui.pageHead}"><div class="${ui.stackSm}"><span class="${ui.eyebrow}">${icon('store')} Become a seller</span>
-        <h1 class="${ui.title}">${rejected ? 'Update your seller application' : 'Apply to sell'}</h1>
-        <p class="${ui.lead}">Tell us about what you sell. The marketplace team reviews every application before new sellers can post listings.</p></div></div>
-      ${rejected ? `<div class="${ui.trust}" role="alert" style="margin-bottom:16px">${icon('flag')}<div><strong>Your last application was not approved.</strong>${access.feedback ? `<br>Feedback: ${escapeHtml(access.feedback)}` : ''}<br>Update the details below and submit again.</div></div>` : ''}
+      <div class="${ui.pageHead}"><div class="${ui.stackSm}"><span class="${ui.eyebrow}">${icon('store')} ${th('apply.eyebrow')}</span>
+        <h1 class="${ui.title}">${th(rejected ? 'apply.updateTitle' : 'apply.title')}</h1>
+        <p class="${ui.lead}">${th('apply.intro')}</p></div></div>
+      ${rejected ? `<div class="${ui.trust}" role="alert" style="margin-bottom:16px">${icon('flag')}<div><strong>${th('apply.notApproved')}</strong>${access.feedback ? `<br>${th('apply.feedback', { feedback: access.feedback })}` : ''}<br>${th('apply.resubmitHint')}</div></div>` : ''}
       <form class="${ui.card}" data-apply novalidate>
         <section class="${ui.formSection}">
           <div class="${ui.formGrid}">
-            <label class="${ui.field}">Business or seller name<input class="${ui.input}" name="businessName" required maxlength="${VENDOR_LIMITS.businessName}" value="${value('businessName')}"/></label>
-            <label class="${ui.field}">City<input class="${ui.input}" name="city" required maxlength="${VENDOR_LIMITS.city}" placeholder="e.g. Lagos" value="${value('city')}"/></label>
+            <label class="${ui.field}">${th('apply.businessName')}<input class="${ui.input}" name="businessName" required maxlength="${VENDOR_LIMITS.businessName}" value="${value('businessName')}"/></label>
+            <label class="${ui.field}">${th('sell.city')}<input class="${ui.input}" name="city" required maxlength="${VENDOR_LIMITS.city}" placeholder="${th('apply.cityPlaceholder')}" value="${value('city')}"/></label>
           </div>
           <div class="${ui.formGrid}">
-            <label class="${ui.field}">Phone <span class="${ui.hint}">Optional</span><input class="${ui.input}" name="phone" type="tel" maxlength="${VENDOR_LIMITS.phone}" value="${value('phone')}"/></label>
-            <label class="${ui.field}">Website or social link <span class="${ui.hint}">Optional</span><input class="${ui.input}" name="website" type="url" maxlength="${VENDOR_LIMITS.website}" placeholder="https://" value="${value('website')}"/></label>
+            <label class="${ui.field}">${th('apply.phone')} <span class="${ui.hint}">${th('common.optional')}</span><input class="${ui.input}" name="phone" type="tel" maxlength="${VENDOR_LIMITS.phone}" value="${value('phone')}"/></label>
+            <label class="${ui.field}">${th('apply.website')} <span class="${ui.hint}">${th('common.optional')}</span><input class="${ui.input}" name="website" type="url" maxlength="${VENDOR_LIMITS.website}" placeholder="https://" value="${value('website')}"/></label>
           </div>
-          <label class="${ui.field}">What do you plan to sell?<textarea class="${ui.textarea}" name="about" required maxlength="${VENDOR_LIMITS.about}" placeholder="The kinds of items, where they come from, and roughly how many you expect to list.">${value('about')}</textarea></label>
+          <label class="${ui.field}">${th('apply.about')}<textarea class="${ui.textarea}" name="about" required maxlength="${VENDOR_LIMITS.about}" placeholder="${th('apply.aboutPlaceholder')}">${value('about')}</textarea></label>
         </section>
         <div class="${ui.formFooter}">
           <p class="${ui.status}" data-status role="status" aria-live="polite"></p>
-          <button type="submit" class="${ui.btn} ${ui.primary} ${ui.large}" style="margin-left:auto">${rejected ? 'Resubmit application' : 'Submit application'}</button>
+          <button type="submit" class="${ui.btn} ${ui.primary} ${ui.large}" style="margin-inline-start:auto">${th(rejected ? 'apply.resubmit' : 'apply.submit')}</button>
         </div>
       </form>
     </div>`;
@@ -209,10 +222,10 @@ class AddListingWidget extends HTMLElement {
       const data = new FormData(form);
       const input = Object.fromEntries(['businessName', 'phone', 'city', 'website', 'about'].map((key) => [key, String(data.get(key) ?? '').trim()])) as unknown as VendorApplicationInput;
       const invalid = validateVendorApplication(input);
-      if (invalid) { this.setStatus(invalid, 'error'); return; }
+      if (invalid) { this.setStatus(t(invalid), 'error'); return; }
       const button = form.querySelector<HTMLButtonElement>('[type="submit"]');
       if (button) button.disabled = true;
-      this.setStatus('Submitting…');
+      this.setStatus(t('common.submitting'));
       try {
         const next = await api<SellerAccess>('/api/vendor-application', { method: 'POST', body: input });
         this.renderApplication(root, next);
@@ -225,10 +238,10 @@ class AddListingWidget extends HTMLElement {
 
   private async useCurrentLocation() {
     const note = this.$('[data-location-note]');
-    if (note) note.textContent = 'Finding your location…';
+    if (note) note.textContent = t('browse.findingYou');
     try {
       this.gpsPosition = await currentPosition();
-      if (note) note.textContent = '✓ Using your current location (shown as an approximate area).';
+      if (note) note.textContent = `✓ ${t('sell.usingLocation')}`;
     } catch (error) { if (note) note.textContent = errorMessage(error); }
   }
 
@@ -242,7 +255,7 @@ class AddListingWidget extends HTMLElement {
     const addressChanged = !previous || previous.location !== details.location || previous.city !== details.city || previous.country !== details.country;
     const hadCoordinates = isValidCoordinates({ latitude: previous?.latitude, longitude: previous?.longitude });
     if (!addressChanged && hadCoordinates) return {};
-    this.setStatus('Locating your area…');
+    this.setStatus(t('sell.locating'));
     try {
       const place = await geocode(`${details.location}, ${details.country}`) ?? await geocode(`${details.city}, ${details.country}`);
       if (place) return { latitude: place.latitude, longitude: place.longitude };
@@ -254,9 +267,9 @@ class AddListingWidget extends HTMLElement {
     const files = Array.from(input.files ?? []);
     input.value = '';
     const invalid = files.find((file) => !file.type.startsWith('image/') || file.size > maxListingImageSize);
-    if (invalid) return this.setStatus(`${invalid.name} must be an image smaller than 100 MB.`, 'error');
+    if (invalid) return this.setStatus(t('sell.fileInvalid', { name: invalid.name }), 'error');
     const room = maxListingImages - this.photos.length;
-    if (files.length > room) this.setStatus(`Only ${maxListingImages} photos are allowed; extra photos were skipped.`, 'error');
+    if (files.length > room) this.setStatus(t('sell.tooManyPhotos', { max: maxListingImages }), 'error');
     else this.setStatus('');
     this.photos.push(...files.slice(0, Math.max(room, 0)).map((file) => ({ url: URL.createObjectURL(file), file })));
     this.renderPreviews();
@@ -265,15 +278,13 @@ class AddListingWidget extends HTMLElement {
   private renderPreviews() {
     const container = this.$('[data-previews]');
     if (!container) return;
-    container.innerHTML = this.photos.map((photo, index) => `<div class="${ui.preview}"><img src="${escapeHtml(photo.url)}" alt="Photo ${index + 1}"/>${index === 0 ? `<span class="${ui.coverTag}">Cover</span>` : ''}<button type="button" data-remove="${index}" aria-label="Remove photo ${index + 1}">${icon('x')}</button></div>`).join('');
+    container.innerHTML = this.photos.map((photo, index) => `<div class="${ui.preview}"><img src="${escapeHtml(photo.url)}" alt="${th('common.photoNumber', { number: index + 1 })}"/>${index === 0 ? `<span class="${ui.coverTag}">${th('sell.cover')}</span>` : ''}<button type="button" data-remove="${index}" aria-label="${th('sell.removePhotoNumber', { number: index + 1 })}">${icon('x')}</button></div>`).join('');
     container.querySelectorAll<HTMLButtonElement>('[data-remove]').forEach((button) => button.addEventListener('click', async () => {
       const index = Number(button.dataset.remove);
       const confirmed = await confirmDialog(this.querySelector('[data-widget-root]') ?? this, {
-        title: 'Remove this photo?',
-        message: index === 0 && this.photos.length > 1
-          ? 'This is your cover photo. The next photo will become the cover.'
-          : 'The photo will be removed from this listing.',
-        confirmLabel: 'Remove photo',
+        title: t('sell.removePhotoTitle'),
+        message: t(index === 0 && this.photos.length > 1 ? 'sell.removeCoverMessage' : 'sell.removePhotoMessage'),
+        confirmLabel: t('sell.removePhoto'),
       });
       if (!confirmed) return;
       const [removed] = this.photos.splice(index, 1);
@@ -285,36 +296,36 @@ class AddListingWidget extends HTMLElement {
   private async submit(event: Event) {
     event.preventDefault();
     const form = event.currentTarget as HTMLFormElement, data = new FormData(form), button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
-    if (!this.photos.length) return this.setStatus('Add at least one photo.', 'error');
+    if (!this.photos.length) return this.setStatus(t('sell.photoRequired'), 'error');
     const city = String(data.get('city') ?? '').trim(), area = String(data.get('location') ?? '').trim();
     const details = listingDetailsSchema.safeParse({
-      title: String(data.get('title') ?? ''), description: this.$('[data-description]')?.innerHTML ?? '', price: Number(data.get('price')),
+      title: String(data.get('title') ?? ''), description: this.descriptionEditor && !this.descriptionEditor.isEmpty ? this.descriptionEditor.getHTML() : '', price: Number(data.get('price')),
       categoryId: String(data.get('categoryId') ?? ''), subcategoryId: String(data.get('subcategoryId') ?? ''), condition: String(data.get('condition') ?? 'GOOD'),
       deliveryMethod: String(data.get('deliveryMethod') ?? 'PICKUP'), location: area ? `${area}, ${city}` : city, city, country: String(data.get('country') ?? ''),
     });
     if (!details.success) {
       const issue = details.error.issues[0];
-      const labels: Record<string, string> = { title: 'Item name', description: 'Description', price: 'Price', categoryId: 'Category', condition: 'Condition', location: 'Location', city: 'City', country: 'Country' };
       const field = String(issue?.path[0] ?? '');
-      const message = field === 'price' ? 'Enter a price of 0 or more' : issue?.message;
-      return this.setStatus(message ? `${labels[field] ?? 'Check this field'}: ${message}` : 'Check the listing details.', 'error');
+      const message = field === 'price' ? t('validation.price') : issue?.message ? translateKey(issue.message) : '';
+      const label = FIELD_LABELS[field] ? t(FIELD_LABELS[field]) : t('sell.checkField');
+      return this.setStatus(message ? t('form.fieldError', { field: label, message }) : t('sell.checkDetails'), 'error');
     }
     if (button) button.disabled = true;
     try {
       const newFiles = this.photos.filter((photo) => photo.file).map((photo) => photo.file as File);
-      const uploaded = newFiles.length ? await uploadListingImages(newFiles, (progress) => this.setStatus(`Uploading photos: ${progress}%`)) : [];
+      const uploaded = newFiles.length ? await uploadListingImages(newFiles, (progress) => this.setStatus(t('sell.uploading', { progress }))) : [];
       let next = 0;
       const images = this.photos.map((photo) => (photo.file ? uploaded[next++] : photo.url));
       const payload = { ...listingInputSchema.parse({ ...details.data, images, coverImage: images[0] }), ...await this.resolveCoordinates(details.data) };
-      this.setStatus(this.editing ? 'Saving…' : 'Publishing…');
+      this.setStatus(t(this.editing ? 'sell.saving' : 'sell.publishing'));
       const result = this.editing
         ? await api<{ listing: { _id: string } }>(`/api/listings/${encodeURIComponent(this.editing._id)}`, { method: 'PATCH', body: payload })
         : await api<{ listing: { _id: string } }>('/api/listings', { method: 'POST', body: payload });
-      this.setStatus(this.editing ? 'Changes saved.' : 'Listing published!', 'success');
+      this.setStatus(t(this.editing ? 'sell.changesSaved' : 'sell.published'), 'success');
       go(listingUrl(result.listing));
     } catch (error) {
       if (error instanceof ApiClientError && error.needsSignIn) await promptSignIn();
-      this.setStatus(errorMessage(error, 'Unable to save the listing.'), 'error');
+      this.setStatus(errorMessage(error, t('sell.saveFailed')), 'error');
     } finally { if (button) button.disabled = false; }
   }
 }

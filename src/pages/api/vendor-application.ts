@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { auth } from '@wix/essentials';
 import { members } from '@wix/members';
-import { COLLECTIONS, HttpError, assertMemberActive, cleanText, currentMember, elevatedInsert, handleError, json, patchFields, readJson } from '../../lib/server';
+import { COLLECTIONS, HttpError, assertMemberActive, cleanText, currentMember, elevatedInsert, handleError, json, patchFields, readJson, apiError, serverTranslator } from '../../lib/server';
 import { getSellerAccess, getVendorApplication } from '../../lib/vendor-server';
 import { VENDOR_LIMITS, validateVendorApplication, type VendorApplicationInput } from '../../lib/vendor';
 import { emailSiteOwner } from '../../lib/owner-email-server';
@@ -30,11 +30,11 @@ export const POST: APIRoute = async ({ request }) => {
       city: cleanText(body.city, VENDOR_LIMITS.city), website: cleanText(body.website, VENDOR_LIMITS.website), about: cleanText(body.about, VENDOR_LIMITS.about),
     };
     const invalid = validateVendorApplication(input);
-    if (invalid) return json({ error: invalid }, 400);
+    if (invalid) return apiError(400, invalid);
 
     const access = await getSellerAccess(member.id);
-    if (access.status === 'APPROVED') throw new HttpError(409, 'You are already approved to sell');
-    if (access.status === 'PENDING') throw new HttpError(409, 'Your application is already being reviewed');
+    if (access.status === 'APPROVED') throw new HttpError(409, 'api.alreadyApproved');
+    if (access.status === 'PENDING') throw new HttpError(409, 'api.applicationInReview');
 
     const email = await elevatedGetMember(member.id, { fieldsets: ['FULL'] }).then((full) => full.loginEmail ?? '').catch(() => '');
     const now = new Date();
@@ -43,16 +43,19 @@ export const POST: APIRoute = async ({ request }) => {
     if (existing) await patchFields(COLLECTIONS.vendorApplications, existing._id, fields);
     else await elevatedInsert(COLLECTIONS.vendorApplications, { memberId: member.id, ...fields });
 
-    runInBackground('Email site owner about seller application', () => emailSiteOwner({
-      kind: 'VENDOR_APPLICATION',
-      subject: `${existing ? 'Updated' : 'New'} seller application: ${input.businessName}`,
-      heading: existing ? `${input.businessName} resubmitted their seller application` : `${input.businessName} applied to become a seller`,
-      rows: [
-        ['Business', input.businessName], ['Member', member.name], ['Email', email], ['Phone', input.phone],
-        ['City', input.city], ['Website', input.website], ['What they sell', input.about],
-        ['Next step', 'Approve or reject it in your site dashboard: Marketplace → Seller applications.'],
-      ],
-    }));
+    runInBackground('Email site owner about seller application', async () => {
+      const { t } = await serverTranslator(), name = { name: input.businessName };
+      await emailSiteOwner({
+        kind: 'VENDOR_APPLICATION',
+        subject: t(existing ? 'ownerEmail.subjectUpdated' : 'ownerEmail.subjectNew', name),
+        heading: t(existing ? 'ownerEmail.headingUpdated' : 'ownerEmail.headingNew', name),
+        rows: [
+          [t('ownerEmail.business'), input.businessName], [t('common.member'), member.name], [t('ownerEmail.email'), email], [t('apply.phone'), input.phone],
+          [t('sell.city'), input.city], [t('ownerEmail.website'), input.website], [t('ownerEmail.whatTheySell'), input.about],
+          [t('ownerEmail.nextStep'), t('ownerEmail.nextStepValue')],
+        ],
+      });
+    });
 
     return json(await getSellerAccess(member.id), existing ? 200 : 201);
   } catch (error) { return handleError(error); }

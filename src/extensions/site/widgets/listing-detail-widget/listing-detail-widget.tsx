@@ -1,7 +1,7 @@
 import ui from '../../../../lib/marketplace-ui.module.css';
-import { applyWidgetEditorSettings, EDITOR_ATTRIBUTES, EDITOR_COPY_ATTRIBUTES } from '../../../../lib/widget-editor-settings';
+import { applyWidgetEditorSettings, customCopy, EDITOR_ATTRIBUTES, EDITOR_COPY_ATTRIBUTES } from '../../../../lib/widget-editor-settings';
 import {
-  CONDITION_LABELS, DELIVERY_LABELS, PAGES, type ListingSummary, accountUrl, api, errorMessage, escapeHtml, formatPrice, go,
+  conditionLabel, deliveryLabel, PAGES, type ListingSummary, accountUrl, api, errorMessage, escapeHtml, formatPrice, go,
   formatDistance, loadCategories, loadSearchArea, mapEmbedUrl, pageId, pageUrl, queryParam, routeLinksThroughWix, sellerUrl, timeAgo, withSignIn,
 } from '../../../../lib/site-client';
 import { distanceKm, isValidCoordinates } from '../../../../lib/geo';
@@ -9,6 +9,8 @@ import { avatar, bindTiles, emptyState, listingTile, loadSavedIds, statusPill } 
 import { icon } from '../../../../lib/icons';
 import { richTextToHtml } from '../../../../lib/rich-text';
 import { location } from '@wix/site-location';
+import { formatNumber, t, th } from '../../../../lib/i18n';
+import { loadSiteLanguage } from '../../../../lib/i18n/site';
 
 type Listing = ListingSummary & {
   description?: string; categoryId?: string; subcategoryId?: string; condition?: string; deliveryMethod?: string; location?: string; country?: string;
@@ -18,8 +20,8 @@ type Listing = ListingSummary & {
 type ListingResponse = { listing: Listing; isOwner: boolean; viewerId: string | null };
 type SellerResponse = { profile: { displayName: string; photo: string; ratingAverage: number | null; ratingCount: number; memberSince: string | null; soldCount: number } };
 
-const QUICK_MESSAGES = ['Hi, is this still available?', 'Is the price negotiable?', 'When can I pick it up?', "I'm interested in this item."];
-const REPORT_REASONS: [string, string][] = [['SCAM', 'Scam or fraud'], ['PROHIBITED_ITEM', 'Prohibited item'], ['MISLEADING', 'Misleading or inaccurate'], ['WRONG_CATEGORY', 'Wrong category'], ['DUPLICATE', 'Duplicate listing'], ['OFFENSIVE', 'Offensive content'], ['OTHER', 'Something else']];
+const QUICK_MESSAGES = ['detail.quick.available', 'detail.quick.negotiable', 'detail.quick.pickup', 'detail.quick.interested'] as const;
+const REPORT_REASONS = ['SCAM', 'PROHIBITED_ITEM', 'MISLEADING', 'WRONG_CATEGORY', 'DUPLICATE', 'OFFENSIVE', 'OTHER'] as const;
 
 class ListingDetailWidget extends HTMLElement {
   static get observedAttributes() { return [...EDITOR_ATTRIBUTES, ...EDITOR_COPY_ATTRIBUTES]; }
@@ -42,17 +44,18 @@ class ListingDetailWidget extends HTMLElement {
   }
 
   async render() {
+    await loadSiteLanguage();
     this.innerHTML = `<section class="${ui.mpRoot}" data-widget-root><div class="${ui.inner} ${ui.detail}" aria-busy="true"><div class="${ui.skeleton}" style="aspect-ratio:4/3;border-radius:var(--mp-radius)"></div><div class="${ui.card} ${ui.pad} ${ui.stack}"><div class="${ui.skeleton}" style="height:28px;width:70%"></div><div class="${ui.skeleton}" style="height:34px;width:40%"></div><div class="${ui.skeleton}" style="height:120px"></div></div></div></section>`;
     applyWidgetEditorSettings(this);
     const root = this.firstElementChild as HTMLElement;
     // `?slug=` from current links; `?id=` (or /listing/<id>) from older ones.
     const listingId = (await queryParam('slug')) || await pageId('listing-detail');
-    if (!listingId) { root.innerHTML = `<div class="${ui.card}" role="alert">${emptyState('No listing selected', 'Open a listing from the marketplace to see it here.', 'tag', `<a class="${ui.btn} ${ui.primary}" href="${PAGES.browse}">Browse the marketplace</a>`)}</div>`; return; }
+    if (!listingId) { root.innerHTML = `<div class="${ui.card}" role="alert">${emptyState(t('detail.noneSelectedTitle'), th('detail.noneSelectedMessage'), 'tag', `<a class="${ui.btn} ${ui.primary}" href="${PAGES.browse}">${th('detail.browseCta')}</a>`)}</div>`; return; }
 
     let data: ListingResponse;
     try { data = await api<ListingResponse>(`/api/listings/${encodeURIComponent(listingId)}`); }
     catch (error) {
-      root.innerHTML = `<div class="${ui.card}" role="alert">${emptyState('Listing unavailable', escapeHtml(errorMessage(error, 'This listing is unavailable.')), 'tag', `<a class="${ui.btn} ${ui.primary}" href="${PAGES.browse}">Browse the marketplace</a>`)}</div>`;
+      root.innerHTML = `<div class="${ui.card}" role="alert">${emptyState(t('detail.unavailableTitle'), escapeHtml(errorMessage(error, t('detail.unavailable'))), 'tag', `<a class="${ui.btn} ${ui.primary}" href="${PAGES.browse}">${th('detail.browseCta')}</a>`)}</div>`;
       return;
     }
     const { listing, isOwner } = data;
@@ -65,19 +68,19 @@ class ListingDetailWidget extends HTMLElement {
     const where = listing.location || [listing.city, listing.country].filter(Boolean).join(', ');
 
     root.innerHTML = `<div class="${ui.inner}">
-      <a class="${ui.backLink}" href="${PAGES.browse}" data-back>${icon('back')}<span data-editor-text="back">Back to Marketplace</span></a>
+      <a class="${ui.backLink}" href="${PAGES.browse}" data-back>${icon('back')}<span data-editor-text="back">${th('common.backToMarketplace')}</span></a>
       <div class="${ui.detail}">
         <div class="${ui.stack}" style="gap:20px">
           <div class="${ui.gallery}">
-            ${images.length ? `<img class="${ui.mainImage}" data-main src="${escapeHtml(images[0])}" alt="${escapeHtml(listing.title ?? 'Listing photo')}"/>` : `<div class="${ui.mainImage}" style="display:grid;place-items:center;color:#94a3b8">${icon('image')} No photos</div>`}
-            ${images.length > 1 ? `<div class="${ui.thumbs}">${images.map((image, index) => `<button type="button" class="${ui.thumb}" data-thumb="${escapeHtml(image)}" aria-pressed="${index === 0}" aria-label="Photo ${index + 1}"><img src="${escapeHtml(image)}" alt="" loading="lazy"/></button>`).join('')}</div>` : ''}
+            ${images.length ? `<img class="${ui.mainImage}" data-main src="${escapeHtml(images[0])}" alt="${escapeHtml(listing.title ?? t('detail.photo'))}"/>` : `<div class="${ui.mainImage}" style="display:grid;place-items:center;color:#94a3b8">${icon('image')} ${th('detail.noPhotos')}</div>`}
+            ${images.length > 1 ? `<div class="${ui.thumbs}">${images.map((image, index) => `<button type="button" class="${ui.thumb}" data-thumb="${escapeHtml(image)}" aria-pressed="${index === 0}" aria-label="${th('common.photoNumber', { number: index + 1 })}"><img src="${escapeHtml(image)}" alt="" loading="lazy"/></button>`).join('')}</div>` : ''}
           </div>
           <div class="${ui.card} ${ui.pad} ${ui.stack}">
-            <h2 class="${ui.sectionTitle}">Details</h2>
+            <h2 class="${ui.sectionTitle}">${th('detail.details')}</h2>
             <dl class="${ui.specs}">
-              <div><dt>Condition</dt><dd>${escapeHtml(CONDITION_LABELS[listing.condition ?? ''] ?? 'Not specified')}</dd></div>
-              <div><dt>Category</dt><dd>${category ? `<a href="${PAGES.browse}?category=${encodeURIComponent(category.slug)}" data-nav>${escapeHtml(category.title)}</a>${subcategory ? ` › <a href="${PAGES.browse}?category=${encodeURIComponent(category.slug)}&subcategory=${encodeURIComponent(subcategory.slug)}" data-nav>${escapeHtml(subcategory.title)}</a>` : ''}` : escapeHtml(listing.categoryId ?? '—')}</dd></div>
-              <div><dt>Delivery</dt><dd>${escapeHtml(DELIVERY_LABELS[listing.deliveryMethod ?? 'PICKUP'] ?? 'Local pickup')}</dd></div>
+              <div><dt>${th('detail.condition')}</dt><dd>${escapeHtml(conditionLabel(listing.condition) || t('detail.notSpecified'))}</dd></div>
+              <div><dt>${th('detail.category')}</dt><dd>${category ? `<a href="${PAGES.browse}?category=${encodeURIComponent(category.slug)}" data-nav>${escapeHtml(category.title)}</a>${subcategory ? ` › <a href="${PAGES.browse}?category=${encodeURIComponent(category.slug)}&subcategory=${encodeURIComponent(subcategory.slug)}" data-nav>${escapeHtml(subcategory.title)}</a>` : ''}` : escapeHtml(listing.categoryId ?? '—')}</dd></div>
+              <div><dt>${th('detail.delivery')}</dt><dd>${escapeHtml(deliveryLabel(listing.deliveryMethod ?? 'PICKUP') || t('delivery.PICKUP'))}</dd></div>
             </dl>
             ${listing.description ? `<div class="${ui.description}">${richTextToHtml(listing.description)}</div>` : ''}
           </div>
@@ -87,26 +90,26 @@ class ListingDetailWidget extends HTMLElement {
           <div class="${ui.card} ${ui.padLg} ${ui.stack}">
             ${statusPill(listing) ? `<div class="${ui.row}">${statusPill(listing)}</div>` : ''}
             <div class="${ui.stackSm}">
-              <h1 class="${ui.title}">${escapeHtml(listing.title ?? 'Untitled listing')}</h1>
+              <h1 class="${ui.title}">${escapeHtml(listing.title ?? t('listing.untitled'))}</h1>
               <p class="${ui.price}">${escapeHtml(formatPrice(listing.price, listing.currency))}</p>
             </div>
-            <div class="${ui.metaLine}"><span>${icon('clock')}Listed ${escapeHtml(timeAgo(listing._createdDate))}</span>${where ? `<span>${icon('pin')}${escapeHtml(where)}</span>` : ''}</div>
+            <div class="${ui.metaLine}"><span>${icon('clock')}${th('detail.listed', { time: timeAgo(listing._createdDate) })}</span>${where ? `<span>${icon('pin')}${escapeHtml(where)}</span>` : ''}</div>
             <hr class="${ui.divider}"/>
             ${isOwner ? this.ownerPanel(listing) : this.buyerPanel(listing, available)}
             <p class="${ui.status}" data-feedback role="status" aria-live="polite"></p>
           </div>
           <div class="${ui.card} ${ui.pad} ${ui.stack}" data-seller data-editor-section="profile">
-            <span class="${ui.eyebrow}">Seller</span>
+            <span class="${ui.eyebrow}">${th('common.seller')}</span>
             <a class="${ui.sellerCard} ${ui.sellerLink}" href="${escapeHtml(sellerUrl(listing.sellerId ?? ''))}" data-nav>
-              ${avatar(listing.sellerName ?? 'Seller', listing.sellerPhoto)}
-              <span class="${ui.stackSm}" style="gap:2px;flex:1;min-width:0"><strong>${escapeHtml(listing.sellerName ?? 'Seller')}</strong><span class="${ui.muted}" data-seller-meta>View seller profile</span></span>
+              ${avatar(listing.sellerName ?? t('common.seller'), listing.sellerPhoto)}
+              <span class="${ui.stackSm}" style="gap:2px;flex:1;min-width:0"><strong>${escapeHtml(listing.sellerName ?? t('common.seller'))}</strong><span class="${ui.muted}" data-seller-meta>${th('detail.viewSeller')}</span></span>
               ${icon('next')}
             </a>
           </div>
-          ${isOwner ? '' : `<div class="${ui.trust}">${icon('shield')}<span>Meet in a public place, check the item before paying, and never send money in advance.</span></div>`}
+          ${isOwner ? '' : `<div class="${ui.trust}">${icon('shield')}<span>${th('detail.safety')}</span></div>`}
         </aside>
       </div>
-      <div class="${ui.sectionHead}" data-similar-title hidden><h2 class="${ui.sectionTitle}">Similar items</h2></div>
+      <div class="${ui.sectionHead}" data-similar-title hidden><h2 class="${ui.sectionTitle}">${th('detail.similar')}</h2></div>
       <div class="${ui.grid}" data-similar></div>
     </div>`;
 
@@ -122,9 +125,9 @@ class ListingDetailWidget extends HTMLElement {
     if (!isValidCoordinates(coordinates)) return '';
     const area = loadSearchArea(), away = area ? formatDistance(distanceKm(area, coordinates)) : '';
     return `<div class="${ui.card} ${ui.pad} ${ui.stack}">
-      <h2 class="${ui.sectionTitle}">Location</h2>
-      <iframe class="${ui.mapFrame}" title="Approximate location of ${escapeHtml(listing.title ?? 'the item')}" src="${escapeHtml(mapEmbedUrl(coordinates.latitude, coordinates.longitude))}" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
-      <p class="${ui.muted}">${icon('pin')} ${escapeHtml(where || 'Approximate area')}${away ? ` · ${escapeHtml(away)}` : ''} · Location is approximate. Map © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors</p>
+      <h2 class="${ui.sectionTitle}">${th('detail.location')}</h2>
+      <iframe class="${ui.mapFrame}" title="${th('detail.mapTitle', { title: listing.title ?? t('detail.theItem') })}" src="${escapeHtml(mapEmbedUrl(coordinates.latitude, coordinates.longitude))}" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+      <p class="${ui.muted}">${icon('pin')} ${escapeHtml(where || t('detail.approximateArea'))}${away ? ` · ${escapeHtml(away)}` : ''} · ${th('detail.mapNote', { link: { html: '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>' } })}</p>
     </div>`;
   }
 
@@ -132,43 +135,43 @@ class ListingDetailWidget extends HTMLElement {
     const isSaved = this.saved.has(listing._id);
     const messageBox = available ? `
       <div class="${ui.stack}" style="gap:10px">
-        <strong style="display:flex;align-items:center;gap:8px">${icon('message')} Message the seller</strong>
-        <div class="${ui.row}" style="gap:6px">${QUICK_MESSAGES.map((text) => `<button type="button" class="${ui.chip}" style="font-size:.8em;padding:6px 11px;box-shadow:none" data-quick="${escapeHtml(text)}">${escapeHtml(text)}</button>`).join('')}</div>
-        <textarea class="${ui.textarea}" data-message maxlength="2000" style="min-height:84px" aria-label="Message to seller">${escapeHtml(QUICK_MESSAGES[0])}</textarea>
-        <button type="button" class="${ui.btn} ${ui.primary} ${ui.block} ${ui.large}" data-editor-section="actions" data-send>${icon('send')}<span data-editor-text="contact-seller">Send message</span></button>
-      </div>` : `<div class="${ui.dialog}"><strong>${listing.status === 'SOLD' ? 'This item has been sold' : 'This listing is not available'}</strong><span class="${ui.muted}">Browse similar items below.</span></div>`;
+        <strong style="display:flex;align-items:center;gap:8px">${icon('message')} ${th('detail.messageSeller')}</strong>
+        <div class="${ui.row}" style="gap:6px">${QUICK_MESSAGES.map((key) => `<button type="button" class="${ui.chip}" style="font-size:.8em;padding:6px 11px;box-shadow:none" data-quick="${th(key)}">${th(key)}</button>`).join('')}</div>
+        <textarea class="${ui.textarea}" data-message maxlength="2000" style="min-height:84px" aria-label="${th('detail.messageLabel')}">${th(QUICK_MESSAGES[0])}</textarea>
+        <button type="button" class="${ui.btn} ${ui.primary} ${ui.block} ${ui.large}" data-editor-section="actions" data-send>${icon('send')}<span data-editor-text="contact-seller">${th('detail.sendMessage')}</span></button>
+      </div>` : `<div class="${ui.dialog}"><strong>${th(listing.status === 'SOLD' ? 'detail.sold' : 'detail.notAvailable')}</strong><span class="${ui.muted}">${th('detail.browseSimilar')}</span></div>`;
     return `${messageBox}
       <div class="${ui.row}" style="gap:6px">
-        <button type="button" class="${ui.btn} ${ui.small}" data-editor-section="actions" data-save aria-pressed="${isSaved}">${icon('heart')}<span data-save-label data-editor-text="save">${isSaved ? 'Saved' : 'Save'}</span></button>
-        <button type="button" class="${ui.btn} ${ui.small}" data-share>${icon('share')}Share</button>
-        <button type="button" class="${ui.btn} ${ui.small} ${ui.ghost}" data-editor-section="actions" data-report-toggle style="margin-left:auto">${icon('flag')}<span data-editor-text="report">Report</span></button>
+        <button type="button" class="${ui.btn} ${ui.small}" data-editor-section="actions" data-save aria-pressed="${isSaved}">${icon('heart')}<span data-save-label data-editor-text="save">${th(isSaved ? 'common.saved' : 'common.save')}</span></button>
+        <button type="button" class="${ui.btn} ${ui.small}" data-share>${icon('share')}${th('common.share')}</button>
+        <button type="button" class="${ui.btn} ${ui.small} ${ui.ghost}" data-editor-section="actions" data-report-toggle style="margin-inline-start:auto">${icon('flag')}<span data-editor-text="report">${th('common.report')}</span></button>
       </div>
       <form class="${ui.dialog}" data-report hidden>
-        <strong>Why are you reporting this listing?</strong>
-        <select class="${ui.select}" name="reason" required><option value="">Choose a reason</option>${REPORT_REASONS.map(([value, label]) => `<option value="${value}">${label}</option>`).join('')}</select>
-        <textarea class="${ui.textarea}" name="description" maxlength="1000" placeholder="Anything else we should know? (optional)" style="min-height:72px"></textarea>
-        <div class="${ui.row}"><button type="submit" class="${ui.btn} ${ui.primary} ${ui.small}">Submit report</button><button type="button" class="${ui.btn} ${ui.small} ${ui.ghost}" data-report-cancel>Cancel</button></div>
+        <strong>${th('detail.reportTitle')}</strong>
+        <select class="${ui.select}" name="reason" required><option value="">${th('detail.chooseReason')}</option>${REPORT_REASONS.map((reason) => `<option value="${reason}">${th(`report.reason.${reason}`)}</option>`).join('')}</select>
+        <textarea class="${ui.textarea}" name="description" maxlength="1000" placeholder="${th('detail.reportDetails')}" style="min-height:72px"></textarea>
+        <div class="${ui.row}"><button type="submit" class="${ui.btn} ${ui.primary} ${ui.small}">${th('detail.submitReport')}</button><button type="button" class="${ui.btn} ${ui.small} ${ui.ghost}" data-report-cancel>${th('common.cancel')}</button></div>
       </form>`;
   }
 
   private ownerPanel(listing: Listing): string {
     const live = listing.status === 'ACTIVE';
-    const note = listing.status === 'PENDING' ? 'Your listing is being reviewed and will appear in the marketplace once approved.'
-      : listing.status === 'REJECTED' ? `This listing was not approved${listing.rejectionReason ? `: ${escapeHtml(listing.rejectionReason)}` : ''}. Edit it to resubmit.` : '';
+    const note = listing.status === 'PENDING' ? th('detail.ownerReviewNote')
+      : listing.status === 'REJECTED' ? (listing.rejectionReason ? th('detail.ownerRejectedReason', { reason: listing.rejectionReason }) : th('detail.ownerRejected')) : '';
     return `<div class="${ui.dialog}">
-        <strong style="display:flex;align-items:center;gap:8px">${icon('tag')} This is your listing</strong>
+        <strong style="display:flex;align-items:center;gap:8px">${icon('tag')} ${th('detail.yourListing')}</strong>
         ${note ? `<p class="${ui.muted}">${note}</p>` : ''}
-        <div class="${ui.metaLine}"><span>${icon('eye')}${listing.views ?? 0} views</span><span>${icon('heart')}${listing.favoriteCount ?? 0} saves</span><span>${icon('message')}${listing.messageCount ?? 0} chats</span></div>
+        <div class="${ui.metaLine}"><span>${icon('eye')}${th('stats.views', { count: listing.views ?? 0 })}</span><span>${icon('heart')}${th('stats.saves', { count: listing.favoriteCount ?? 0 })}</span><span>${icon('message')}${th('stats.chats', { count: listing.messageCount ?? 0 })}</span></div>
       </div>
       <div class="${ui.row}" style="gap:6px">
-        ${live ? `<button type="button" class="${ui.btn} ${ui.primary}" data-action="MARK_SOLD">${icon('check')}Mark as sold</button>` : ''}
-        ${live && !listing.salePending ? `<button type="button" class="${ui.btn}" data-action="MARK_SALE_PENDING">Mark as pending</button>` : ''}
-        ${listing.status === 'SOLD' || listing.salePending ? `<button type="button" class="${ui.btn}" data-action="MARK_AVAILABLE">Mark as available</button>` : ''}
+        ${live ? `<button type="button" class="${ui.btn} ${ui.primary}" data-action="MARK_SOLD">${icon('check')}${th('owner.markSold')}</button>` : ''}
+        ${live && !listing.salePending ? `<button type="button" class="${ui.btn}" data-action="MARK_SALE_PENDING">${th('owner.markPending')}</button>` : ''}
+        ${listing.status === 'SOLD' || listing.salePending ? `<button type="button" class="${ui.btn}" data-action="MARK_AVAILABLE">${th('owner.markAvailable')}</button>` : ''}
       </div>
       <div class="${ui.row}" style="gap:6px">
-        <button type="button" class="${ui.btn} ${ui.small}" data-edit>${icon('edit')}Edit</button>
-        <button type="button" class="${ui.btn} ${ui.small}" data-manage>${icon('grid')}All your listings</button>
-        <button type="button" class="${ui.btn} ${ui.small}" data-share>${icon('share')}Share</button>
+        <button type="button" class="${ui.btn} ${ui.small}" data-edit>${icon('edit')}${th('common.edit')}</button>
+        <button type="button" class="${ui.btn} ${ui.small}" data-manage>${icon('grid')}${th('detail.allYourListings')}</button>
+        <button type="button" class="${ui.btn} ${ui.small}" data-share>${icon('share')}${th('common.share')}</button>
       </div>`;
   }
 
@@ -181,10 +184,10 @@ class ListingDetailWidget extends HTMLElement {
       this.querySelectorAll('[data-thumb]').forEach((other) => other.setAttribute('aria-pressed', String(other === thumb)));
     }));
     this.$('[data-share]')?.addEventListener('click', async () => {
-      const url = await pageUrl(), title = listing.title ?? 'Marketplace listing';
+      const url = await pageUrl(), title = listing.title ?? t('detail.shareTitle');
       try {
-        if (navigator.share) await navigator.share({ title, text: `${title} – ${formatPrice(listing.price, listing.currency)}`, url });
-        else { await navigator.clipboard.writeText(url); this.setStatus('Link copied to clipboard.', 'success'); }
+        if (navigator.share) await navigator.share({ title, text: t('detail.shareText', { title, price: formatPrice(listing.price, listing.currency) }), url });
+        else { await navigator.clipboard.writeText(url); this.setStatus(t('detail.linkCopied'), 'success'); }
       } catch { /* the visitor closed the share sheet */ }
     });
   }
@@ -194,13 +197,13 @@ class ListingDetailWidget extends HTMLElement {
     this.querySelectorAll<HTMLButtonElement>('[data-quick]').forEach((chip) => chip.addEventListener('click', () => { if (textarea) { textarea.value = chip.dataset.quick ?? ''; textarea.focus(); } }));
     this.$('[data-send]')?.addEventListener('click', async (event) => {
       const button = event.currentTarget as HTMLButtonElement, message = textarea?.value.trim() ?? '';
-      if (!message) return this.setStatus('Write a message first.', 'error');
+      if (!message) return this.setStatus(t('detail.writeFirst'), 'error');
       button.disabled = true;
       try {
         const data = await withSignIn(() => api<{ conversation: { _id: string } }>('/api/conversations', { method: 'POST', body: { listingId: listing._id, message } }));
-        this.setStatus('Message sent! Opening your inbox…', 'success');
+        this.setStatus(t('detail.messageSent'), 'success');
         go(accountUrl('inbox', data.conversation._id));
-      } catch (error) { this.setStatus(errorMessage(error, 'Unable to message the seller.'), 'error'); button.disabled = false; }
+      } catch (error) { this.setStatus(errorMessage(error, t('detail.messageFailed')), 'error'); button.disabled = false; }
     });
 
     const saveButton = this.$('[data-save]') as HTMLButtonElement | null;
@@ -211,9 +214,9 @@ class ListingDetailWidget extends HTMLElement {
         await withSignIn(() => api('/api/favorites', { method: wasSaved ? 'DELETE' : 'POST', body: { listingId: listing._id } }));
         if (wasSaved) this.saved.delete(listing._id); else this.saved.add(listing._id);
         const label = saveButton.querySelector('[data-save-label]');
-        if (label) label.textContent = this.getAttribute('editor-copy-save') || (wasSaved ? 'Save' : 'Saved');
+        if (label) label.textContent = customCopy(this, 'editor-copy-save') || t(wasSaved ? 'common.save' : 'common.saved');
         saveButton.setAttribute('aria-pressed', String(!wasSaved));
-      } catch (error) { this.setStatus(errorMessage(error, 'Unable to update saved items.'), 'error'); }
+      } catch (error) { this.setStatus(errorMessage(error, t('error.savedItems')), 'error'); }
       finally { saveButton.disabled = false; }
     });
 
@@ -226,8 +229,8 @@ class ListingDetailWidget extends HTMLElement {
       try {
         await withSignIn(() => api('/api/reports', { method: 'POST', body: { listingId: listing._id, reason: form.get('reason'), description: form.get('description') } }));
         reportForm.hidden = true; reportForm.reset();
-        this.setStatus('Thanks — our team will review this listing.', 'success');
-      } catch (error) { this.setStatus(errorMessage(error, 'Unable to send your report.'), 'error'); }
+        this.setStatus(t('detail.reportThanks'), 'success');
+      } catch (error) { this.setStatus(errorMessage(error, t('detail.reportFailed')), 'error'); }
     });
   }
 
@@ -235,7 +238,7 @@ class ListingDetailWidget extends HTMLElement {
     this.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((button) => button.addEventListener('click', async () => {
       button.disabled = true;
       try { await api(`/api/listings/${encodeURIComponent(listing._id)}`, { method: 'PATCH', body: { action: button.dataset.action } }); await this.render(); }
-      catch (error) { this.setStatus(errorMessage(error, 'Unable to update the listing.'), 'error'); button.disabled = false; }
+      catch (error) { this.setStatus(errorMessage(error, t('error.updateListing')), 'error'); button.disabled = false; }
     }));
     this.$('[data-edit]')?.addEventListener('click', () => go(`${PAGES.sell}?edit=${encodeURIComponent(listing._id)}`));
     this.$('[data-manage]')?.addEventListener('click', () => go(accountUrl('selling')));
@@ -248,9 +251,9 @@ class ListingDetailWidget extends HTMLElement {
       const meta = this.$('[data-seller-meta]');
       if (!meta) return;
       const parts = [
-        profile.ratingCount ? `<span class="${ui.stars}">★</span> ${profile.ratingAverage} (${profile.ratingCount})` : 'No ratings yet',
-        profile.memberSince ? `Joined ${new Date(profile.memberSince).getFullYear()}` : '',
-        profile.soldCount ? `${profile.soldCount} sold` : '',
+        profile.ratingCount ? `<span class="${ui.stars}">★</span> ${th('seller.ratingSummary', { rating: formatNumber(profile.ratingAverage ?? 0, { maximumFractionDigits: 1 }), count: profile.ratingCount })}` : th('seller.noRatings'),
+        profile.memberSince ? th('seller.joined', { year: String(new Date(profile.memberSince).getFullYear()) }) : '',
+        profile.soldCount ? th('seller.soldCount', { count: profile.soldCount }) : '',
       ].filter(Boolean);
       meta.innerHTML = parts.join(' · ');
     } catch { /* seller summary is optional */ }

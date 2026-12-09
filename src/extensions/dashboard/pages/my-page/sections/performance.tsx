@@ -3,6 +3,7 @@ import { EyeIcon, MousePointerClickIcon, PercentIcon, TrendingUpIcon } from 'luc
 import { clickRate, loadPerformance, type PerformancePeriod, type PerformanceReport } from '../performance-data';
 import { errorMessage } from '../data';
 import { DataTable, Empty, FilterTabs, Panel, Section, Stat, StatusBadge, TableSkeleton, cellClass, rowClass } from '../ui';
+import { formatDate, formatNumber, t } from '@/lib/i18n';
 
 type Metric = 'impressions' | 'clicks';
 
@@ -19,37 +20,38 @@ export function PerformanceSection({ onOpenListing }: { onOpenListing?: (listing
     setError(null);
     loadPerformance(period, metric)
       .then((result) => { if (active) setReport(result); })
-      .catch((reason: unknown) => { if (active) setError(errorMessage(reason, 'Performance data couldn’t be loaded. Please try again.')); });
+      .catch((reason: unknown) => { if (active) setError(errorMessage(reason, t('dash.performance.loadFailed'))); });
     return () => { active = false; };
   }, [period, metric]);
 
   const impressions = report?.daily.reduce((sum, day) => sum + day.impressions, 0) ?? 0;
   const clicks = report?.daily.reduce((sum, day) => sum + day.clicks, 0) ?? 0;
   const peak = Math.max(1, ...(report?.daily.map((day) => day.impressions) ?? [0]));
+  const lastDays = t('dash.performance.lastDays', { count: period });
 
   return (
     <Section
-      actions={<FilterTabs onChange={(value) => setPeriod(Number(value) as PerformancePeriod)} options={[{ value: '7', label: '7 days' }, { value: '30', label: '30 days' }, { value: '90', label: '90 days' }]} value={String(period)} />}
-      description="Impressions count each time a listing tile is shown to a visitor; clicks count each time one is opened. Sellers' views of their own listings are not counted."
-      title="Performance"
+      actions={<FilterTabs onChange={(value) => setPeriod(Number(value) as PerformancePeriod)} options={([7, 30, 90] as const).map((days) => ({ value: String(days), label: t('dash.performance.days', { count: days }) }))} value={String(period)} />}
+      description={t('dash.performance.description')}
+      title={t('dash.nav.performance')}
     >
       {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : null}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat hint={`Last ${period} days`} icon={EyeIcon} label="Impressions" value={report ? impressions.toLocaleString() : '…'} />
-        <Stat hint={`Last ${period} days`} icon={MousePointerClickIcon} label="Clicks" value={report ? clicks.toLocaleString() : '…'} />
-        <Stat hint="Clicks ÷ impressions" icon={PercentIcon} label="Click rate" value={report ? clickRate(clicks, impressions) : '…'} />
+        <Stat hint={lastDays} icon={EyeIcon} label={t('stats.impressions')} value={report ? formatNumber(impressions) : '…'} />
+        <Stat hint={lastDays} icon={MousePointerClickIcon} label={t('stats.clicks')} value={report ? formatNumber(clicks) : '…'} />
+        <Stat hint={t('stats.clickRateHint')} icon={PercentIcon} label={t('stats.clickRate')} value={report ? clickRate(clicks, impressions) : '…'} />
         <Stat
-          hint={report?.allTime ? `${report.allTime.clicks.toLocaleString()} clicks all time` : 'All time'}
-          icon={TrendingUpIcon} label="Impressions, all time"
-          value={report ? (report.allTime ? report.allTime.impressions.toLocaleString() : '—') : '…'}
+          hint={report?.allTime ? t('dash.performance.clicksAllTime', { count: report.allTime.clicks }) : t('dash.performance.allTime')}
+          icon={TrendingUpIcon} label={t('dash.performance.impressionsAllTime')}
+          value={report ? (report.allTime ? formatNumber(report.allTime.impressions) : '—') : '…'}
         />
       </div>
 
-      <Panel description="Bars show impressions; the darker part is clicks." title={`Daily activity · last ${period} days`}>
+      <Panel description={t('dash.performance.chartHint')} title={t('dash.performance.daily', { period: lastDays })}>
         {!report ? <TableSkeleton rows={3} /> : (
-          <div aria-label={`${impressions} impressions and ${clicks} clicks over the last ${period} days`} className="flex h-40 items-end gap-px" role="img">
+          <div aria-label={t('dash.performance.chartLabel', { impressions: t('trend.impressions', { count: impressions }), clicks: t('trend.clicks', { count: clicks }), period: lastDays })} className="flex h-40 items-end gap-px" role="img">
             {report.daily.map((day) => (
-              <div className="flex h-full flex-1 flex-col justify-end" key={day.date} title={`${day.date}: ${day.impressions} impressions, ${day.clicks} clicks (${clickRate(day.clicks, day.impressions)})`}>
+              <div className="flex h-full flex-1 flex-col justify-end" key={day.date} title={t('dash.performance.dayTitle', { date: formatDate(`${day.date}T00:00:00Z`, { month: 'short', day: 'numeric', timeZone: 'UTC' }), impressions: t('trend.impressions', { count: day.impressions }), clicks: t('trend.clicks', { count: day.clicks }), rate: clickRate(day.clicks, day.impressions) })}>
                 <div className="relative rounded-t-sm bg-primary/25" style={{ height: `${Math.max(day.impressions ? 3 : 1, (day.impressions / peak) * 100)}%` }}>
                   <div className="absolute inset-x-0 bottom-0 rounded-t-sm bg-primary" style={{ height: `${day.impressions ? Math.min(100, (day.clicks / day.impressions) * 100) : 0}%` }} />
                 </div>
@@ -60,37 +62,37 @@ export function PerformanceSection({ onOpenListing }: { onOpenListing?: (listing
       </Panel>
 
       <div className="flex justify-end">
-        <FilterTabs onChange={setMetric} options={[{ value: 'impressions' as Metric, label: 'Rank by impressions' }, { value: 'clicks' as Metric, label: 'Rank by clicks' }]} value={metric} />
+        <FilterTabs onChange={setMetric} options={[{ value: 'impressions' as Metric, label: t('dash.performance.rankImpressions') }, { value: 'clicks' as Metric, label: t('dash.performance.rankClicks') }]} value={metric} />
       </div>
 
       <div className="grid items-start gap-6 xl:grid-cols-2">
-        <Panel description="All-time totals" padded={false} title="Top listings">
-          {!report ? <TableSkeleton /> : report.topListings.length === 0 ? <Empty>No impressions recorded yet. They appear as visitors browse the marketplace.</Empty> : (
-            <DataTable headings={['Listing', 'Impressions', 'Clicks', 'Click rate', 'Views']} minWidth={560}>
+        <Panel description={t('dash.performance.allTimeTotals')} padded={false} title={t('dash.performance.topListings')}>
+          {!report ? <TableSkeleton /> : report.topListings.length === 0 ? <Empty>{t('dash.performance.noImpressions')}</Empty> : (
+            <DataTable headings={[t('common.listing'), t('stats.impressions'), t('stats.clicks'), t('stats.clickRate'), t('dash.metric.views')]} minWidth={560}>
               {report.topListings.map((listing) => (
                 <tr className={rowClass} key={listing._id}>
                   <td className={cellClass}>
-                    {onOpenListing ? <button className="block max-w-56 truncate text-left font-medium hover:underline" onClick={() => onOpenListing(listing._id)} type="button">{listing.title || 'Untitled'}</button> : <span className="block max-w-56 truncate font-medium">{listing.title || 'Untitled'}</span>}
-                    <span className="flex items-center gap-2 text-xs text-muted-foreground">{listing.sellerName || 'Member'} <StatusBadge status={listing.status} /></span>
+                    {onOpenListing ? <button className="block max-w-56 truncate text-start font-medium hover:underline" onClick={() => onOpenListing(listing._id)} type="button">{listing.title || t('dash.untitled')}</button> : <span className="block max-w-56 truncate font-medium">{listing.title || t('dash.untitled')}</span>}
+                    <span className="flex items-center gap-2 text-xs text-muted-foreground">{listing.sellerName || t('common.member')} <StatusBadge status={listing.status} /></span>
                   </td>
-                  <td className={cellClass}>{listing.impressions.toLocaleString()}</td>
-                  <td className={cellClass}>{listing.clicks.toLocaleString()}</td>
+                  <td className={cellClass}>{formatNumber(listing.impressions)}</td>
+                  <td className={cellClass}>{formatNumber(listing.clicks)}</td>
                   <td className={cellClass}>{clickRate(listing.clicks, listing.impressions)}</td>
-                  <td className={`${cellClass} text-muted-foreground`}>{listing.views.toLocaleString()}</td>
+                  <td className={`${cellClass} text-muted-foreground`}>{formatNumber(listing.views)}</td>
                 </tr>
               ))}
             </DataTable>
           )}
         </Panel>
 
-        <Panel description={`Last ${period} days`} padded={false} title="Top sellers">
-          {!report ? <TableSkeleton /> : report.topSellers.length === 0 ? <Empty>No seller activity in this period.</Empty> : (
-            <DataTable headings={['Seller', 'Impressions', 'Clicks', 'Click rate']} minWidth={440}>
+        <Panel description={lastDays} padded={false} title={t('dash.performance.topSellers')}>
+          {!report ? <TableSkeleton /> : report.topSellers.length === 0 ? <Empty>{t('dash.performance.noSellerActivity')}</Empty> : (
+            <DataTable headings={[t('common.seller'), t('stats.impressions'), t('stats.clicks'), t('stats.clickRate')]} minWidth={440}>
               {report.topSellers.map((seller) => (
                 <tr className={rowClass} key={seller.sellerId}>
-                  <td className={`${cellClass} font-medium`}>{seller.name}</td>
-                  <td className={cellClass}>{seller.impressions.toLocaleString()}</td>
-                  <td className={cellClass}>{seller.clicks.toLocaleString()}</td>
+                  <td className={`${cellClass} font-medium`}>{seller.name || t('common.member')}</td>
+                  <td className={cellClass}>{formatNumber(seller.impressions)}</td>
+                  <td className={cellClass}>{formatNumber(seller.clicks)}</td>
                   <td className={cellClass}>{clickRate(seller.clicks, seller.impressions)}</td>
                 </tr>
               ))}

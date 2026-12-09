@@ -8,7 +8,8 @@ export type SellerProfileReactProps = {
   elementProps?: { backButton?: PartProps; listingsHeading?: PartProps; reviewsHeading?: PartProps };
 };
 
+/** Text props default to empty: the component then shows its text in the marketplace language. */
 export const defaultProps = {
   cornerRadius: 14, fontSize: 15, padding: 24, gap: 16,
-  backButton: 'Back to Marketplace', listingsHeading: 'Listings', reviewsHeading: 'Ratings & reviews'
+  backButton: '', listingsHeading: '', reviewsHeading: ''
 } as const satisfies Omit<SellerProfileReactProps, 'id' | 'className'>;

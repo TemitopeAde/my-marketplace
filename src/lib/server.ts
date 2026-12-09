@@ -3,6 +3,11 @@ import { items } from '@wix/data';
 import { members as membersApi } from '@wix/members';
 import { appInstances } from '@wix/app-management';
 import { listingInputSchema } from './validation';
+import enSite from './i18n/catalog/en/site';
+import { createTranslator, type Params, type Translator } from './i18n/core';
+import { siteCatalogSource } from './i18n/index';
+import { DEFAULT_LOCALE, toLocale, type Locale } from './i18n/locales';
+import type { SiteKey } from './i18n/types';
 
 import { COLLECTIONS } from './collections';
 
@@ -15,8 +20,19 @@ export { COLLECTIONS };
  */
 export const PUBLIC_STATUSES = ['ACTIVE'];
 
+const english = createTranslator<SiteKey>(DEFAULT_LOCALE, [enSite]);
+
+/**
+ * An error for the visitor. The response carries the message key and params, and the widget shows
+ * it in the site language (see `api()` in site-client); `message` is the English text, for logs.
+ */
 export class HttpError extends Error {
-  constructor(public status: number, message: string) { super(message); }
+  constructor(public status: number, public key: SiteKey, public params?: Params) { super(english.t(key, params)); }
+}
+
+/** JSON error response: English text plus the key the browser translates. */
+export function apiError(status: number, key: SiteKey, params?: Params, extra?: Record<string, unknown>): Response {
+  return json({ error: english.t(key, params), errorKey: key, ...(params ? { errorParams: params } : {}), ...extra }, status);
 }
 
 export interface CurrentMember { id: string; name: string; photo: string }
@@ -25,7 +41,8 @@ export async function currentMember(): Promise<CurrentMember> {
   const result = await membersApi.getCurrentMember();
   const member = result.member;
   if (!member?._id) throw new Error('AUTH_REQUIRED');
-  return { id: member._id, name: member.profile?.nickname?.trim() || 'Marketplace member', photo: member.profile?.photo?.url ?? '' };
+  const name = member.profile?.nickname?.trim() || (await serverTranslator()).t('common.marketplaceMember');
+  return { id: member._id, name, photo: member.profile?.photo?.url ?? '' };
 }
 
 export async function currentMemberId(): Promise<string> {
@@ -34,7 +51,7 @@ export async function currentMemberId(): Promise<string> {
 
 export async function assertMemberActive(memberId: string): Promise<void> {
   const profile = await elevatedQuery(COLLECTIONS.profiles, { filter: { memberId }, paging: { limit: 1 } });
-  if (profile.items[0]?.suspended === true) throw new HttpError(403, 'This seller account is suspended');
+  if (profile.items[0]?.suspended === true) throw new HttpError(403, 'api.sellerSuspended');
 }
 
 /** Visitors who are not signed in get null instead of an error. */
@@ -73,6 +90,8 @@ export interface MarketplaceSettings {
   defaultCurrency: string;
   /** The site's own payment currency in Wix (Settings → Language & region). */
   siteCurrency: string;
+  /** Language chosen in the dashboard sidebar; drives the dashboard, widgets, editor components and emails. */
+  language: Locale;
 }
 
 const isCurrencyCode = (value: unknown): value is string => typeof value === 'string' && /^[A-Z]{3}$/.test(value);
@@ -88,15 +107,45 @@ export function siteCurrency(): Promise<string> {
   return siteCurrencyLookup;
 }
 
+const LANGUAGE_TTL_MS = 30_000;
+let languageCache: { value: Locale; at: number } | null = null;
+
+/**
+ * The marketplace language. Cached briefly per worker for server-side text (emails, names);
+ * pass `fresh` to read the saved setting now (the /api/language endpoint does).
+ */
+export async function getLanguage({ fresh = false } = {}): Promise<Locale> {
+  if (!fresh && languageCache && Date.now() - languageCache.at < LANGUAGE_TTL_MS) return languageCache.value;
+  try {
+    const result = await elevatedQuery(COLLECTIONS.settings, { paging: { limit: 1 } });
+    languageCache = { value: toLocale(result.items[0]?.language), at: Date.now() };
+    return languageCache.value;
+  } catch (error) {
+    console.error('Unable to read the marketplace language', error);
+    return languageCache?.value ?? DEFAULT_LOCALE;
+  }
+}
+
+/** Translator for text the backend writes in the marketplace language (emails, default names). */
+export async function serverTranslator(): Promise<Translator<SiteKey>> {
+  const locale = await getLanguage();
+  if (locale === DEFAULT_LOCALE) return english;
+  const translated = await siteCatalogSource.load(locale).catch(() => null);
+  return createTranslator<SiteKey>(locale, translated ? [translated, enSite] : [enSite]);
+}
+
 export async function getSettings(): Promise<MarketplaceSettings> {
   const [result, site] = await Promise.all([elevatedQuery(COLLECTIONS.settings, { paging: { limit: 1 } }), siteCurrency()]);
   const row = result.items[0] ?? {};
+  const language = toLocale(row.language);
+  languageCache = { value: language, at: Date.now() };
   return {
     requireApproval: row.requireApproval === true,
     // On unless the site admin turned it off; also on for sites created before the setting existed.
     requireSellerApproval: row.requireSellerApproval !== false,
     defaultCurrency: isCurrencyCode(row.defaultCurrency) ? row.defaultCurrency : site,
     siteCurrency: site,
+    language,
   };
 }
 
@@ -108,20 +157,23 @@ export async function bumpCounter(collectionId: string, id: string, field: strin
 
 export function json(data: unknown, status = 200): Response { return Response.json(data, { status }); }
 export function handleError(error: unknown): Response {
-  if (error instanceof HttpError) return json({ error: error.message }, error.status);
-  const message = error instanceof Error ? error.message : 'Unexpected server error';
-  if (message === 'AUTH_REQUIRED') return json({ error: 'Sign in to continue', code: 'AUTH_REQUIRED' }, 401);
-  console.error(error); return json({ error: 'Unexpected server error' }, 500);
+  if (error instanceof HttpError) return apiError(error.status, error.key, error.params);
+  const message = error instanceof Error ? error.message : '';
+  if (message === 'AUTH_REQUIRED') return apiError(401, 'api.signIn', undefined, { code: 'AUTH_REQUIRED' });
+  console.error(error); return apiError(500, 'api.unexpected');
 }
 export function cleanText(value: unknown, max: number): string {
   return typeof value === 'string' ? value.trim().replace(/[<>]/g, '').slice(0, max) : '';
 }
-export function validateListing(input: unknown): string | null {
+/** The first problem with a listing, as a message key, or null when it is valid. */
+export function validateListing(input: unknown): SiteKey | null {
   const result = listingInputSchema.safeParse(input);
-  return result.success ? null : result.error.issues[0]?.message ?? 'Invalid listing';
+  if (result.success) return null;
+  const message = result.error.issues[0]?.message;
+  return message && english.has(message) ? message : 'validation.invalidListing';
 }
 export async function readJson<T>(request: Request): Promise<Partial<T>> {
-  try { return await request.json() as Partial<T>; } catch { throw new HttpError(400, 'Invalid request body'); }
+  try { return await request.json() as Partial<T>; } catch { throw new HttpError(400, 'api.invalidBody'); }
 }
 
 /** Creates or refreshes the public seller profile for the signed-in member. */

@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { COLLECTIONS, TOP_LEVEL, slugify, type AdminCategory, type AdminListing } from '../data';
-import { defaultCategories } from '@/lib/categories';
+import { categoryTitle, defaultCategories } from '@/lib/categories';
+import { formatNumber, t } from '@/lib/i18n';
 import { ConfirmButton, Select, SortOrderButton, TableSkeleton, Toolbar, DataTable, Empty, Field, Panel, Section, TablePager, TextInput, Toggle, cellClass, rowClass, useServerTable } from '../ui';
 
 type Draft = { title: string; icon: string; sortOrder: string; parentSlug: string };
@@ -28,7 +29,8 @@ export function CategoriesSection({ categories, listings, busyId, onCreate, onUp
   const { items: visibleCategories, loading, hasMore, refresh } = useServerTable<AdminCategory>(COLLECTIONS.categories, { search, searchField: 'title', sortBy: 'sortOrder', sortOrder, page, pageSize: 25, filters: { ...(enabledFilter === 'ALL' ? {} : { enabled: enabledFilter === 'ENABLED' }), parentSlug: parentFilter } });
 
   const parents = categories.filter((category) => !category.parentSlug && category.slug);
-  const parentTitle = (slug?: string) => { const parent = parents.find((category) => category.slug === slug); return parent ? `${parent.icon ?? ''} ${parent.title ?? slug}`.trim() : slug; };
+  const titleOf = (category: AdminCategory) => categoryTitle({ slug: category.slug ?? '', title: category.title }) || category.slug || '';
+  const parentTitle = (slug?: string) => { const parent = parents.find((category) => category.slug === slug); return parent ? `${parent.icon ?? ''} ${titleOf(parent)}`.trim() : slug; };
   const childCount = (slug?: string) => categories.filter((category) => category.parentSlug === slug).length;
   const usage = (slug?: string) => listings.filter((listing) => listing.categoryId === slug || listing.subcategoryId === slug).length;
   const missingDefaults = defaultCategories.filter((category) => !categories.some((existing) => existing.slug === category.slug)).length;
@@ -39,8 +41,8 @@ export function CategoriesSection({ categories, listings, busyId, onCreate, onUp
     const title = draft.title.trim();
     const base = slugify(title);
     const slug = draft.parentSlug && base ? `${draft.parentSlug}-${base}` : base;
-    if (!title || !base) return setError('Enter a category name');
-    if (categories.some((category) => category.slug === slug)) return setError('A category with this name already exists');
+    if (!title || !base) return setError(t('dash.categories.nameRequired'));
+    if (categories.some((category) => category.slug === slug)) return setError(t('dash.categories.duplicate'));
     setError(null);
     const siblings = categories.filter((c) => (c.parentSlug ?? '') === draft.parentSlug && (c.sortOrder ?? 0) < 99);
     const nextOrder = draft.sortOrder ? Number(draft.sortOrder) : Math.max(0, ...siblings.map((c) => c.sortOrder ?? 0)) + 1;
@@ -57,28 +59,28 @@ export function CategoriesSection({ categories, listings, busyId, onCreate, onUp
 
   return (
     <Section
-      actions={missingDefaults > 0 ? <Button disabled={busyId === 'import-categories'} onClick={() => void onImportDefaults().then(refresh)} type="button" variant="outline">Add built-in categories ({missingDefaults})</Button> : undefined}
-      description="Categories sellers can choose and buyers can browse. Subcategories appear once their parent category is chosen. Disabled categories are hidden from the site."
-      title="Categories"
+      actions={missingDefaults > 0 ? <Button disabled={busyId === 'import-categories'} onClick={() => void onImportDefaults().then(refresh)} type="button" variant="outline">{t('dash.categories.addBuiltIn', { count: missingDefaults })}</Button> : undefined}
+      description={t('dash.categories.description')}
+      title={t('dash.nav.categories')}
     >
-      <Panel title="Add category">
+      <Panel title={t('dash.categories.addTitle')}>
         <form className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_200px_100px_100px_auto]" onSubmit={(event) => void add(event)}>
-          <Field error={error ?? undefined} hint={draft.title ? `Slug: ${(draft.parentSlug ? `${draft.parentSlug}-` : '') + (slugify(draft.title) || '—')}` : undefined} label="Name">
-            <TextInput maxLength={60} onChange={(event) => setDraft({ ...draft, title: event.target.value })} placeholder="e.g. Books" value={draft.title} />
+          <Field error={error ?? undefined} hint={draft.title ? t('dash.categories.slugHint', { slug: (draft.parentSlug ? `${draft.parentSlug}-` : '') + (slugify(draft.title) || '—') }) : undefined} label={t('dash.categories.name')}>
+            <TextInput maxLength={60} onChange={(event) => setDraft({ ...draft, title: event.target.value })} placeholder={t('dash.categories.namePlaceholder')} value={draft.title} />
           </Field>
-          <Field label="Parent"><Select aria-label="Parent category" onValueChange={(value) => setDraft({ ...draft, parentSlug: value })} options={[{ value: '', label: 'None (top level)' }, ...parentOptions]} value={draft.parentSlug} /></Field>
-          <Field label="Icon"><TextInput maxLength={4} onChange={(event) => setDraft({ ...draft, icon: event.target.value })} placeholder="📚" value={draft.icon} /></Field>
-          <Field label="Order"><TextInput onChange={(event) => setDraft({ ...draft, sortOrder: event.target.value })} placeholder="Auto" type="number" value={draft.sortOrder} /></Field>
-          <Button type="submit">Add</Button>
+          <Field label={t('dash.categories.parent')}><Select aria-label={t('dash.categories.parentCategory')} onValueChange={(value) => setDraft({ ...draft, parentSlug: value })} options={[{ value: '', label: t('dash.categories.topLevel') }, ...parentOptions]} value={draft.parentSlug} /></Field>
+          <Field label={t('dash.categories.icon')}><TextInput maxLength={4} onChange={(event) => setDraft({ ...draft, icon: event.target.value })} placeholder="📚" value={draft.icon} /></Field>
+          <Field label={t('dash.categories.order')}><TextInput onChange={(event) => setDraft({ ...draft, sortOrder: event.target.value })} placeholder={t('dash.categories.auto')} type="number" value={draft.sortOrder} /></Field>
+          <Button type="submit">{t('dash.categories.add')}</Button>
         </form>
       </Panel>
 
-      <Toolbar><TextInput aria-label="Search categories" className="sm:w-72" onChange={(event) => { setSearch(event.target.value); setPage(0); }} placeholder="Search categories" type="search" value={search} /><Select aria-label="Filter categories by enabled state" className="w-auto" onValueChange={(value) => { setEnabledFilter(value); setPage(0); }} options={[{ value: 'ALL', label: 'All categories' }, { value: 'ENABLED', label: 'Enabled' }, { value: 'DISABLED', label: 'Disabled' }]} value={enabledFilter} /><Select aria-label="Filter categories by parent" className="w-auto" onValueChange={(value) => { setParentFilter(value); setPage(0); }} options={[{ value: '', label: 'All levels' }, { value: TOP_LEVEL, label: 'Top-level only' }, ...parentOptions.map((option) => ({ ...option, label: `In ${option.label}` }))]} value={parentFilter} /><SortOrderButton ascLabel="Order ascending" descLabel="Order descending" onToggle={() => setSortOrder(sortOrder === 'ASC' ? 'DESC' : 'ASC')} order={sortOrder} /></Toolbar>
+      <Toolbar><TextInput aria-label={t('dash.categories.search')} className="sm:w-72" onChange={(event) => { setSearch(event.target.value); setPage(0); }} placeholder={t('dash.categories.search')} type="search" value={search} /><Select aria-label={t('dash.categories.filterEnabled')} className="w-auto" onValueChange={(value) => { setEnabledFilter(value); setPage(0); }} options={[{ value: 'ALL', label: t('dash.allCategories') }, { value: 'ENABLED', label: t('dash.categories.enabled') }, { value: 'DISABLED', label: t('dash.categories.disabled') }]} value={enabledFilter} /><Select aria-label={t('dash.categories.filterParent')} className="w-auto" onValueChange={(value) => { setParentFilter(value); setPage(0); }} options={[{ value: '', label: t('dash.categories.allLevels') }, { value: TOP_LEVEL, label: t('dash.categories.topLevelOnly') }, ...parentOptions.map((option) => ({ ...option, label: t('dash.categories.inParent', { parent: option.label }) }))]} value={parentFilter} /><SortOrderButton ascLabel={t('dash.categories.orderAscending')} descLabel={t('dash.categories.orderDescending')} onToggle={() => setSortOrder(sortOrder === 'ASC' ? 'DESC' : 'ASC')} order={sortOrder} /></Toolbar>
       <Panel padded={false}>
         {loading ? <TableSkeleton /> : visibleCategories.length === 0 ? (
-          <Empty>No categories yet.</Empty>
+          <Empty>{t('dash.categories.empty')}</Empty>
         ) : (
-          <DataTable headings={['Order', 'Category', 'Parent', 'Slug', 'Listings', 'Enabled', 'Actions']}>
+          <DataTable headings={[t('dash.categories.order'), t('dash.field.category'), t('dash.categories.parent'), t('dash.categories.slug'), t('dash.nav.listings'), t('dash.categories.enabled'), t('dash.actions')]}>
             {visibleCategories.map((category) => {
               const busy = busyId === category._id;
               const isEditing = editing?.id === category._id;
@@ -87,7 +89,7 @@ export function CategoriesSection({ categories, listings, busyId, onCreate, onUp
               return (
                 <tr className={rowClass} key={category._id}>
                   <td className={cellClass}>
-                    {isEditing ? <TextInput className="w-20 py-1" onChange={(event) => setEditing({ ...editing, sortOrder: event.target.value })} type="number" value={editing.sortOrder} /> : category.sortOrder ?? '—'}
+                    {isEditing ? <TextInput className="w-20 py-1" onChange={(event) => setEditing({ ...editing, sortOrder: event.target.value })} type="number" value={editing.sortOrder} /> : category.sortOrder === undefined ? '—' : formatNumber(category.sortOrder)}
                   </td>
                   <td className={cellClass}>
                     {isEditing ? (
@@ -96,35 +98,35 @@ export function CategoriesSection({ categories, listings, busyId, onCreate, onUp
                         <TextInput className="py-1" maxLength={60} onChange={(event) => setEditing({ ...editing, title: event.target.value })} value={editing.title} />
                       </div>
                     ) : (
-                      <span className="font-medium">{category.icon} {category.title}{children > 0 && <span className="ml-2 text-xs font-normal text-muted-foreground">{children} subcategories</span>}</span>
+                      <span className="font-medium">{category.icon} {titleOf(category)}{children > 0 && <span className="ms-2 text-xs font-normal text-muted-foreground">{t('dash.categories.subcategoryCount', { count: children })}</span>}</span>
                     )}
                   </td>
                   <td className={`${cellClass} text-muted-foreground`}>
                     {isEditing && children === 0 && used === 0 ? (
-                      <Select aria-label="Parent category" onValueChange={(value) => setEditing({ ...editing, parentSlug: value })} options={[{ value: '', label: 'None (top level)' }, ...parentOptions.filter((option) => option.value !== category.slug)]} value={editing.parentSlug} />
+                      <Select aria-label={t('dash.categories.parentCategory')} onValueChange={(value) => setEditing({ ...editing, parentSlug: value })} options={[{ value: '', label: t('dash.categories.topLevel') }, ...parentOptions.filter((option) => option.value !== category.slug)]} value={editing.parentSlug} />
                     ) : category.parentSlug ? parentTitle(category.parentSlug) : '—'}
                   </td>
                   <td className={`${cellClass} font-mono text-xs text-muted-foreground`}>{category.slug}</td>
-                  <td className={cellClass}>{used}</td>
+                  <td className={cellClass}>{formatNumber(used)}</td>
                   <td className={cellClass}>
-                    <Toggle checked={category.enabled !== false} disabled={busy} label={`Enable ${category.title}`} onChange={(enabled) => void onUpdate(category, { enabled }).then(refresh)} />
+                    <Toggle checked={category.enabled !== false} disabled={busy} label={t('dash.categories.enable', { name: titleOf(category) })} onChange={(enabled) => void onUpdate(category, { enabled }).then(refresh)} />
                   </td>
                   <td className={cellClass}>
                     <div className="flex gap-1">
                       {isEditing ? (
                         <>
-                          <Button disabled={busy} onClick={() => void saveEdit(category).then(refresh)} size="sm" type="button">Save</Button>
-                          <Button onClick={() => setEditing(null)} size="sm" type="button" variant="ghost">Cancel</Button>
+                          <Button disabled={busy} onClick={() => void saveEdit(category).then(refresh)} size="sm" type="button">{t('common.save')}</Button>
+                          <Button onClick={() => setEditing(null)} size="sm" type="button" variant="ghost">{t('common.cancel')}</Button>
                         </>
                       ) : (
                         <>
-                          <Button disabled={busy} onClick={() => setEditing({ id: category._id, title: category.title ?? '', icon: category.icon ?? '', sortOrder: String(category.sortOrder ?? ''), parentSlug: category.parentSlug ?? '' })} size="sm" type="button" variant="ghost">Edit</Button>
+                          <Button disabled={busy} onClick={() => setEditing({ id: category._id, title: category.title ?? '', icon: category.icon ?? '', sortOrder: String(category.sortOrder ?? ''), parentSlug: category.parentSlug ?? '' })} size="sm" type="button" variant="ghost">{t('common.edit')}</Button>
                           {children > 0 ? (
-                            <span className="self-center px-2 text-xs text-muted-foreground" title="Delete or move its subcategories first, or disable it instead">Has subcategories</span>
+                            <span className="self-center px-2 text-xs text-muted-foreground" title={t('dash.categories.hasChildrenHint')}>{t('dash.categories.hasChildren')}</span>
                           ) : used === 0 ? (
-                            <ConfirmButton confirmLabel="Delete category" description="Listings in this category will keep their category reference but it will no longer be shown to buyers." disabled={busy} label="Delete" variant="ghost" onConfirm={() => void onDelete(category).then(refresh)} />
+                            <ConfirmButton confirmLabel={t('dash.categories.delete')} description={t('dash.categories.deleteDescription')} disabled={busy} label={t('dash.action.delete')} variant="ghost" onConfirm={() => void onDelete(category).then(refresh)} />
                           ) : (
-                            <span className="self-center px-2 text-xs text-muted-foreground" title="Move or delete its listings first, or disable it instead">In use</span>
+                            <span className="self-center px-2 text-xs text-muted-foreground" title={t('dash.categories.inUseHint')}>{t('dash.categories.inUse')}</span>
                           )}
                         </>
                       )}

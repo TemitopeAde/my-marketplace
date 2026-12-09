@@ -9,6 +9,8 @@ export default {
     { type: 'BOOLEAN', displayName: 'Require approval', key: 'requireApproval' },
     { type: 'BOOLEAN', displayName: 'Require seller approval', key: 'requireSellerApproval' },
     { type: 'TEXT', displayName: 'Default currency', key: 'defaultCurrency' },
+    // Language code chosen in the dashboard sidebar (e.g. "en", "fr"); drives the dashboard, widgets and editor components.
+    { type: 'TEXT', displayName: 'Language', key: 'language' },
   ],
   displayField: 'defaultCurrency',
   dataPermissions: {
@@ -20,6 +22,6 @@ export default {
   indexes: [],
   initialData: [
     // No defaultCurrency: empty means "use the site's currency".
-    { requireApproval: false, requireSellerApproval: true },
+    { requireApproval: false, requireSellerApproval: true, language: 'en' },
   ],
 } satisfies DataCollection;

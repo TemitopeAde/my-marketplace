@@ -4,6 +4,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { COLLECTIONS, errorMessage, formatDate, loadMessages, type AdminConversation, type AdminListing, type AdminMessage } from '../data';
 import { ConfirmButton, Empty, Panel, Section, Select, SortOrderButton, TableSkeleton, TablePager, TextInput, useServerTable } from '../ui';
 import { cn } from '@/lib/utils';
+import { t } from '@/lib/i18n';
 
 type Props = {
   conversations: AdminConversation[];
@@ -25,7 +26,7 @@ export function ConversationsSection({ conversations, listings, busyId, onDelete
   const [page, setPage] = useState(0);
 
   const listingTitle = useMemo(() => new Map(listings.map((listing) => [listing._id, listing.title])), [listings]);
-  const titleOf = (conversation: AdminConversation) => conversation.listingTitle || (conversation.listingId && listingTitle.get(conversation.listingId)) || 'Listing';
+  const titleOf = (conversation: AdminConversation) => conversation.listingTitle || (conversation.listingId && listingTitle.get(conversation.listingId)) || t('common.listing');
 
   const { items: visible, loading: queryLoading, hasMore, refresh } = useServerTable<AdminConversation>(COLLECTIONS.conversations, {
     search, searchField, sortBy: '_updatedDate', sortOrder, page, pageSize: 25,
@@ -40,7 +41,7 @@ export function ConversationsSection({ conversations, listings, busyId, onDelete
     setError(null);
     loadMessages(selectedId)
       .then((result) => { if (active) setMessages(result); })
-      .catch((reason: unknown) => { if (active) setError(errorMessage(reason, 'Unable to load messages')); })
+      .catch((reason: unknown) => { if (active) setError(errorMessage(reason, t('dash.conversations.loadFailed'))); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [selectedId]);
@@ -63,28 +64,29 @@ export function ConversationsSection({ conversations, listings, busyId, onDelete
   }
 
   const nameOf = (id?: string) => {
-    if (!selected || !id) return 'Member';
-    if (id === selected.buyerId) return selected.buyerName || 'Buyer';
-    if (id === selected.sellerId) return selected.sellerName || 'Seller';
-    return 'Member';
+    if (!selected || !id) return t('common.member');
+    if (id === selected.buyerId) return selected.buyerName || t('dash.conversations.buyer');
+    if (id === selected.sellerId) return selected.sellerName || t('common.seller');
+    return t('common.member');
   };
+  const between = (conversation: AdminConversation) => t('dash.conversations.between', { buyer: conversation.buyerName || t('dash.conversations.buyer'), seller: conversation.sellerName || t('common.seller') });
 
   return (
-    <Section description="Review buyer–seller conversations and remove messages that break marketplace rules." title="Conversations">
+    <Section description={t('dash.conversations.description')} title={t('dash.nav.conversations')}>
       <div className="grid items-start gap-4 xl:grid-cols-[360px_minmax(0,1fr)]">
         <Panel padded={false}>
           <div className="border-b p-3">
-            <TextInput aria-label="Search conversations" onChange={(event) => { setSearch(event.target.value); setPage(0); }} placeholder="Search conversations" type="search" value={search} />
-            <div className="mt-2 flex gap-2"><Select aria-label="Search field" className="w-auto" onValueChange={(value) => { setSearchField(value); setPage(0); }} options={[{ value: 'listingTitle', label: 'Listing' }, { value: 'buyerName', label: 'Buyer' }, { value: 'sellerName', label: 'Seller' }, { value: 'lastMessage', label: 'Last message' }]} value={searchField} /><SortOrderButton ascLabel="Oldest" descLabel="Newest" onToggle={() => setSortOrder(sortOrder === 'ASC' ? 'DESC' : 'ASC')} order={sortOrder} /></div>
+            <TextInput aria-label={t('dash.conversations.search')} onChange={(event) => { setSearch(event.target.value); setPage(0); }} placeholder={t('dash.conversations.search')} type="search" value={search} />
+            <div className="mt-2 flex gap-2"><Select aria-label={t('dash.searchField')} className="w-auto" onValueChange={(value) => { setSearchField(value); setPage(0); }} options={[{ value: 'listingTitle', label: t('common.listing') }, { value: 'buyerName', label: t('dash.conversations.buyer') }, { value: 'sellerName', label: t('common.seller') }, { value: 'lastMessage', label: t('dash.conversations.lastMessage') }]} value={searchField} /><SortOrderButton ascLabel={t('dash.sort.oldestShort')} descLabel={t('dash.sort.newestShort')} onToggle={() => setSortOrder(sortOrder === 'ASC' ? 'DESC' : 'ASC')} order={sortOrder} /></div>
           </div>
           {queryLoading ? <TableSkeleton rows={5} /> : visible.length === 0 ? (
-            <Empty icon={MessagesSquareIcon}>{conversations.length === 0 ? 'No conversations yet.' : 'No conversations match.'}</Empty>
+            <Empty icon={MessagesSquareIcon}>{conversations.length === 0 ? t('dash.conversations.empty') : t('dash.conversations.noMatch')}</Empty>
           ) : (
             <ul className="max-h-[560px] overflow-y-auto">
               {visible.map((conversation) => (
                 <li key={conversation._id}>
                   <button
-                    className={cn('block w-full cursor-pointer border-b px-4 py-3 text-left transition last:border-0 hover:bg-muted/50', selectedId === conversation._id && 'bg-muted')}
+                    className={cn('block w-full cursor-pointer border-b px-4 py-3 text-start transition last:border-0 hover:bg-muted/50', selectedId === conversation._id && 'bg-muted')}
                     onClick={() => setSelectedId(conversation._id)}
                     type="button"
                   >
@@ -92,8 +94,8 @@ export function ConversationsSection({ conversations, listings, busyId, onDelete
                       <span className="truncate font-medium">{titleOf(conversation)}</span>
                       <span className="shrink-0 text-xs text-muted-foreground">{formatDate(conversation.lastMessageAt ?? conversation.updatedAt ?? conversation._updatedDate)}</span>
                     </span>
-                    <span className="block truncate text-xs text-muted-foreground">{conversation.buyerName || 'Buyer'} → {conversation.sellerName || 'Seller'}</span>
-                    <span className="block truncate text-sm text-muted-foreground">{conversation.lastMessage || 'No messages yet'}</span>
+                    <span className="block truncate text-xs text-muted-foreground">{between(conversation)}</span>
+                    <span className="block truncate text-sm text-muted-foreground">{conversation.lastMessage || t('dash.conversations.noMessagesYet')}</span>
                   </button>
                 </li>
               ))}
@@ -105,49 +107,49 @@ export function ConversationsSection({ conversations, listings, busyId, onDelete
         <Panel
           actions={selected ? (
             <ConfirmButton
-              confirmLabel="Delete conversation"
-              description={`This permanently deletes the conversation between ${selected.buyerName || 'the buyer'} and ${selected.sellerName || 'the seller'} and all ${messages.length} message${messages.length === 1 ? '' : 's'} in it. Neither member will be able to see it again.`}
+              confirmLabel={t('dash.conversations.delete')}
+              description={t('dash.conversations.deleteDescription', { buyer: selected.buyerName || t('dash.conversations.theBuyer'), seller: selected.sellerName || t('dash.conversations.theSeller'), messages: t('dash.conversations.messageCount', { count: messages.length }) })}
               disabled={busyId === selected._id || loading}
               icon={Trash2Icon}
-              label="Delete conversation"
+              label={t('dash.conversations.delete')}
               onConfirm={() => void removeConversation()}
-              title="Delete this conversation?"
+              title={t('dash.conversations.deleteTitle')}
               variant="ghost"
             />
           ) : null}
-          description={selected ? `${selected.buyerName || 'Buyer'} → ${selected.sellerName || 'Seller'}` : undefined}
+          description={selected ? between(selected) : undefined}
           icon={MessagesSquareIcon}
-          title={selected ? titleOf(selected) : 'Messages'}
+          title={selected ? titleOf(selected) : t('dash.metric.messages')}
         >
           {!selected ? (
-            <Empty icon={MessagesSquareIcon}>Select a conversation to read its messages.</Empty>
+            <Empty icon={MessagesSquareIcon}>{t('dash.conversations.selectHint')}</Empty>
           ) : error ? (
             <p className="text-sm text-destructive" role="alert">{error}</p>
           ) : loading ? (
-            <div className="space-y-3">{[60, 45, 70].map((width, index) => <Skeleton className={cn('h-12 rounded-2xl', index % 2 && 'ml-auto')} key={index} style={{ width: `${width}%` }} />)}</div>
+            <div className="space-y-3">{[60, 45, 70].map((width, index) => <Skeleton className={cn('h-12 rounded-2xl', index % 2 && 'ms-auto')} key={index} style={{ width: `${width}%` }} />)}</div>
           ) : messages.length === 0 ? (
-            <Empty>No messages in this conversation.</Empty>
+            <Empty>{t('dash.conversations.noMessages')}</Empty>
           ) : (
-            <ol className="max-h-[520px] space-y-3 overflow-y-auto pr-1">
+            <ol className="max-h-[520px] space-y-3 overflow-y-auto pe-1">
               {messages.map((message) => {
                 const fromSeller = message.senderId === selected.sellerId;
                 const busy = busyId === message._id;
                 return (
                   <li className={cn('group flex items-center gap-1.5', fromSeller ? 'flex-row-reverse' : 'flex-row', busy && 'opacity-50')} key={message._id}>
-                    <div className={cn('max-w-[75%] rounded-2xl px-3.5 py-2 text-sm shadow-xs', fromSeller ? 'rounded-br-md bg-primary text-primary-foreground' : 'rounded-bl-md bg-muted')}>
+                    <div className={cn('max-w-[75%] rounded-2xl px-3.5 py-2 text-sm shadow-xs', fromSeller ? 'rounded-ee-md bg-primary text-primary-foreground' : 'rounded-es-md bg-muted')}>
                       <span className="block text-xs opacity-70">{nameOf(message.senderId)} · {formatDate(message.createdAt ?? message._createdDate)}</span>
                       <span className="break-words whitespace-pre-wrap">{message.message}</span>
                     </div>
                     <ConfirmButton
                       className="text-muted-foreground opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100 hover:text-destructive"
-                      confirmLabel="Delete message"
-                      description={`This permanently removes the message from ${nameOf(message.senderId)} for both members. If it was the latest message, the conversation preview updates to the one before it.`}
+                      confirmLabel={t('dash.conversations.deleteMessage')}
+                      description={t('dash.conversations.deleteMessageDescription', { name: nameOf(message.senderId) })}
                       disabled={busy}
                       icon={Trash2Icon}
                       iconOnly
-                      label="Delete message"
+                      label={t('dash.conversations.deleteMessage')}
                       onConfirm={() => void removeMessage(message)}
-                      title="Delete this message?"
+                      title={t('dash.conversations.deleteMessageTitle')}
                       variant="ghost"
                     />
                   </li>

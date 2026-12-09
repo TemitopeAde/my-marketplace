@@ -8,7 +8,8 @@ export type MarketplaceReactProps = {
   elementProps?: { heading?: PartProps; searchPlaceholder?: PartProps; createButton?: PartProps; inboxButton?: PartProps; accountButton?: PartProps };
 };
 
+/** Text props default to empty: the component then shows its text in the marketplace language. */
 export const defaultProps = {
   cornerRadius: 14, fontSize: 15, padding: 24, gap: 16,
-  heading: 'Today’s picks', searchPlaceholder: 'Search for anything', createButton: 'Create listing', inboxButton: 'Inbox', accountButton: 'Your listings'
+  heading: '', searchPlaceholder: '', createButton: '', inboxButton: '', accountButton: ''
 } as const satisfies Omit<MarketplaceReactProps, 'id' | 'className'>;

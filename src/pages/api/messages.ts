@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { COLLECTIONS, assertMemberActive, cleanText, currentMember, currentMemberId, elevatedQuery, handleError, json, readJson } from '../../lib/server';
+import { COLLECTIONS, assertMemberActive, cleanText, currentMember, currentMemberId, elevatedQuery, handleError, json, readJson, apiError } from '../../lib/server';
 import { getParticipantConversation, markConversationRead, sendMessage } from '../../lib/messaging';
 import { safeSiteUrl } from '../../lib/notifications';
 
@@ -19,7 +19,7 @@ export const POST: APIRoute = async ({ request }) => {
     const sender = await currentMember(); await assertMemberActive(sender.id);
     const senderId = sender.id, body = await readJson<{ conversationId: string; message: string }>(request);
     const messageText = cleanText(body.message, 2000);
-    if (!messageText) return json({ error: 'Write a message first' }, 400);
+    if (!messageText) return apiError(400, 'api.writeMessageFirst');
     const conversation = await getParticipantConversation(cleanText(body.conversationId, 100), senderId);
     return json({ message: await sendMessage(conversation, senderId, messageText, { senderName: sender.name, siteUrl: safeSiteUrl(request.headers.get('origin')) }) }, 201);
   } catch (error) { return handleError(error); }

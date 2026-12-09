@@ -1,13 +1,13 @@
 import Panel from '../widget-settings-panel';
 
 export default function WidgetPanel() {
-  return <Panel widgetTitle="Marketplace" sections={[
-    { key: 'editor-copy-heading', label: 'Results heading', fallback: "Today's picks", info: 'Heading above the listing results.' },
-    { key: 'editor-copy-search-placeholder', label: 'Search placeholder', fallback: 'Search for anything', info: 'Hint text shown inside the search box before visitors type.' },
-    { key: 'editor-copy-create-listing', label: 'Create listing button', fallback: 'Create listing', info: 'Text on the button that opens the new listing form.' },
-    { key: 'editor-copy-inbox', label: 'Inbox button', fallback: 'Inbox', info: "Text on the button that opens the member's messages." },
-    { key: 'editor-copy-account', label: 'Account button', fallback: 'Your listings', info: "Text on the button that opens the member's own listings." },
-    { key: 'editor-show-search', label: 'Show search bar', fallback: 'true', type: 'toggle', info: 'Show the search box at the top of the marketplace.' },
-    { key: 'editor-show-filters', label: 'Show filters', fallback: 'true', type: 'toggle', info: 'Show the category chips and filters above the results.' },
+  return <Panel widgetTitle="panel.widget.marketplace" sections={[
+    { key: 'editor-copy-heading', label: 'panel.copy.resultsHeading', fallback: '', defaultText: 'browse.heading', info: 'panel.copy.resultsHeadingInfo' },
+    { key: 'editor-copy-search-placeholder', label: 'panel.copy.searchPlaceholder', fallback: '', defaultText: 'browse.searchPlaceholder', info: 'panel.copy.searchPlaceholderInfo' },
+    { key: 'editor-copy-create-listing', label: 'panel.copy.createListing', fallback: '', defaultText: 'common.createListing', info: 'panel.copy.createListingInfo' },
+    { key: 'editor-copy-inbox', label: 'panel.copy.inbox', fallback: '', defaultText: 'common.inbox', info: 'panel.copy.inboxInfo' },
+    { key: 'editor-copy-account', label: 'panel.copy.account', fallback: '', defaultText: 'browse.account', info: 'panel.copy.accountInfo' },
+    { key: 'editor-show-search', label: 'panel.show.search', fallback: 'true', type: 'toggle', info: 'panel.show.searchInfo' },
+    { key: 'editor-show-filters', label: 'panel.show.filters', fallback: 'true', type: 'toggle', info: 'panel.show.filtersInfo' },
   ]} />;
 }

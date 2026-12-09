@@ -8,7 +8,8 @@ export type AddListingReactProps = {
   elementProps?: { heading?: PartProps; submitButton?: PartProps; cancelButton?: PartProps };
 };
 
+/** Text props default to empty: the component then shows its text in the marketplace language. */
 export const defaultProps = {
   cornerRadius: 14, fontSize: 15, padding: 24, gap: 16,
-  heading: 'Item for sale', submitButton: 'Publish listing', cancelButton: 'Cancel'
+  heading: '', submitButton: '', cancelButton: ''
 } as const satisfies Omit<AddListingReactProps, 'id' | 'className'>;

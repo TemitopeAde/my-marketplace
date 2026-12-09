@@ -1,8 +1,10 @@
 import ui from '../../../../lib/marketplace-ui.module.css';
-import { applyWidgetEditorSettings, EDITOR_ATTRIBUTES, EDITOR_COPY_ATTRIBUTES } from '../../../../lib/widget-editor-settings';
+import { applyWidgetEditorSettings, customCopy, EDITOR_ATTRIBUTES, EDITOR_COPY_ATTRIBUTES } from '../../../../lib/widget-editor-settings';
 import {
-  PAGES, type Category, type ListingSummary, type SearchArea, accountUrl, api, currentPosition, errorMessage, escapeHtml, geocode, go, loadCategories, loadSearchArea, queryParam, saveSearchArea, watchUnread,
+  CONDITIONS, PAGES, type Category, type ListingSummary, type SearchArea, accountUrl, api, conditionLabel, currentPosition, errorMessage, escapeHtml, geocode, go, loadCategories, loadSearchArea, queryParam, saveSearchArea, watchUnread,
 } from '../../../../lib/site-client';
+import { formatNumber, t, th } from '../../../../lib/i18n';
+import { loadSiteLanguage } from '../../../../lib/i18n/site';
 import { RADIUS_OPTIONS_KM } from '../../../../lib/geo';
 import { bindTiles, emptyState, listingTile, loadSavedIds, skeletonTiles } from '../../../../lib/listing-tile';
 import { icon } from '../../../../lib/icons';
@@ -13,6 +15,7 @@ type Filters = { search: string; categoryId: string; subcategoryId: string; city
 type ListingsResponse = { listings: ListingSummary[]; hasMore: boolean; nextOffset: number };
 
 const PAGE_SIZE = 24;
+const SORTS = ['newest', 'priceAsc', 'priceDesc', 'popular', 'nearest'] as const;
 
 /** Browse feed: search, category chips, filters, sorting, infinite scrolling, save hearts. */
 class MarketplaceWidget extends HTMLElement {
@@ -37,51 +40,52 @@ class MarketplaceWidget extends HTMLElement {
   private $(selector: string) { return this.querySelector<HTMLElement>(selector); }
 
   async init() {
+    await loadSiteLanguage();
     this.innerHTML = `<section class="${ui.mpRoot}" data-widget-root><div class="${ui.inner}">
       <header class="${ui.hero}">
         <div class="${ui.heroTop}">
           <div class="${ui.stackSm}">
-            <span class="${ui.eyebrow}" style="color:rgb(255 255 255 / 85%)">${icon('store')} Marketplace</span>
-            <h1 class="${ui.heroTitle}">Buy and sell in your community</h1>
+            <span class="${ui.eyebrow}" style="color:rgb(255 255 255 / 85%)">${icon('store')} ${th('common.marketplace')}</span>
+            <h1 class="${ui.heroTitle}">${th('browse.title')}</h1>
           </div>
           <div class="${ui.heroActions}" data-editor-section="actions">
-            <button type="button" class="${ui.btn} ${ui.iconBtn}" data-inbox>${icon('message')}<span data-editor-text="inbox">Inbox</span><span data-unread hidden class="${ui.badgeCount}"></span></button>
-            <button type="button" class="${ui.btn}" data-account>${icon('tag')}<span data-editor-text="account">Your listings</span></button>
-            <button type="button" class="${ui.btn} ${ui.primary}" data-sell>${icon('plus')}<span data-editor-text="create-listing">Create listing</span></button>
+            <button type="button" class="${ui.btn} ${ui.iconBtn}" data-inbox>${icon('message')}<span data-editor-text="inbox">${th('common.inbox')}</span><span data-unread hidden class="${ui.badgeCount}"></span></button>
+            <button type="button" class="${ui.btn}" data-account>${icon('tag')}<span data-editor-text="account">${th('browse.account')}</span></button>
+            <button type="button" class="${ui.btn} ${ui.primary}" data-sell>${icon('plus')}<span data-editor-text="create-listing">${th('common.createListing')}</span></button>
           </div>
         </div>
         <form class="${ui.heroSearch}" data-editor-section="search" data-search role="search">
-          <label class="${ui.withIcon}">${icon('search')}<input class="${ui.input}" name="search" type="search" placeholder="Search for anything" aria-label="Search Marketplace" data-editor-placeholder="search"/></label>
-          <button type="submit" class="${ui.btn} ${ui.primary}">Search</button>
+          <label class="${ui.withIcon}">${icon('search')}<input class="${ui.input}" name="search" type="search" placeholder="${th('browse.searchPlaceholder')}" aria-label="${th('browse.searchLabel')}" data-editor-placeholder="search"/></label>
+          <button type="submit" class="${ui.btn} ${ui.primary}">${th('common.search')}</button>
         </form>
       </header>
-      <div class="${ui.chips}" data-categories role="toolbar" aria-label="Categories"></div>
-      <div class="${ui.chips}" data-subcategories role="toolbar" aria-label="Subcategories" hidden></div>
+      <div class="${ui.chips}" data-categories role="toolbar" aria-label="${th('browse.categories')}"></div>
+      <div class="${ui.chips}" data-subcategories role="toolbar" aria-label="${th('browse.subcategories')}" hidden></div>
       <div class="${ui.card} ${ui.filterBar}" data-editor-section="filters">
         <form data-area>
-          <label class="${ui.withIcon}">${icon('pin')}<input class="${ui.input}" name="place" placeholder="City or area" aria-label="Location" value="${escapeHtml(this.area?.label ?? '')}"/></label>
-          <select class="${ui.select}" name="radius" aria-label="Distance">
-            <option value="">Any distance</option>${RADIUS_OPTIONS_KM.map((km) => `<option value="${km}" ${this.area?.radiusKm === km ? 'selected' : ''}>Within ${km} km</option>`).join('')}
+          <label class="${ui.withIcon}">${icon('pin')}<input class="${ui.input}" name="place" placeholder="${th('browse.placePlaceholder')}" aria-label="${th('browse.location')}" value="${escapeHtml(this.area?.label ?? '')}"/></label>
+          <select class="${ui.select}" name="radius" aria-label="${th('browse.distance')}">
+            <option value="">${th('browse.anyDistance')}</option>${RADIUS_OPTIONS_KM.map((km) => `<option value="${km}" ${this.area?.radiusKm === km ? 'selected' : ''}>${th('browse.withinKm', { distance: km })}</option>`).join('')}
           </select>
-          <button type="button" class="${ui.btn} ${ui.ghost}" data-near-me>${icon('locate')}Near me</button>
+          <button type="button" class="${ui.btn} ${ui.ghost}" data-near-me>${icon('locate')}${th('browse.nearMe')}</button>
         </form>
         <span class="${ui.filterSep}" aria-hidden="true"></span>
         <form data-filters>
-          <input class="${ui.input}" name="minPrice" type="number" min="0" placeholder="Min price" aria-label="Minimum price"/>
-          <input class="${ui.input}" name="maxPrice" type="number" min="0" placeholder="Max price" aria-label="Maximum price"/>
-          <select class="${ui.select}" name="condition" aria-label="Condition">
-            <option value="">Any condition</option><option value="NEW">New</option><option value="LIKE_NEW">Used – like new</option><option value="GOOD">Used – good</option><option value="FAIR">Used – fair</option><option value="FOR_PARTS">For parts</option>
+          <input class="${ui.input}" name="minPrice" type="number" min="0" placeholder="${th('browse.minPrice')}" aria-label="${th('browse.minPriceLabel')}"/>
+          <input class="${ui.input}" name="maxPrice" type="number" min="0" placeholder="${th('browse.maxPrice')}" aria-label="${th('browse.maxPriceLabel')}"/>
+          <select class="${ui.select}" name="condition" aria-label="${th('browse.condition')}">
+            <option value="">${th('browse.anyCondition')}</option>${CONDITIONS.map((condition) => `<option value="${condition}">${escapeHtml(conditionLabel(condition))}</option>`).join('')}
           </select>
-          <select class="${ui.select}" name="sort" aria-label="Sort by">
-            <option value="newest">Newest first</option><option value="priceAsc">Price: low to high</option><option value="priceDesc">Price: high to low</option><option value="popular">Most viewed</option><option value="nearest">Nearest first</option>
+          <select class="${ui.select}" name="sort" aria-label="${th('browse.sortBy')}">
+            ${SORTS.map((sort) => `<option value="${sort}">${th(`sort.${sort}`)}</option>`).join('')}
           </select>
         </form>
       </div>
-      <div class="${ui.sectionHead}"><h2 class="${ui.sectionTitle}" data-heading data-editor-text="heading">Today's picks</h2><span class="${ui.status}" data-status role="status"></span></div>
+      <div class="${ui.sectionHead}"><h2 class="${ui.sectionTitle}" data-heading data-editor-text="heading">${th('browse.heading')}</h2><span class="${ui.status}" data-status role="status"></span></div>
       <div class="${ui.grid}" data-grid></div>
-      <div data-empty hidden>${emptyState('No listings found', 'Try another category or clear your filters.')}</div>
+      <div data-empty hidden>${emptyState(t('browse.emptyTitle'), th('browse.emptyMessage'))}</div>
       <div data-sentinel aria-hidden="true"></div>
-      <div class="${ui.state}" data-more-wrap hidden><button type="button" class="${ui.btn}" data-more>Load more</button></div>
+      <div class="${ui.state}" data-more-wrap hidden><button type="button" class="${ui.btn}" data-more>${th('common.loadMore')}</button></div>
     </div></section>`;
 
     applyWidgetEditorSettings(this);
@@ -125,15 +129,15 @@ class MarketplaceWidget extends HTMLElement {
     if (!place || !radiusKm) {
       this.area = null; saveSearchArea(null);
       this.filters.city = radiusKm ? '' : place;
-      if (radiusKm && !place) return this.showError('Type a city or tap “Near me” to search by distance.');
+      if (radiusKm && !place) return this.showError(t('browse.typeCity'));
       return void this.reload();
     }
     if (this.area && place === this.area.label) this.area = { ...this.area, radiusKm };
     else {
-      this.setStatus('Finding that place…');
+      this.setStatus(t('browse.findingPlace'));
       try {
         const found = await geocode(place);
-        if (!found) return this.showError(`Couldn't find “${place}”. Try adding the country.`);
+        if (!found) return this.showError(t('browse.placeNotFound', { place }));
         this.area = { ...found, label: place, radiusKm };
       } catch (error) { return this.showError(errorMessage(error)); }
     }
@@ -144,7 +148,7 @@ class MarketplaceWidget extends HTMLElement {
   private async useMyLocation() {
     const form = this.$('[data-area]') as HTMLFormElement;
     const radiusSelect = form.elements.namedItem('radius') as HTMLSelectElement, placeInput = form.elements.namedItem('place') as HTMLInputElement;
-    this.setStatus('Finding your location…');
+    this.setStatus(t('browse.findingYou'));
     try {
       const position = await currentPosition();
       const radiusKm = Number(radiusSelect.value) || 40;
@@ -164,7 +168,7 @@ class MarketplaceWidget extends HTMLElement {
     const container = this.$('[data-categories]');
     if (!container) return;
     const chip = (slug: string, label: string) => `<button type="button" class="${ui.chip}" data-category="${escapeHtml(slug)}" aria-pressed="${this.filters.categoryId === slug}">${escapeHtml(label)}</button>`;
-    container.innerHTML = chip('', 'All') + chip('__free', 'Free stuff') + topLevelCategories(categories).map((category) => chip(category.slug, `${category.icon} ${category.title}`.trim())).join('');
+    container.innerHTML = chip('', t('browse.all')) + chip('__free', t('browse.free')) + topLevelCategories(categories).map((category) => chip(category.slug, `${category.icon} ${category.title}`.trim())).join('');
     this.renderSubcategories(categories);
     container.querySelectorAll<HTMLButtonElement>('[data-category]').forEach((button) => button.addEventListener('click', () => {
       const slug = button.dataset.category ?? '';
@@ -187,7 +191,7 @@ class MarketplaceWidget extends HTMLElement {
     if (!parent || !children.length) { container.innerHTML = ''; return; }
     const parentLabel = `${parent.icon} ${parent.title}`.trim();
     const chip = (slug: string, label: string) => `<button type="button" class="${ui.chip}" data-subcategory="${escapeHtml(slug)}" aria-pressed="${this.filters.subcategoryId === slug}">${escapeHtml(label)}</button>`;
-    container.innerHTML = chip('', `All ${parent.title.toLowerCase()}`) + children.map((child) => chip(child.slug, child.title)).join('');
+    container.innerHTML = chip('', t('browse.allIn', { category: parent.title })) + children.map((child) => chip(child.slug, child.title)).join('');
     const selected = children.find((child) => child.slug === this.filters.subcategoryId);
     this.setHeading(selected ? selected.title : parentLabel);
     container.querySelectorAll<HTMLButtonElement>('[data-subcategory]').forEach((button) => button.addEventListener('click', () => {
@@ -201,7 +205,7 @@ class MarketplaceWidget extends HTMLElement {
 
   private setHeading(text: string) {
     const heading = this.$('[data-heading]');
-    if (heading) heading.textContent = text || "Today's picks";
+    if (heading) heading.textContent = text || customCopy(this, 'editor-copy-heading') || t('browse.heading');
   }
 
   /** New search or filters: replace the grid with the first page and re-arm infinite scrolling. */
@@ -219,7 +223,7 @@ class MarketplaceWidget extends HTMLElement {
     const requestId = ++this.requestId, grid = this.$('[data-grid]'), status = this.$('[data-status]');
     if (!grid || !status) return null;
     if (reset) this.offset = 0;
-    status.textContent = reset ? '' : 'Loading more…'; status.dataset.tone = '';
+    status.textContent = reset ? '' : t('common.loadingMore'); status.dataset.tone = '';
     if (reset) { grid.innerHTML = skeletonTiles(8); (this.$('[data-empty]') as HTMLElement).hidden = true; }
     const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(this.offset), sort: this.filters.sort });
     const free = this.filters.categoryId === '__free';
@@ -246,7 +250,7 @@ class MarketplaceWidget extends HTMLElement {
       return data.hasMore;
     } catch (error) {
       if (requestId !== this.requestId) return null;
-      this.showError(errorMessage(error, 'Listings are temporarily unavailable.'));
+      this.showError(errorMessage(error, t('browse.unavailable')));
       if (reset) { grid.innerHTML = ''; return null; }
       (this.$('[data-more-wrap]') as HTMLElement).hidden = false; // Let the visitor retry.
       throw error;
@@ -256,14 +260,14 @@ class MarketplaceWidget extends HTMLElement {
   private syncHearts() {
     this.querySelectorAll<HTMLButtonElement>('[data-heart]').forEach((button) => {
       const saved = this.saved.has(button.dataset.heart ?? '');
-      button.setAttribute('aria-pressed', String(saved)); button.setAttribute('aria-label', saved ? 'Remove from saved' : 'Save listing');
+      button.setAttribute('aria-pressed', String(saved)); button.setAttribute('aria-label', t(saved ? 'listing.removeFromSaved' : 'listing.save'));
     });
   }
 
   private showUnread(unread: number) {
     const badge = this.$('[data-unread]');
     if (!badge) return;
-    badge.textContent = unread > 99 ? '99+' : String(unread);
+    badge.textContent = unread > 99 ? t('common.countOverflow', { count: 99 }) : formatNumber(unread);
     badge.hidden = unread <= 0;
   }
 

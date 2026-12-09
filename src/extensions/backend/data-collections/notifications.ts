@@ -10,6 +10,10 @@ export default {
     { type: 'TEXT', key: 'title' },
     { type: 'TEXT', key: 'message' },
     { type: 'TEXT', key: 'listingId' },
+    // Kind of update plus its details, so the message renders in the current marketplace language.
+    { type: 'TEXT', key: 'kind' },
+    { type: 'TEXT', key: 'listingTitle' },
+    { type: 'TEXT', key: 'reason' },
     { type: 'BOOLEAN', key: 'read' },
     { type: 'DATETIME', key: 'createdAt' },
   ],

@@ -1,10 +1,10 @@
 import Panel from '../widget-settings-panel';
 
 export default function WidgetPanel() {
-  return <Panel widgetTitle="Marketplace account" sections={[
-    { key: 'editor-copy-heading', label: 'Widget heading', fallback: 'Your Marketplace', info: 'Title shown at the top of the account area.' },
-    { key: 'editor-copy-browse', label: 'Browse button', fallback: 'Browse', info: 'Text on the button that takes members back to browse listings.' },
-    { key: 'editor-copy-create-listing', label: 'Create listing button', fallback: 'Create listing', info: 'Text on the button that opens the new listing form.' },
-    { key: 'editor-show-actions', label: 'Show account shortcuts', fallback: 'true', type: 'toggle', info: 'Show the Browse and Create listing shortcut buttons in the account header.' },
+  return <Panel widgetTitle="panel.widget.account" sections={[
+    { key: 'editor-copy-heading', label: 'panel.copy.widgetHeading', fallback: '', defaultText: 'account.heading', info: 'panel.copy.widgetHeadingInfo' },
+    { key: 'editor-copy-browse', label: 'panel.copy.browse', fallback: '', defaultText: 'common.browse', info: 'panel.copy.browseInfo' },
+    { key: 'editor-copy-create-listing', label: 'panel.copy.createListing', fallback: '', defaultText: 'common.createListing', info: 'panel.copy.createListingInfo' },
+    { key: 'editor-show-actions', label: 'panel.show.accountShortcuts', fallback: 'true', type: 'toggle', info: 'panel.show.accountShortcutsInfo' },
   ]} />;
 }

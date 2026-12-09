@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { formatDate, type AdminVendorApplication, type VendorApplicationStatus } from '../data';
 import { DataTable, Empty, Field, FilterTabs, Panel, Section, StatusBadge, TextArea, TextInput, Toolbar, cellClass, rowClass } from '../ui';
+import { t } from '@/lib/i18n';
 
 type Filter = 'ALL' | VendorApplicationStatus;
 type Decision = { application: AdminVendorApplication; status: 'APPROVED' | 'REJECTED'; feedback: string };
@@ -48,36 +49,36 @@ export function VendorApplicationsSection({ applications, busyId, requireSellerA
   }
 
   return (
-    <Section description="Members who want to sell apply first. Approve them to let them post, or reject with feedback they can act on." title="Seller applications">
+    <Section description={t('dash.applications.description')} title={t('dash.nav.applications')}>
       {!requireSellerApproval ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-          <span>Seller approval is off, so any member can post without applying.</span>
-          <Button onClick={onOpenSettings} size="sm" type="button" variant="outline">Open settings</Button>
+          <span>{t('dash.applications.approvalOff')}</span>
+          <Button onClick={onOpenSettings} size="sm" type="button" variant="outline">{t('dash.applications.openSettings')}</Button>
         </div>
       ) : null}
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <FilterTabs onChange={setFilter} options={[
-          { value: 'PENDING' as Filter, label: 'Pending', count: counts.PENDING },
-          { value: 'APPROVED' as Filter, label: 'Approved', count: counts.APPROVED },
-          { value: 'REJECTED' as Filter, label: 'Rejected', count: counts.REJECTED },
-          { value: 'ALL' as Filter, label: 'All', count: counts.ALL },
+          { value: 'PENDING' as Filter, label: t('status.PENDING'), count: counts.PENDING },
+          { value: 'APPROVED' as Filter, label: t('status.APPROVED'), count: counts.APPROVED },
+          { value: 'REJECTED' as Filter, label: t('status.REJECTED'), count: counts.REJECTED },
+          { value: 'ALL' as Filter, label: t('dash.filter.all'), count: counts.ALL },
         ]} value={filter} />
-        <Toolbar><TextInput aria-label="Search applications" className="sm:w-64" onChange={(event) => setSearch(event.target.value)} placeholder="Search name, email or city" type="search" value={search} /></Toolbar>
+        <Toolbar><TextInput aria-label={t('dash.applications.search')} className="sm:w-64" onChange={(event) => setSearch(event.target.value)} placeholder={t('dash.applications.searchPlaceholder')} type="search" value={search} /></Toolbar>
       </div>
 
       <Panel padded={false}>
         {visible.length === 0 ? (
-          <Empty icon={StoreIcon}>{filter === 'PENDING' ? 'No applications waiting for review.' : 'No applications here yet.'}</Empty>
+          <Empty icon={StoreIcon}>{filter === 'PENDING' ? t('dash.applications.emptyPending') : t('dash.applications.empty')}</Empty>
         ) : (
-          <DataTable headings={['Applicant', 'What they sell', 'Contact', 'Submitted', 'Status', 'Actions']} minWidth={900}>
+          <DataTable headings={[t('dash.applications.applicant'), t('dash.applications.whatTheySell'), t('dash.applications.contact'), t('dash.applications.submitted'), t('dash.field.status'), t('dash.actions')]} minWidth={900}>
             {visible.map((application) => {
               const busy = busyId === application._id;
               return (
                 <tr className={rowClass} key={application._id}>
                   <td className={cellClass}>
-                    <p className="font-medium">{application.businessName || 'Unnamed seller'}</p>
-                    <p className="text-xs text-muted-foreground">{application.memberName || 'Member'}{application.city ? ` · ${application.city}` : ''}</p>
+                    <p className="font-medium">{application.businessName || t('dash.applications.unnamed')}</p>
+                    <p className="text-xs text-muted-foreground">{application.memberName || t('common.member')}{application.city ? ` · ${application.city}` : ''}</p>
                   </td>
                   <td className={`${cellClass} max-w-96`}>
                     <p className="line-clamp-3 whitespace-pre-wrap" title={application.about}>{application.about || '—'}</p>
@@ -91,12 +92,12 @@ export function VendorApplicationsSection({ applications, busyId, requireSellerA
                   <td className={`${cellClass} whitespace-nowrap text-muted-foreground`}>{formatDate(submitted(application))}</td>
                   <td className={cellClass}>
                     <StatusBadge status={application.status} />
-                    {application.feedback ? <p className="mt-1 max-w-56 text-xs text-muted-foreground" title={application.feedback}>“{application.feedback}”</p> : null}
+                    {application.feedback ? <p className="mt-1 max-w-56 text-xs text-muted-foreground" title={application.feedback}>{t('dash.quoted', { text: application.feedback })}</p> : null}
                   </td>
                   <td className={cellClass}>
                     <div className="flex gap-1">
-                      {application.status !== 'APPROVED' ? <Button disabled={busy} onClick={() => setDecision({ application, status: 'APPROVED', feedback: '' })} size="sm" type="button"><CheckIcon />Approve</Button> : null}
-                      {application.status !== 'REJECTED' ? <Button disabled={busy} onClick={() => setDecision({ application, status: 'REJECTED', feedback: '' })} size="sm" type="button" variant="outline"><XIcon />{application.status === 'APPROVED' ? 'Revoke' : 'Reject'}</Button> : null}
+                      {application.status !== 'APPROVED' ? <Button disabled={busy} onClick={() => setDecision({ application, status: 'APPROVED', feedback: '' })} size="sm" type="button"><CheckIcon />{t('dash.approve')}</Button> : null}
+                      {application.status !== 'REJECTED' ? <Button disabled={busy} onClick={() => setDecision({ application, status: 'REJECTED', feedback: '' })} size="sm" type="button" variant="outline"><XIcon />{application.status === 'APPROVED' ? t('dash.applications.revoke') : t('dash.action.reject')}</Button> : null}
                     </div>
                   </td>
                 </tr>
@@ -109,25 +110,25 @@ export function VendorApplicationsSection({ applications, busyId, requireSellerA
       <Dialog onOpenChange={(open) => { if (!open) setDecision(null); }} open={decision !== null}>
         <DialogContent className="gap-5 p-6 sm:max-w-md">
           <DialogHeader>
-            <DialogTitle className="text-lg">{rejecting ? (decision?.application.status === 'APPROVED' ? 'Revoke seller approval' : 'Reject application') : 'Approve application'}</DialogTitle>
+            <DialogTitle className="text-lg">{rejecting ? (decision?.application.status === 'APPROVED' ? t('dash.applications.revokeTitle') : t('dash.applications.rejectTitle')) : t('dash.applications.approveTitle')}</DialogTitle>
             <DialogDescription>
               {rejecting
-                ? `${decision?.application.businessName || 'This applicant'} won’t be able to post new listings. They’ll get your feedback by email and in their Updates, and can resubmit.`
-                : `${decision?.application.businessName || 'This applicant'} will be able to post listings right away. They’ll be notified by email and in their Updates.`}
+                ? t('dash.applications.rejectDescription', { name: decision?.application.businessName || t('dash.applications.thisApplicant') })
+                : t('dash.applications.approveDescription', { name: decision?.application.businessName || t('dash.applications.thisApplicant') })}
             </DialogDescription>
           </DialogHeader>
           <form className="space-y-4" id="review-application" onSubmit={(event) => void confirm(event)}>
-            <Field hint={rejecting ? 'Required. Explain what to change so they can apply again.' : 'Optional. Included in the approval email.'} label={rejecting ? 'Feedback for the applicant' : 'Message to the applicant'}>
+            <Field hint={rejecting ? t('dash.applications.feedbackHint') : t('dash.applications.messageHint')} label={rejecting ? t('dash.applications.feedback') : t('dash.applications.message')}>
               <TextArea autoFocus className="min-h-24" maxLength={1000}
                 onChange={(event) => setDecision((current) => current && { ...current, feedback: event.target.value })}
-                placeholder={rejecting ? 'e.g. Please add a link to your shop so we can verify your products' : 'e.g. Welcome aboard! Start with your best-selling items.'}
+                placeholder={rejecting ? t('dash.applications.feedbackPlaceholder') : t('dash.applications.messagePlaceholder')}
                 value={decision?.feedback ?? ''} />
             </Field>
           </form>
           <DialogFooter>
-            <Button onClick={() => setDecision(null)} type="button" variant="outline">Cancel</Button>
+            <Button onClick={() => setDecision(null)} type="button" variant="outline">{t('common.cancel')}</Button>
             <Button disabled={!decision || busyId === decision.application._id || (rejecting && !decision.feedback.trim())} form="review-application" type="submit" variant={rejecting ? 'destructive' : 'default'}>
-              {rejecting ? (decision?.application.status === 'APPROVED' ? 'Revoke approval' : 'Reject application') : 'Approve seller'}
+              {rejecting ? (decision?.application.status === 'APPROVED' ? t('dash.applications.revokeApproval') : t('dash.applications.rejectTitle')) : t('dash.applications.approveSeller')}
             </Button>
           </DialogFooter>
         </DialogContent>

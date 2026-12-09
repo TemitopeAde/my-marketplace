@@ -2,6 +2,8 @@ import { auth } from '@wix/essentials';
 import { appInstances } from '@wix/app-management';
 import { contacts } from '@wix/crm';
 import { emailTransmissions } from '@wix/email-transmissions';
+import { serverTranslator } from './server';
+import { textDirection } from './i18n/locales';
 
 /*
  * Emails the site owner. The owner is a Wix user, not a member, so their address comes from the
@@ -12,8 +14,6 @@ const elevatedGetAppInstance = auth.elevate(appInstances.getAppInstance);
 const elevatedQueryContacts = auth.elevate(contacts.queryContacts as (query: { filter: Record<string, unknown> }, options?: object) => Promise<{ contacts?: { _id?: string | null }[] }>);
 const elevatedCreateContact = auth.elevate(contacts.createContact);
 const elevatedSendEmail = auth.elevate(emailTransmissions.sendEmailTransmission);
-
-const SENDER_NAME = 'Marketplace';
 
 const escapeHtml = (value: string) => value
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -38,17 +38,19 @@ export interface OwnerEmail {
   kind: string;
 }
 
+/** Emails the site owner, signed in the marketplace language (callers write the content in it too). */
 export async function emailSiteOwner(email: OwnerEmail): Promise<void> {
-  const contactId = await ownerContactId();
+  const [contactId, translator] = await Promise.all([ownerContactId(), serverTranslator()]);
+  const dir = textDirection(translator.locale);
   const rows = email.rows.filter(([, value]) => value);
-  const table = rows.map(([label, value]) => `<tr><td style="padding:6px 16px 6px 0;color:#6b7280;vertical-align:top;white-space:nowrap">${escapeHtml(label)}</td><td style="padding:6px 0;white-space:pre-wrap">${escapeHtml(value)}</td></tr>`).join('');
+  const table = rows.map(([label, value]) => `<tr><td style="padding-block:6px;padding-inline-end:16px;color:#6b7280;vertical-align:top;white-space:nowrap">${escapeHtml(label)}</td><td style="padding:6px 0;white-space:pre-wrap">${escapeHtml(value)}</td></tr>`).join('');
   const button = email.action ? `<p style="margin:24px 0 0"><a href="${escapeHtml(email.action.url)}" style="display:inline-block;background:#4f46e5;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">${escapeHtml(email.action.label)}</a></p>` : '';
   await elevatedSendEmail({
     type: 'TRANSACTIONAL',
     emailSubject: email.subject,
-    emailHtmlContent: `<!DOCTYPE html><html><body style="font-family:Arial,sans-serif;color:#1f2937;padding:24px"><h2 style="margin:0 0 16px">${escapeHtml(email.heading)}</h2><table style="border-collapse:collapse;font-size:14px">${table}</table>${button}</body></html>`,
+    emailHtmlContent: `<!DOCTYPE html><html lang="${translator.locale}" dir="${dir}"><body style="font-family:Arial,sans-serif;color:#1f2937;padding:24px"><h2 style="margin:0 0 16px">${escapeHtml(email.heading)}</h2><table style="border-collapse:collapse;font-size:14px">${table}</table>${button}</body></html>`,
     emailTextContent: [email.heading, ...rows.map(([label, value]) => `${label}: ${value}`), email.action ? `${email.action.label}: ${email.action.url}` : ''].filter(Boolean).join('\n'),
-    senderName: SENDER_NAME,
+    senderName: translator.t('common.marketplace'),
     toRecipients: [{ contactId }],
     metadata: { kind: email.kind },
   });

@@ -2,9 +2,11 @@ import { httpClient } from '@wix/essentials';
 import { location } from '@wix/site-location';
 import { authentication } from '@wix/site-members';
 
-import { friendlyErrorMessage, NETWORK_MESSAGE, SERVER_MESSAGE } from './friendly-error';
+import { friendlyErrorMessage, genericMessage, networkMessage, serverMessage } from './friendly-error';
 import { PAGES } from './pages';
-import { defaultCategories } from './categories';
+import { categoryTitle, defaultCategories } from './categories';
+import { formatNumber, formatPrice as formatPriceIn, t, timeAgo as timeAgoIn, translateKey, type Params } from './i18n';
+import type { DeliveryMethod, ListingCondition } from './types';
 
 export { PAGES };
 
@@ -24,11 +26,13 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   } catch (error) {
     // The request never reached the server (offline, blocked, DNS, CORS): status 0.
     console.error(`Request to ${path} failed`, error);
-    throw new ApiClientError(0, NETWORK_MESSAGE, 'NETWORK_ERROR');
+    throw new ApiClientError(0, networkMessage(), 'NETWORK_ERROR');
   }
-  const data = await response.json().catch(() => ({})) as T & { error?: string; code?: string };
+  const data = await response.json().catch(() => ({})) as T & { error?: string; code?: string; errorKey?: string; errorParams?: Params };
   if (!response.ok) {
-    const message = response.status >= 500 ? SERVER_MESSAGE : friendlyErrorMessage(new ApiClientError(response.status, data.error ?? ''));
+    // The API sends a message key; show it in the marketplace language.
+    const text = data.errorKey ? translateKey(data.errorKey, data.errorParams) : data.error ?? '';
+    const message = response.status >= 500 ? serverMessage() : friendlyErrorMessage(new ApiClientError(response.status, text));
     throw new ApiClientError(response.status, message, data.code);
   }
   return data;
@@ -102,25 +106,27 @@ export function escapeHtml(value: unknown): string {
   return String(value ?? '').replace(/[&<>'"]/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' })[character] ?? character);
 }
 
-/** Price in its listing's currency. A listing without one shows the plain amount rather than a guessed currency. */
+/** Price in its listing's currency, in the marketplace language. Without a currency, the plain amount. */
 export function formatPrice(price?: number, currency?: string): string {
-  if (!price) return 'Free';
-  const digits = { maximumFractionDigits: price % 1 ? 2 : 0 };
-  if (!currency) return new Intl.NumberFormat(undefined, digits).format(price);
-  try { return new Intl.NumberFormat(undefined, { style: 'currency', currency, ...digits }).format(price); }
-  catch { return `${currency} ${price}`; }
+  return formatPriceIn(price, currency);
 }
 
 export function timeAgo(value?: string | Date | null): string {
-  if (!value) return '';
-  const seconds = Math.max(0, (Date.now() - new Date(value).getTime()) / 1000);
-  const units: [number, string][] = [[31536000, 'year'], [2592000, 'month'], [604800, 'week'], [86400, 'day'], [3600, 'hour'], [60, 'minute']];
-  for (const [size, unit] of units) if (seconds >= size) { const count = Math.floor(seconds / size); return `${count} ${unit}${count > 1 ? 's' : ''} ago`; }
-  return 'just now';
+  return timeAgoIn(value);
 }
 
-export const CONDITION_LABELS: Record<string, string> = { NEW: 'New', LIKE_NEW: 'Used – like new', GOOD: 'Used – good', FAIR: 'Used – fair', FOR_PARTS: 'For parts' };
-export const DELIVERY_LABELS: Record<string, string> = { PICKUP: 'Local pickup', SHIPPING: 'Shipping', BOTH: 'Pickup or shipping' };
+export const CONDITIONS: ListingCondition[] = ['NEW', 'LIKE_NEW', 'GOOD', 'FAIR', 'FOR_PARTS'];
+export const DELIVERY_METHODS: DeliveryMethod[] = ['PICKUP', 'SHIPPING', 'BOTH'];
+
+/** "Used – like new", in the marketplace language; '' for an unknown code. */
+export function conditionLabel(condition?: string | null): string {
+  return CONDITIONS.includes(condition as ListingCondition) ? t(`condition.${condition as ListingCondition}`) : '';
+}
+
+/** How the item reaches the buyer, e.g. "Local pickup"; '' for an unknown code. */
+export function deliveryLabel(method?: string | null): string {
+  return DELIVERY_METHODS.includes(method as DeliveryMethod) ? t(`delivery.${method as DeliveryMethod}`) : '';
+}
 
 export function stars(rating: number | null | undefined): string {
   const value = Math.round(rating ?? 0);
@@ -129,10 +135,12 @@ export function stars(rating: number | null | undefined): string {
 
 export interface Category { slug: string; title: string; icon: string; parentSlug?: string }
 let categoriesPromise: Promise<Category[]> | null = null;
+/** Enabled categories; built-in ones the admin hasn't renamed are shown in the marketplace language. */
 export function loadCategories(): Promise<Category[]> {
   // Fall back to the built-in categories so listing forms always have something to choose from.
   categoriesPromise ??= api<{ categories: Category[] }>('/api/categories')
     .then((data) => (data.categories?.length ? data.categories : defaultCategories))
+    .then((categories) => categories.map((category) => ({ ...category, title: categoryTitle(category) })))
     .catch((error) => { console.warn('Unable to load categories', error); categoriesPromise = null; return defaultCategories; });
   return categoriesPromise;
 }
@@ -147,7 +155,7 @@ export function listingImage(listing: { coverImage?: string; images?: string[] }
 }
 
 /** A message safe to show visitors: never raw browser text such as "Failed to fetch". */
-export function errorMessage(error: unknown, fallback = 'Something went wrong. Please try again.'): string {
+export function errorMessage(error: unknown, fallback = genericMessage()): string {
   return friendlyErrorMessage(error, fallback);
 }
 
@@ -158,10 +166,10 @@ export interface Place { latitude: number; longitude: number; label: string }
 /** The device's position, if the visitor allows it. */
 export function currentPosition(): Promise<Place> {
   return new Promise((resolve, reject) => {
-    if (!navigator.geolocation) return reject(new Error('Location is not supported on this device.'));
+    if (!navigator.geolocation) return reject(new Error(t('location.unsupported')));
     navigator.geolocation.getCurrentPosition(
-      (position) => resolve({ latitude: position.coords.latitude, longitude: position.coords.longitude, label: 'Current location' }),
-      (error) => reject(new Error(error.code === error.PERMISSION_DENIED ? 'Allow location access to search near you.' : 'Unable to find your location.')),
+      (position) => resolve({ latitude: position.coords.latitude, longitude: position.coords.longitude, label: t('location.current') }),
+      (error) => reject(new Error(t(error.code === error.PERMISSION_DENIED ? 'location.denied' : 'location.unavailable'))),
       { enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 },
     );
   });
@@ -182,7 +190,7 @@ export async function geocode(query: string): Promise<Place | null> {
   if (key in cache) return cache[key];
   const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(query.trim())}`;
   const response = await fetch(url, { headers: { Accept: 'application/json' } });
-  if (!response.ok) throw new Error('Location search is unavailable right now.');
+  if (!response.ok) throw new Error(t('location.searchUnavailable'));
   const [match] = await response.json() as { lat: string; lon: string; display_name: string }[];
   const place = match ? { latitude: Number(match.lat), longitude: Number(match.lon), label: match.display_name.split(',').slice(0, 2).join(',').trim() } : null;
   try { localStorage.setItem(GEOCODE_CACHE_KEY, JSON.stringify({ ...cache, [key]: place })); } catch { /* storage full or blocked */ }
@@ -200,7 +208,8 @@ export function saveSearchArea(area: SearchArea | null): void {
 
 export function formatDistance(km?: number): string {
   if (km === undefined || km === null || !Number.isFinite(km)) return '';
-  return km < 1 ? '< 1 km away' : `${km < 10 ? km.toFixed(1) : Math.round(km)} km away`;
+  if (km < 1) return t('distance.lessThanOne');
+  return t('distance.km', { distance: formatNumber(km < 10 ? Math.round(km * 10) / 10 : Math.round(km), { maximumFractionDigits: 1 }) });
 }
 
 /** OpenStreetMap embed of the area around an approximate position, with no pin on the exact spot. */
@@ -238,7 +247,7 @@ export function watchUnread(onCount: (unread: number) => void): () => void {
       const previous = Number(localStorage.getItem(LAST_UNREAD_KEY) ?? '0');
       localStorage.setItem(LAST_UNREAD_KEY, String(me.unread));
       if (me.unread > previous && browserAlertsEnabled()) {
-        const notification = new Notification('New Marketplace message', { body: `You have ${me.unread} unread message${me.unread === 1 ? '' : 's'}.`, tag: 'marketplace-unread' });
+        const notification = new Notification(t('alerts.newMessageTitle'), { body: t('alerts.newMessageBody', { count: me.unread }), tag: 'marketplace-unread' });
         notification.onclick = () => { window.focus(); go(accountUrl('inbox')); notification.close(); };
       }
     } catch { /* try again on the next tick */ }

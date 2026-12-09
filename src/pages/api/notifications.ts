@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { COLLECTIONS, currentMemberId, elevatedPatch, elevatedQuery, handleError, json, setField } from '../../lib/server';
+import { COLLECTIONS, currentMemberId, elevatedQuery, handleError, json, patchItem, setField } from '../../lib/server';
 
 export const GET: APIRoute = async () => {
   try {
@@ -13,7 +13,7 @@ export const PATCH: APIRoute = async () => {
   try {
     const memberId = await currentMemberId();
     const result = await elevatedQuery(COLLECTIONS.notifications, { filter: { memberId, read: false }, paging: { limit: 100 } });
-    await Promise.all(result.items.map((item) => elevatedPatch(COLLECTIONS.notifications, item._id, [setField('read', true)])));
+    await Promise.all(result.items.map((item) => patchItem(COLLECTIONS.notifications, item._id, [setField('read', true)])));
     return json({ ok: true, updated: result.items.length });
   } catch (error) { return handleError(error); }
 };

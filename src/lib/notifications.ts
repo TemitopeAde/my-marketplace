@@ -2,6 +2,7 @@ import { auth } from '@wix/essentials';
 import { activations } from '@wix/automations';
 import { members } from '@wix/members';
 import { PAGES } from './pages';
+import { serverTranslator } from './server';
 
 /**
  * Key of the "New marketplace message" automation trigger configured in the app dashboard.
@@ -31,6 +32,7 @@ export async function notifyNewMessage(alert: NewMessageAlert): Promise<void> {
   const member = await elevatedGetMember(alert.recipientId);
   if (!member.contactId) return;
   const recipientName = alert.recipientId === alert.conversation.buyerId ? alert.conversation.buyerName : alert.conversation.sellerName;
+  const { t } = await serverTranslator();
   await elevatedReportEvent(NEW_MESSAGE_TRIGGER_KEY, {
     externalEntityId: alert.conversation._id,
     idempotency: { key: alert.messageId },
@@ -38,7 +40,7 @@ export async function notifyNewMessage(alert: NewMessageAlert): Promise<void> {
       contactId: member.contactId,
       recipientName: recipientName ?? '',
       senderName: alert.senderName,
-      listingTitle: alert.conversation.listingTitle ?? 'your listing',
+      listingTitle: alert.conversation.listingTitle ?? t('notification.yourListingLower'),
       messagePreview: alert.text.slice(0, 140),
       conversationUrl: alert.siteUrl ? `${alert.siteUrl}${PAGES.account}?tab=inbox&c=${encodeURIComponent(alert.conversation._id)}` : '',
     },

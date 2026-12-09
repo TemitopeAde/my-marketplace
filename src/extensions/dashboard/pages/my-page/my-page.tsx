@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Toaster, toast } from 'sonner';
 import {
-  ChartColumnIcon, FlagIcon, LayoutDashboardIcon, ListChecksIcon, MessagesSquareIcon, PackageIcon, PlusIcon, RefreshCwIcon,
+  ChartColumnIcon, FlagIcon, GlobeIcon, LayoutDashboardIcon, ListChecksIcon, MessagesSquareIcon, PackageIcon, PlusIcon, RefreshCwIcon,
   ScrollTextIcon, SettingsIcon, StoreIcon, TagsIcon, TriangleAlertIcon, UserCheckIcon, UsersIcon,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -9,11 +9,14 @@ import { Skeleton } from '@/components/ui/skeleton';
 import type { ListingStatus } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import '@/styles/global.css';
+import { LOCALES, formatList, formatNumber, isLocale, t, type MessageKey } from '@/lib/i18n';
+import { rememberedLanguage, setDashboardLanguage } from '@/lib/i18n/dashboard';
+import { useLocale } from '@/lib/i18n/react';
 import {
   addMissingDefaultCategories, createCategory, createListing, deleteCategory, deleteConversation, deleteListing, deleteMessage, deleteReview, errorMessage,
   loadCategories, loadConversations, loadListings, loadProfiles, loadReports, loadReviews, loadSettings,
   notifySeller, saveSettings, setListingStatus, updateCategory, updateListing, updateProfile, updateReport, createAuditLog, loadAuditLog,
-  loadVendorApplications, reviewVendorApplication, loadSiteCurrency, type AdminVendorApplication, type SettingsValues,
+  loadVendorApplications, reviewVendorApplication, loadSiteCurrency, saveLanguage, type AdminVendorApplication, type SettingsValues,
   type AdminCategory, type AdminConversation, type AdminListing, type AdminProfile, type AdminReport,
   type AdminReview, type AdminSettings, type AdminAuditEntry, type AdminMessage, type ReportStatus,
 } from './data';
@@ -29,7 +32,7 @@ import { AuditLogSection } from './sections/audit-log';
 import { PerformanceSection } from './sections/performance';
 import { VendorApplicationsSection } from './sections/vendor-applications';
 import { FloatingChecklist, useChecklistMode, type ChecklistItem } from './checklist';
-import type { Icon } from './ui';
+import { Select, type Icon } from './ui';
 
 export type SectionId = 'overview' | 'performance' | 'listings' | 'reports' | 'conversations' | 'categories' | 'applications' | 'sellers' | 'activity' | 'settings';
 
@@ -46,9 +49,16 @@ type Data = {
 
 const emptyData: Data = { listings: [], categories: [], reports: [], conversations: [], profiles: [], reviews: [], settings: null, auditLog: [], applications: [], siteCurrency: '' };
 
-const LOAD_LABELS: Record<keyof Data, string> = {
-  listings: 'listings', categories: 'categories', reports: 'reports', conversations: 'conversations',
-  profiles: 'seller profiles', reviews: 'reviews', settings: 'settings', auditLog: 'the activity log', applications: 'seller applications', siteCurrency: 'the site currency',
+const LOAD_LABELS: Record<keyof Data, MessageKey> = {
+  listings: 'dash.load.listings', categories: 'dash.load.categories', reports: 'dash.load.reports', conversations: 'dash.load.conversations',
+  profiles: 'dash.load.profiles', reviews: 'dash.load.reviews', settings: 'dash.load.settings', auditLog: 'dash.load.auditLog',
+  applications: 'dash.load.applications', siteCurrency: 'dash.load.siteCurrency',
+};
+
+/** Toast after a listing status change, per new status. */
+const STATUS_TOASTS: Record<ListingStatus, MessageKey> = {
+  ACTIVE: 'dash.toast.listing.ACTIVE', PENDING: 'dash.toast.listing.PENDING', SOLD: 'dash.toast.listing.SOLD',
+  DRAFT: 'dash.toast.listing.DRAFT', ARCHIVED: 'dash.toast.listing.ARCHIVED', REJECTED: 'dash.toast.listing.REJECTED',
 };
 
 const notify = (message: string, type: 'success' | 'error' = 'success') => {
@@ -57,6 +67,8 @@ const notify = (message: string, type: 'success' | 'error' = 'success') => {
 };
 
 export default function DashboardPage() {
+  // Re-renders the whole dashboard when the language changes.
+  const { locale, dir } = useLocale();
   const [data, setData] = useState<Data>(emptyData);
   const [loading, setLoading] = useState(true);
   const [loadErrors, setLoadErrors] = useState<string[]>([]);
@@ -76,18 +88,45 @@ export default function DashboardPage() {
     const keys = Object.keys(loaders) as (keyof Data)[];
     const results = await Promise.allSettled(keys.map((key) => loaders[key]()));
     const next = { ...emptyData } as Record<keyof Data, unknown>;
-    const failed: string[] = [];
+    const failed: MessageKey[] = [];
     let reason: unknown;
     results.forEach((result, index) => {
       if (result.status === 'fulfilled') next[keys[index]] = result.value;
       else { failed.push(LOAD_LABELS[keys[index]]); reason ??= result.reason; console.error(`Unable to load ${keys[index]}`, result.reason); }
     });
     setData(next as Data);
-    setLoadErrors(failed.length ? [`We couldn’t load ${failed.join(', ')}. ${errorMessage(reason, 'Please try again.')}`] : []);
+    setLoadErrors(failed.length ? [t('dash.load.failed', { items: formatList(failed.map((key) => t(key))), reason: errorMessage(reason, t('dash.tryAgain')) })] : []);
     setLoading(false);
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+
+  // Show the language this browser used last while the saved setting loads, then the saved one.
+  useEffect(() => { void setDashboardLanguage(rememberedLanguage()); }, []);
+  const savedLanguage = data.settings?.language;
+  useEffect(() => { if (savedLanguage) void setDashboardLanguage(savedLanguage); }, [savedLanguage]);
+
+  /**
+   * Switches the dashboard right away and saves the choice on the marketplace settings, which
+   * the site widgets, editor components and emails read. A failed save switches back.
+   */
+  async function changeLanguage(code: string) {
+    if (!isLocale(code) || code === locale) return;
+    const previous = locale, name = LOCALES.find((item) => item.code === code)?.name ?? code;
+    setBusyId('language');
+    await setDashboardLanguage(code);
+    try {
+      const saved = await saveLanguage(data.settings, code);
+      setData((current) => ({ ...current, settings: saved }));
+      try { await createAuditLog(t('dash.language.audit', { language: name }), saved._id, 'Settings'); } catch (error) { console.warn('Unable to record dashboard activity', error); }
+      notify(t('dash.language.saved', { language: name }));
+    } catch (error) {
+      await setDashboardLanguage(previous);
+      notify(t('dash.toast.failure', { failure: t('dash.language.saveFailed'), reason: errorMessage(error, t('dash.unexpectedError')) }), 'error');
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   /** Runs one write, keeps the row disabled meanwhile, and reports the outcome as a toast. */
   async function attempt(id: string, action: () => Promise<void>, success: string, failure: string): Promise<boolean> {
@@ -98,7 +137,7 @@ export default function DashboardPage() {
       notify(success);
       return true;
     } catch (error) {
-      notify(`${failure}: ${errorMessage(error, 'unexpected error')}`, 'error');
+      notify(t('dash.toast.failure', { failure, reason: errorMessage(error, t('dash.unexpectedError')) }), 'error');
       return false;
     } finally {
       setBusyId(null);
@@ -115,13 +154,13 @@ export default function DashboardPage() {
 
   const changeStatus = (listing: AdminListing, status: ListingStatus, reason?: string) =>
     run(listing._id, async () => replaceListing(await setListingStatus(listing, status, reason)),
-      status === 'ACTIVE' ? 'Listing published' : `Listing marked ${status.toLowerCase()}`, 'Could not update the listing');
+      t(STATUS_TOASTS[status]), t('dash.toast.updateListingFailed'));
 
   const removeListing = (listing: AdminListing) =>
     run(listing._id, async () => {
       await deleteListing(listing._id);
       setData((current) => ({ ...current, listings: current.listings.filter((item) => item._id !== listing._id) }));
-    }, 'Listing deleted', 'Could not delete the listing');
+    }, t('dash.toast.listingDeleted'), t('dash.toast.deleteListingFailed'));
 
   async function saveListing(values: Partial<AdminListing>) {
     const existing = editor?.listing;
@@ -129,13 +168,13 @@ export default function DashboardPage() {
       let saved = await updateListing(existing, values);
       if (values.status && values.status !== existing.status) saved = await setListingStatus(saved, values.status, values.rejectionReason);
       replaceListing(saved);
-      try { await createAuditLog('Listing saved', existing._id, 'Listing'); } catch (error) { console.warn('Unable to record dashboard activity', error); }
-      notify('Listing saved');
+      try { await createAuditLog(t('dash.toast.listingSaved'), existing._id, 'Listing'); } catch (error) { console.warn('Unable to record dashboard activity', error); }
+      notify(t('dash.toast.listingSaved'));
     } else {
       const created = await createListing(values);
       setData((current) => ({ ...current, listings: [created, ...current.listings] }));
-      try { await createAuditLog('Listing created', created._id, 'Listing'); } catch (error) { console.warn('Unable to record dashboard activity', error); }
-      notify('Listing created');
+      try { await createAuditLog(t('dash.toast.listingCreated'), created._id, 'Listing'); } catch (error) { console.warn('Unable to record dashboard activity', error); }
+      notify(t('dash.toast.listingCreated'));
     }
     setEditor(null);
   }
@@ -144,20 +183,20 @@ export default function DashboardPage() {
     run(report._id, async () => {
       const saved = await updateReport(report, status, resolution);
       setData((current) => ({ ...current, reports: current.reports.map((item) => (item._id === saved._id ? saved : item)) }));
-    }, status === 'OPEN' ? 'Report reopened' : `Report ${status.toLowerCase()}`, 'Could not update the report');
+    }, t(`dash.toast.report.${status}`), t('dash.toast.updateReportFailed'));
 
   const archiveReported = (listing: AdminListing, report: AdminReport) =>
     run(report._id, async () => {
       replaceListing(await setListingStatus(listing, 'ARCHIVED'));
-      const saved = await updateReport(report, 'RESOLVED', report.resolution ?? 'Listing archived');
+      const saved = await updateReport(report, 'RESOLVED', report.resolution ?? t('dash.reports.archivedResolution'));
       setData((current) => ({ ...current, reports: current.reports.map((item) => (item._id === saved._id ? saved : item)) }));
-    }, 'Listing archived and report resolved', 'Could not archive the listing');
+    }, t('dash.toast.archivedAndResolved'), t('dash.toast.archiveFailed'));
 
   const addCategory = async (values: Partial<AdminCategory>) => {
     await run('new-category', async () => {
       const created = await createCategory(values);
       setData((current) => ({ ...current, categories: [...current.categories, created].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)) }));
-    }, 'Category added', 'Could not add the category');
+    }, t('dash.toast.categoryAdded'), t('dash.toast.addCategoryFailed'));
   };
 
   const editCategory = async (category: AdminCategory, changes: Partial<AdminCategory>) => {
@@ -167,42 +206,42 @@ export default function DashboardPage() {
         ...current,
         categories: current.categories.map((item) => (item._id === saved._id ? saved : item)).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)),
       }));
-    }, 'Category updated', 'Could not update the category');
+    }, t('dash.toast.categoryUpdated'), t('dash.toast.updateCategoryFailed'));
   };
 
   const importDefaultCategories = () =>
     run('import-categories', async () => {
       const created = await addMissingDefaultCategories(data.categories);
       setData((current) => ({ ...current, categories: [...current.categories, ...created].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)) }));
-    }, 'Built-in categories added', 'Could not add the built-in categories');
+    }, t('dash.toast.defaultsAdded'), t('dash.toast.addDefaultsFailed'));
 
   const removeCategory = (category: AdminCategory) =>
     run(category._id, async () => {
       await deleteCategory(category._id);
       setData((current) => ({ ...current, categories: current.categories.filter((item) => item._id !== category._id) }));
-    }, 'Category deleted', 'Could not delete the category');
+    }, t('dash.toast.categoryDeleted'), t('dash.toast.deleteCategoryFailed'));
 
   const removeReview = (review: AdminReview) =>
     run(review._id, async () => {
       await deleteReview(review._id);
       setData((current) => ({ ...current, reviews: current.reviews.filter((item) => item._id !== review._id) }));
-    }, 'Review deleted', 'Could not delete the review');
+    }, t('dash.toast.reviewDeleted'), t('dash.toast.deleteReviewFailed'));
 
   const removeMessage = (conversation: AdminConversation, message: AdminMessage) =>
     attempt(message._id, async () => {
       const { conversation: saved } = await deleteMessage(conversation, message._id);
       setData((current) => ({ ...current, conversations: current.conversations.map((item) => (item._id === saved._id ? saved : item)) }));
-    }, 'Message deleted', 'Could not delete the message');
+    }, t('dash.toast.messageDeleted'), t('dash.toast.deleteMessageFailed'));
 
   const removeConversation = (conversation: AdminConversation) =>
     attempt(conversation._id, async () => {
       await deleteConversation(conversation._id);
       setData((current) => ({ ...current, conversations: current.conversations.filter((item) => item._id !== conversation._id) }));
-    }, 'Conversation deleted', 'Could not delete the conversation');
+    }, t('dash.toast.conversationDeleted'), t('dash.toast.deleteConversationFailed'));
 
   const toggleSellerSuspension = (profile: AdminProfile, suspended: boolean) =>
     run(profile._id, async () => {
-      const saved = await updateProfile(profile, { suspended, suspendedAt: suspended ? new Date() : null, suspensionReason: suspended ? 'Suspended by marketplace admin' : '' });
+      const saved = await updateProfile(profile, { suspended, suspendedAt: suspended ? new Date() : null, suspensionReason: suspended ? t('dash.sellers.suspendedReason') : '' });
       const sellerListings = data.listings.filter((listing) => listing.sellerId === profile.memberId);
       for (const listing of sellerListings) {
         if (suspended && listing.status === 'ACTIVE') {
@@ -215,34 +254,31 @@ export default function DashboardPage() {
       }
       setData((current) => ({ ...current, profiles: current.profiles.map((item) => item._id === saved._id ? saved : item) }));
       if (profile.memberId) {
-        await notifySeller(profile.memberId,
-          suspended ? 'Your seller account is suspended' : 'Your seller account is active again',
-          suspended ? 'Your active listings are hidden until the marketplace team reinstates your account.' : 'Your listings are visible to buyers again.',
-          { kind: suspended ? 'SELLER_SUSPENDED' : 'SELLER_REINSTATED', reason: suspended ? saved.suspensionReason : undefined });
+        await notifySeller(profile.memberId, { kind: suspended ? 'SELLER_SUSPENDED' : 'SELLER_REINSTATED', reason: suspended ? saved.suspensionReason : undefined });
       }
-    }, suspended ? 'Seller suspended' : 'Seller reinstated', 'Could not update seller account');
+    }, t(suspended ? 'dash.toast.sellerSuspended' : 'dash.toast.sellerReinstated'), t('dash.toast.updateSellerFailed'));
 
   const reviewApplication = (application: AdminVendorApplication, status: 'APPROVED' | 'REJECTED', feedback: string) =>
     attempt(application._id, async () => {
       const saved = await reviewVendorApplication(application, status, feedback);
       setData((current) => ({ ...current, applications: current.applications.map((item) => (item._id === saved._id ? saved : item)) }));
-    }, status === 'APPROVED' ? `${application.businessName || 'Seller'} approved` : `${application.businessName || 'Seller'} rejected`, 'Could not update the application');
+    }, t(status === 'APPROVED' ? 'dash.toast.applicationApproved' : 'dash.toast.applicationRejected', { name: application.businessName || t('common.seller') }), t('dash.toast.updateApplicationFailed'));
 
   const saveReportNotes = (report: AdminReport, notes: string) =>
     run(report._id, async () => {
       const saved = await updateReport(report, report.status ?? 'OPEN', report.resolution ?? '', notes);
       setData((current) => ({ ...current, reports: current.reports.map((item) => item._id === saved._id ? saved : item) }));
-    }, 'Moderator note saved', 'Could not save moderator note');
+    }, t('dash.toast.noteSaved'), t('dash.toast.saveNoteFailed'));
 
   const bulkListingStatus = (listings: AdminListing[], status: ListingStatus) => run('bulk-listings', async () => {
     for (const listing of listings) replaceListing(await setListingStatus(listing, status));
-  }, `${listings.length} listing${listings.length === 1 ? '' : 's'} updated`, 'Could not update all selected listings');
+  }, t('dash.toast.bulkUpdated', { count: listings.length }), t('dash.toast.bulkFailed'));
 
   const storeSettings = async (values: SettingsValues) => {
     await run('settings', async () => {
       const saved = await saveSettings(data.settings, values);
       setData((current) => ({ ...current, settings: saved }));
-    }, 'Settings saved', 'Could not save settings');
+    }, t('dash.toast.settingsSaved'), t('dash.toast.saveSettingsFailed'));
   };
 
   function navigate(next: SectionId, filter?: ListingFilter) {
@@ -266,27 +302,27 @@ export default function DashboardPage() {
   }, [data]);
 
   const nav: { id: SectionId; label: string; icon: Icon; count?: number; attention?: boolean }[] = [
-    { id: 'overview', label: 'Overview', icon: LayoutDashboardIcon },
-    { id: 'performance', label: 'Performance', icon: ChartColumnIcon },
-    { id: 'listings', label: 'Listings', icon: PackageIcon, count: counts.pending || data.listings.length, attention: counts.pending > 0 },
-    { id: 'reports', label: 'Reports', icon: FlagIcon, count: counts.openReports, attention: counts.openReports > 0 },
-    { id: 'conversations', label: 'Conversations', icon: MessagesSquareIcon, count: data.conversations.length },
-    { id: 'categories', label: 'Categories', icon: TagsIcon, count: data.categories.length },
-    { id: 'applications', label: 'Seller applications', icon: UserCheckIcon, count: counts.pendingApplications, attention: counts.pendingApplications > 0 },
-    { id: 'sellers', label: 'Sellers & reviews', icon: UsersIcon, count: counts.sellers },
-    { id: 'activity', label: 'Audit log', icon: ScrollTextIcon, count: data.auditLog.length },
-    { id: 'settings', label: 'Settings', icon: SettingsIcon },
+    { id: 'overview', label: t('dash.nav.overview'), icon: LayoutDashboardIcon },
+    { id: 'performance', label: t('dash.nav.performance'), icon: ChartColumnIcon },
+    { id: 'listings', label: t('dash.nav.listings'), icon: PackageIcon, count: counts.pending || data.listings.length, attention: counts.pending > 0 },
+    { id: 'reports', label: t('dash.nav.reports'), icon: FlagIcon, count: counts.openReports, attention: counts.openReports > 0 },
+    { id: 'conversations', label: t('dash.nav.conversations'), icon: MessagesSquareIcon, count: data.conversations.length },
+    { id: 'categories', label: t('dash.nav.categories'), icon: TagsIcon, count: data.categories.length },
+    { id: 'applications', label: t('dash.nav.applications'), icon: UserCheckIcon, count: counts.pendingApplications, attention: counts.pendingApplications > 0 },
+    { id: 'sellers', label: t('dash.nav.sellers'), icon: UsersIcon, count: counts.sellers },
+    { id: 'activity', label: t('dash.nav.activity'), icon: ScrollTextIcon, count: data.auditLog.length },
+    { id: 'settings', label: t('dash.nav.settings'), icon: SettingsIcon },
   ];
   const current = nav.find((item) => item.id === section) ?? nav[0];
 
   const checklist: ChecklistItem[] = [
-    { id: 'categories', label: 'Add categories', description: 'Group listings so buyers can browse the marketplace.', done: data.categories.length > 0, action: 'Add a category', onAction: () => navigate('categories') },
-    { id: 'settings', label: 'Review marketplace settings', description: 'Choose the default currency and whether listings need approval.', done: data.settings !== null, action: 'Open settings', onAction: () => navigate('settings') },
-    { id: 'listing', label: 'Publish your first listing', description: 'Create a listing or approve one a seller submitted.', done: data.listings.some((listing) => listing.status === 'ACTIVE' || listing.status === 'SOLD'), action: 'Create a listing', onAction: () => { setSection('listings'); setEditor({ listing: null }); } },
-    { id: 'seller', label: 'Welcome your first seller', description: 'Sellers appear once a member creates a profile or a listing.', done: counts.sellers > 0, action: 'View sellers', onAction: () => navigate('sellers') },
-    { id: 'queue', label: 'Clear the approval queue', description: `${counts.pending} listing${counts.pending === 1 ? ' is' : 's are'} waiting for review.`, done: counts.pending === 0, action: 'Review pending listings', onAction: () => navigate('listings', 'PENDING') },
-    { id: 'applications', label: 'Review seller applications', description: `${counts.pendingApplications} member${counts.pendingApplications === 1 ? ' is' : 's are'} waiting to be approved as sellers.`, done: counts.pendingApplications === 0, action: 'Review applications', onAction: () => navigate('applications') },
-    { id: 'reports', label: 'Resolve open reports', description: `${counts.openReports} report${counts.openReports === 1 ? '' : 's'} from members need a decision.`, done: counts.openReports === 0, action: 'Review reports', onAction: () => navigate('reports') },
+    { id: 'categories', label: t('dash.checklist.categories.label'), description: t('dash.checklist.categories.description'), done: data.categories.length > 0, action: t('dash.checklist.categories.action'), onAction: () => navigate('categories') },
+    { id: 'settings', label: t('dash.checklist.settings.label'), description: t('dash.checklist.settings.description'), done: data.settings !== null, action: t('dash.checklist.settings.action'), onAction: () => navigate('settings') },
+    { id: 'listing', label: t('dash.checklist.listing.label'), description: t('dash.checklist.listing.description'), done: data.listings.some((listing) => listing.status === 'ACTIVE' || listing.status === 'SOLD'), action: t('dash.checklist.listing.action'), onAction: () => { setSection('listings'); setEditor({ listing: null }); } },
+    { id: 'seller', label: t('dash.checklist.seller.label'), description: t('dash.checklist.seller.description'), done: counts.sellers > 0, action: t('dash.checklist.seller.action'), onAction: () => navigate('sellers') },
+    { id: 'queue', label: t('dash.checklist.queue.label'), description: t('dash.checklist.queue.description', { count: counts.pending }), done: counts.pending === 0, action: t('dash.checklist.queue.action'), onAction: () => navigate('listings', 'PENDING') },
+    { id: 'applications', label: t('dash.checklist.applications.label'), description: t('dash.checklist.applications.description', { count: counts.pendingApplications }), done: counts.pendingApplications === 0, action: t('dash.checklist.applications.action'), onAction: () => navigate('applications') },
+    { id: 'reports', label: t('dash.checklist.reports.label'), description: t('dash.checklist.reports.description', { count: counts.openReports }), done: counts.openReports === 0, action: t('dash.checklist.reports.action'), onAction: () => navigate('reports') },
   ];
   const checklistDone = checklist.filter((item) => item.done).length;
 
@@ -371,19 +407,29 @@ export default function DashboardPage() {
   }
 
   return (
-    <main className="min-h-screen bg-gradient-to-b from-primary/[0.04] via-muted/40 to-muted/40 text-foreground">
-      <Toaster closeButton position="top-right" richColors />
+    <main className="min-h-screen bg-gradient-to-b from-primary/[0.04] via-muted/40 to-muted/40 text-foreground" dir={dir} lang={locale}>
+      <Toaster closeButton dir={dir} position={dir === 'rtl' ? 'top-left' : 'top-right'} richColors />
       <div className="mx-auto grid max-w-[1400px] items-start gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[248px_minmax(0,1fr)] lg:py-8">
         {/* Sidebar */}
-        <aside aria-label="Marketplace sections" className="space-y-4 lg:sticky lg:top-6">
+        <aside aria-label={t('dash.nav.label')} className="space-y-4 lg:sticky lg:top-6">
           <div className="flex items-center gap-3 px-1">
             <span className="grid size-10 place-items-center rounded-xl bg-gradient-to-br from-primary to-violet-600 text-primary-foreground shadow-md shadow-primary/25">
               <StoreIcon className="size-5" />
             </span>
             <div className="leading-tight">
               <p className="font-heading text-base font-semibold tracking-tight">OpenMarket</p>
-              <p className="text-xs text-muted-foreground">Admin dashboard</p>
+              <p className="text-xs text-muted-foreground">{t('dash.brand.subtitle')}</p>
             </div>
+          </div>
+
+          <div className="rounded-2xl bg-card p-3 shadow-xs ring-1 ring-foreground/[0.06]">
+            <p className="mb-2 flex items-center gap-2 px-1 text-xs font-medium text-muted-foreground"><GlobeIcon className="size-3.5" />{t('dash.language.label')}</p>
+            <Select
+              aria-label={t('dash.language.label')} className="min-w-0" disabled={busyId === 'language'}
+              onValueChange={(code) => void changeLanguage(code)}
+              options={LOCALES.map((item) => ({ value: item.code, label: item.name }))} value={locale}
+            />
+            <p className="mt-2 px-1 text-[11px] leading-snug text-muted-foreground">{t('dash.language.hint')}</p>
           </div>
 
           <nav className="rounded-2xl bg-card p-2 shadow-xs ring-1 ring-foreground/[0.06]">
@@ -396,13 +442,13 @@ export default function DashboardPage() {
                     <button
                       aria-current={active ? 'page' : undefined}
                       className={cn(
-                        'group relative flex w-full cursor-pointer items-center gap-2.5 whitespace-nowrap rounded-xl px-3 py-2 text-left text-sm transition',
+                        'group relative flex w-full cursor-pointer items-center gap-2.5 whitespace-nowrap rounded-xl px-3 py-2 text-start text-sm transition',
                         active ? 'bg-primary/10 font-medium text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
                       )}
                       onClick={() => navigate(item.id)}
                       type="button"
                     >
-                      {active ? <span className="absolute top-2 bottom-2 left-0 hidden w-0.5 rounded-full bg-primary lg:block" /> : null}
+                      {active ? <span className="absolute start-0 top-2 bottom-2 hidden w-0.5 rounded-full bg-primary lg:block" /> : null}
                       <NavIcon className={cn('size-4 shrink-0', active ? 'text-primary' : 'text-muted-foreground group-hover:text-foreground')} />
                       <span className="flex-1">{item.label}</span>
                       {item.count ? (
@@ -410,7 +456,7 @@ export default function DashboardPage() {
                           'min-w-5 rounded-full px-1.5 text-center text-[11px] font-medium tabular-nums',
                           item.attention ? 'bg-amber-500 text-white' : active ? 'bg-primary/15 text-primary' : 'bg-muted text-muted-foreground',
                         )}>
-                          {item.count}
+                          {formatNumber(item.count)}
                         </span>
                       ) : null}
                     </button>
@@ -422,11 +468,11 @@ export default function DashboardPage() {
 
           {!loading && (counts.pending > 0 || counts.openReports > 0 || counts.pendingApplications > 0) ? (
             <div className="hidden rounded-2xl bg-gradient-to-br from-amber-50 to-orange-50 p-4 text-sm ring-1 ring-amber-200/70 lg:block">
-              <p className="flex items-center gap-2 font-medium text-amber-900"><TriangleAlertIcon className="size-4" />Needs attention</p>
+              <p className="flex items-center gap-2 font-medium text-amber-900"><TriangleAlertIcon className="size-4" />{t('dash.attention.title')}</p>
               <ul className="mt-2 space-y-1 text-amber-800">
-                {counts.pending > 0 ? <li><button className="cursor-pointer hover:underline" onClick={() => navigate('listings', 'PENDING')} type="button">{counts.pending} listing{counts.pending === 1 ? '' : 's'} to approve</button></li> : null}
-                {counts.pendingApplications > 0 ? <li><button className="cursor-pointer hover:underline" onClick={() => navigate('applications')} type="button">{counts.pendingApplications} seller application{counts.pendingApplications === 1 ? '' : 's'} to review</button></li> : null}
-                {counts.openReports > 0 ? <li><button className="cursor-pointer hover:underline" onClick={() => navigate('reports')} type="button">{counts.openReports} open report{counts.openReports === 1 ? '' : 's'}</button></li> : null}
+                {counts.pending > 0 ? <li><button className="cursor-pointer hover:underline" onClick={() => navigate('listings', 'PENDING')} type="button">{t('dash.attention.listings', { count: counts.pending })}</button></li> : null}
+                {counts.pendingApplications > 0 ? <li><button className="cursor-pointer hover:underline" onClick={() => navigate('applications')} type="button">{t('dash.attention.applications', { count: counts.pendingApplications })}</button></li> : null}
+                {counts.openReports > 0 ? <li><button className="cursor-pointer hover:underline" onClick={() => navigate('reports')} type="button">{t('dash.attention.reports', { count: counts.openReports })}</button></li> : null}
               </ul>
             </div>
           ) : null}
@@ -435,28 +481,28 @@ export default function DashboardPage() {
         {/* Main */}
         <div className="min-w-0 space-y-6">
           <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-card/80 px-4 py-3 shadow-xs ring-1 ring-foreground/[0.06] backdrop-blur">
-            <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-sm">
-              <span className="text-muted-foreground">Marketplace</span>
+            <nav aria-label={t('dash.breadcrumb')} className="flex items-center gap-2 text-sm">
+              <span className="text-muted-foreground">{t('common.marketplace')}</span>
               <span className="text-muted-foreground/50">/</span>
               <span className="font-medium">{current.label}</span>
             </nav>
             <div className="flex items-center gap-2">
               {checklistMode === 'hidden' ? (
                 <Button onClick={() => setChecklistMode('open')} type="button" variant="ghost">
-                  <ListChecksIcon />Checklist<span className="text-xs text-muted-foreground tabular-nums">{checklistDone}/{checklist.length}</span>
+                  <ListChecksIcon />{t('dash.checklist.title')}<span className="text-xs text-muted-foreground tabular-nums">{t('dash.checklist.progress', { done: checklistDone, total: checklist.length })}</span>
                 </Button>
               ) : null}
-              <Button aria-label="Refresh data" disabled={loading} onClick={() => void load()} size="icon-lg" type="button" variant="outline">
+              <Button aria-label={t('dash.refresh')} disabled={loading} onClick={() => void load()} size="icon-lg" type="button" variant="outline">
                 <RefreshCwIcon className={cn(loading && 'animate-spin')} />
               </Button>
-              <Button onClick={() => { setSection('listings'); setEditor({ listing: null }); }} size="lg" type="button"><PlusIcon />New listing</Button>
+              <Button onClick={() => { setSection('listings'); setEditor({ listing: null }); }} size="lg" type="button"><PlusIcon />{t('dash.newListing')}</Button>
             </div>
           </header>
 
           {loadErrors.length ? (
             <div className="flex gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive" role="alert">
               <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
-              <span>{loadErrors.join(' ')} Use the refresh button to retry.</span>
+              <span>{loadErrors.join(' ')} {t('dash.load.retryHint')}</span>
             </div>
           ) : null}
 

@@ -1,3 +1,5 @@
+import { isMessageKey, t } from './i18n';
+
 /** A category; subcategories carry the slug of their parent in `parentSlug`. */
 export interface Category { slug: string; title: string; icon: string; sortOrder: number; parentSlug?: string }
 
@@ -31,6 +33,17 @@ export const defaultCategories: Category[] = TREE.flatMap((parent, index) => {
     ...(parent.children ?? []).map((title, childIndex) => ({ slug: childSlug(parent.slug, title), title, icon: '', sortOrder: childIndex + 1, parentSlug: parent.slug })),
   ];
 });
+
+const builtInTitles = new Map(defaultCategories.map((category) => [category.slug, category.title]));
+
+/**
+ * A category's name in the marketplace language. Built-in categories are stored with their
+ * English names; one the admin renamed or created keeps the name they typed.
+ */
+export function categoryTitle(category: { slug: string; title?: string | null }): string {
+  const title = category.title ?? '', key = `category.${category.slug}`;
+  return (!title || builtInTitles.get(category.slug) === title) && isMessageKey(key) ? t(key) : title;
+}
 
 export const topLevelCategories = <T extends { parentSlug?: string | null }>(categories: T[]) => categories.filter((category) => !category.parentSlug);
 export const subcategoriesOf = <T extends { parentSlug?: string | null }>(categories: T[], parentSlug: string | undefined) =>

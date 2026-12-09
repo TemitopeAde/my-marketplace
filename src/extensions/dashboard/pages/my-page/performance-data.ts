@@ -1,5 +1,6 @@
 import { items } from '@wix/data';
 import { COLLECTIONS } from '@/lib/collections';
+export { clickRate } from '@/lib/i18n';
 
 /**
  * Impression and click reporting for the site owner. Reads run as the signed-in Wix user, whom
@@ -61,9 +62,8 @@ export async function loadPerformance(days: PerformancePeriod, sortBy: 'impressi
     })),
     topSellers: (sellerRows as Row[]).map((row) => {
       const sellerId = groupKey(row, 'sellerId');
-      return { sellerId, name: profileName.get(sellerId) || 'Member', impressions: Number(row.impressions ?? 0), clicks: Number(row.clicks ?? 0) };
+      return { sellerId, name: profileName.get(sellerId) || '', impressions: Number(row.impressions ?? 0), clicks: Number(row.clicks ?? 0) };
     }),
   };
 }
 
-export const clickRate = (clicks: number, impressions: number) => (impressions ? `${((clicks / impressions) * 100).toFixed(1)}%` : '—');

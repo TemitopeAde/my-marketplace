@@ -37,8 +37,5 @@ export async function getSellerAccess(memberId: string): Promise<SellerAccess> {
 export async function assertCanSell(memberId: string): Promise<void> {
   const access = await getSellerAccess(memberId);
   if (access.canSell) return;
-  const message = access.status === 'PENDING'
-    ? 'Your seller application is still being reviewed'
-    : 'Apply to become a seller before posting listings';
-  throw new HttpError(403, message);
+  throw new HttpError(403, access.status === 'PENDING' ? 'api.applicationPending' : 'api.applyToSell');
 }

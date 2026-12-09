@@ -1,35 +1,36 @@
 import { z } from 'zod';
 import { richTextToPlain, sanitizeRichText } from './rich-text';
 
-const text = (max: number) => z.string().trim().min(1).max(max);
+/** Messages are i18n keys (see catalog/en/site.ts): the widgets and dashboard translate them, the API returns them. */
+const text = (max: number) => z.string().trim().min(1, 'validation.required').max(max, 'validation.tooLong');
 
 export const listingDetailsSchema = z.object({
-  title: z.string().trim().min(1, 'Enter the item name').max(120, 'Keep the item name under 120 characters'),
+  title: z.string().trim().min(1, 'validation.titleRequired').max(120, 'validation.titleTooLong'),
   /** Rich-text HTML from the description editor; sanitized here, limits apply to the visible text. */
-  description: z.string().max(30000, 'The description is too long').transform(sanitizeRichText)
-    .refine((html) => richTextToPlain(html).length > 0, 'Add a description')
-    .refine((html) => richTextToPlain(html).length <= 5000, 'Keep the description under 5000 characters'),
-  price: z.number().finite().nonnegative(),
+  description: z.string().max(30000, 'validation.descriptionTooLong').transform(sanitizeRichText)
+    .refine((html) => richTextToPlain(html).length > 0, 'validation.descriptionRequired')
+    .refine((html) => richTextToPlain(html).length <= 5000, 'validation.descriptionTooLong'),
+  price: z.number({ error: 'validation.price' }).finite('validation.price').nonnegative('validation.price'),
   /** Set by the server from the marketplace currency (the site currency unless the admin chose another). */
-  currency: z.string().trim().regex(/^[A-Za-z]{3}$/, 'Currency must be a 3-letter code').transform((value) => value.toUpperCase()).optional().or(z.literal('').transform(() => undefined)),
-  categoryId: text(100).transform((value) => value.toLowerCase().replace(/\s+/g, '-')),
+  currency: z.string().trim().regex(/^[A-Za-z]{3}$/, 'validation.currency').transform((value) => value.toUpperCase()).optional().or(z.literal('').transform(() => undefined)),
+  categoryId: z.string().trim().min(1, 'validation.categoryRequired').max(100, 'validation.tooLong').transform((value) => value.toLowerCase().replace(/\s+/g, '-')),
   subcategoryId: z.string().trim().max(100).optional(),
-  condition: z.enum(['NEW', 'LIKE_NEW', 'GOOD', 'FAIR', 'FOR_PARTS']),
-  deliveryMethod: z.enum(['PICKUP', 'SHIPPING', 'BOTH']).optional(),
+  condition: z.enum(['NEW', 'LIKE_NEW', 'GOOD', 'FAIR', 'FOR_PARTS'], { error: 'validation.chooseOption' }),
+  deliveryMethod: z.enum(['PICKUP', 'SHIPPING', 'BOTH'], { error: 'validation.chooseOption' }).optional(),
   location: text(200),
   city: text(100),
   country: text(100),
 });
 
 export const listingInputSchema = listingDetailsSchema.extend({
-  images: z.array(z.string().url().max(2048)).min(1, 'Add at least one image').max(12, 'Add no more than 12 images'),
+  images: z.array(z.string().url('validation.imageUrl').max(2048)).min(1, 'validation.imagesRequired').max(12, 'validation.imagesTooMany'),
   coverImage: z.string().url().max(2048).optional(),
 });
 
 export const reviewInputSchema = z.object({
   sellerId: text(100),
   listingId: z.string().trim().max(100).optional(),
-  rating: z.number().int().min(1, 'Choose a rating from 1 to 5').max(5, 'Choose a rating from 1 to 5'),
+  rating: z.number({ error: 'validation.rating' }).int('validation.rating').min(1, 'validation.rating').max(5, 'validation.rating'),
   comment: z.string().trim().max(1000).default(''),
 });
 

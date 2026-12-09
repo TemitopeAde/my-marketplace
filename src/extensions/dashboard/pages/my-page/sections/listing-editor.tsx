@@ -3,9 +3,10 @@ import { dashboard } from '@wix/dashboard';
 import { Button } from '@/components/ui/button';
 import type { DeliveryMethod, ListingCondition, ListingStatus } from '@/lib/types';
 import { listingInputSchema } from '@/lib/validation';
-import { defaultCategories } from '@/lib/categories';
+import { categoryTitle, defaultCategories } from '@/lib/categories';
+import { formatNumber, t, translateKey } from '@/lib/i18n';
 import { richTextForEditor } from '@/lib/rich-text';
-import { CONDITIONS, DELIVERY_METHODS, LISTING_STATUSES, errorMessage, type AdminCategory, type AdminListing } from '../data';
+import { LISTING_STATUSES, conditionOptions, deliveryOptions, errorMessage, type AdminCategory, type AdminListing } from '../data';
 import { ConfirmButton, Field, Panel, RichTextEditor, Section, Select, TextArea, TextInput, Toggle } from '../ui';
 
 /** Mirrors listingInputSchema's image limit without pulling the upload client into this bundle. */
@@ -33,7 +34,7 @@ function initialState(listing: AdminListing | null, categories: AdminCategory[])
     categoryId: listing?.categoryId ?? categories.find((category) => !category.parentSlug)?.slug ?? '', subcategoryId: listing?.subcategoryId ?? '', condition: listing?.condition ?? 'GOOD',
     deliveryMethod: listing?.deliveryMethod ?? '', location: listing?.location ?? '', city: listing?.city ?? '', country: listing?.country ?? '',
     images, coverImage: listing?.coverImage ?? images[0] ?? '',
-    status: listing?.status ?? 'ACTIVE', sellerName: listing?.sellerName ?? 'Marketplace team',
+    status: listing?.status ?? 'ACTIVE', sellerName: listing?.sellerName ?? t('common.marketplaceTeam'),
     salePending: listing?.salePending ?? false, rejectionReason: listing?.rejectionReason ?? '',
   };
 }
@@ -63,7 +64,7 @@ export function ListingEditor({ listing, categories: storedCategories, defaultCu
         return { ...current, images, coverImage: current.coverImage || images[0] || '' };
       });
     } catch (error) {
-      setSaveError(errorMessage(error, 'Unable to open the Media Manager'));
+      setSaveError(errorMessage(error, t('dash.editor.mediaFailed')));
     }
   }
 
@@ -87,13 +88,13 @@ export function ListingEditor({ listing, categories: storedCategories, defaultCu
       const next: Record<string, string> = {};
       for (const issue of parsed.error.issues) {
         const key = String(issue.path[0] ?? 'form');
-        next[key] ??= key === 'price' ? 'Enter a price of 0 or more' : issue.message;
+        next[key] ??= translateKey(key === 'price' ? 'validation.price' : issue.message);
       }
       setErrors(next);
       return;
     }
     if (form.status === 'REJECTED' && !form.rejectionReason.trim()) {
-      setErrors({ rejectionReason: 'Tell the seller why the listing was rejected' });
+      setErrors({ rejectionReason: t('dash.editor.rejectionRequired') });
       return;
     }
     setErrors({});
@@ -104,76 +105,76 @@ export function ListingEditor({ listing, categories: storedCategories, defaultCu
         // Every listing is priced in the marketplace currency (the site currency unless changed in Settings).
         ...(defaultCurrency ? { currency: defaultCurrency } : {}),
         status: form.status,
-        sellerName: form.sellerName.trim() || 'Marketplace team',
+        sellerName: form.sellerName.trim() || t('common.marketplaceTeam'),
         salePending: form.salePending,
         rejectionReason: form.status === 'REJECTED' ? form.rejectionReason.trim() : '',
       });
     } catch (error) {
-      setSaveError(errorMessage(error, 'Unable to save the listing'));
+      setSaveError(errorMessage(error, t('dash.editor.saveFailed')));
       setSaving(false);
     }
   }
 
-  const subcategoryOptions = categories.filter((category) => category.parentSlug && category.parentSlug === form.categoryId).map((category) => ({ value: category.slug ?? '', label: category.title ?? category.slug ?? '' }));
+  const subcategoryOptions = categories.filter((category) => category.parentSlug && category.parentSlug === form.categoryId).map((category) => ({ value: category.slug ?? '', label: categoryTitle({ slug: category.slug ?? '', title: category.title }) || category.slug || '' }));
   if (form.subcategoryId && !subcategoryOptions.some((option) => option.value === form.subcategoryId)) subcategoryOptions.unshift({ value: form.subcategoryId, label: form.subcategoryId });
-  const categoryOptions = categories.filter((category) => !category.parentSlug).map((category) => ({ value: category.slug ?? '', label: `${category.icon ?? ''} ${category.title ?? category.slug}`.trim() }));
+  const categoryOptions = categories.filter((category) => !category.parentSlug).map((category) => ({ value: category.slug ?? '', label: `${category.icon ?? ''} ${categoryTitle({ slug: category.slug ?? '', title: category.title }) || category.slug}`.trim() }));
   if (form.categoryId && !categoryOptions.some((option) => option.value === form.categoryId)) categoryOptions.unshift({ value: form.categoryId, label: form.categoryId });
 
   return (
     <Section
-      actions={<Button onClick={onCancel} type="button" variant="outline">Back to listings</Button>}
-      description={listing ? 'Changes are visible on the site as soon as you save.' : 'Listings created here are posted by the marketplace team.'}
-      title={listing ? `Edit “${listing.title || 'Untitled'}”` : 'New listing'}
+      actions={<Button onClick={onCancel} type="button" variant="outline">{t('dash.editor.back')}</Button>}
+      description={listing ? t('dash.editor.editDescription') : t('dash.editor.newDescription')}
+      title={listing ? t('dash.editor.editTitle', { title: listing.title || t('dash.untitled') }) : t('dash.newListing')}
     >
       <form className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_300px]" noValidate onSubmit={(event) => void submit(event)}>
         <div className="space-y-6">
-          <Panel title="Details">
+          <Panel title={t('dash.editor.details')}>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field className="sm:col-span-2" error={errors.title} label="Item name">
+              <Field className="sm:col-span-2" error={errors.title} label={t('sell.itemName')}>
                 <TextInput maxLength={120} onChange={(event) => set('title', event.target.value)} value={form.title} />
               </Field>
               <RichTextEditor
-                className="sm:col-span-2" error={errors.description} label="Description" onChange={(html) => set('description', html)}
-                placeholder="Describe the item: brand, size, age, any flaws." value={form.description}
+                className="sm:col-span-2" error={errors.description} label={t('sell.description')} onChange={(html) => set('description', html)}
+                placeholder={t('dash.editor.descriptionPlaceholder')} value={form.description}
               />
-              <Field error={errors.price} label={defaultCurrency ? `Price (${defaultCurrency})` : 'Price'}>
+              <Field error={errors.price} label={defaultCurrency ? t('dash.editor.priceIn', { currency: defaultCurrency }) : t('dash.field.price')}>
                 <TextInput inputMode="decimal" min={0} onChange={(event) => set('price', event.target.value)} step="0.01" type="number" value={form.price} />
               </Field>
-              <Field error={errors.categoryId} label="Category">
+              <Field error={errors.categoryId} label={t('dash.field.category')}>
                 <Select onValueChange={(value) => setForm((current) => ({ ...current, categoryId: value, subcategoryId: '' }))} options={categoryOptions} value={form.categoryId} />
               </Field>
               {subcategoryOptions.length > 0 && (
-                <Field label="Subcategory">
-                  <Select onValueChange={(value) => set('subcategoryId', value)} options={[{ value: '', label: 'None' }, ...subcategoryOptions]} value={form.subcategoryId} />
+                <Field label={t('dash.editor.subcategory')}>
+                  <Select onValueChange={(value) => set('subcategoryId', value)} options={[{ value: '', label: t('dash.editor.none') }, ...subcategoryOptions]} value={form.subcategoryId} />
                 </Field>
               )}
-              <Field error={errors.condition} label="Condition">
-                <Select onValueChange={(value) => set('condition', value as ListingCondition)} options={CONDITIONS} value={form.condition} />
+              <Field error={errors.condition} label={t('dash.editor.condition')}>
+                <Select onValueChange={(value) => set('condition', value as ListingCondition)} options={conditionOptions()} value={form.condition} />
               </Field>
-              <Field label="Delivery">
-                <Select onValueChange={(value) => set('deliveryMethod', value as DeliveryMethod | '')} options={[{ value: '', label: 'Not specified' }, ...DELIVERY_METHODS]} value={form.deliveryMethod} />
+              <Field label={t('dash.editor.delivery')}>
+                <Select onValueChange={(value) => set('deliveryMethod', value as DeliveryMethod | '')} options={[{ value: '', label: t('dash.editor.notSpecified') }, ...deliveryOptions()]} value={form.deliveryMethod} />
               </Field>
             </div>
           </Panel>
 
-          <Panel title="Location">
+          <Panel title={t('dash.field.location')}>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field error={errors.city} label="City">
+              <Field error={errors.city} label={t('dash.field.city')}>
                 <TextInput maxLength={100} onChange={(event) => set('city', event.target.value)} value={form.city} />
               </Field>
-              <Field error={errors.country} label="Country">
+              <Field error={errors.country} label={t('dash.editor.country')}>
                 <TextInput maxLength={100} onChange={(event) => set('country', event.target.value)} value={form.country} />
               </Field>
-              <Field className="sm:col-span-2" error={errors.location} hint="Leave empty to use “City, Country”" label="Area or address">
+              <Field className="sm:col-span-2" error={errors.location} hint={t('dash.editor.areaHint')} label={t('dash.editor.area')}>
                 <TextInput maxLength={200} onChange={(event) => set('location', event.target.value)} value={form.location} />
               </Field>
             </div>
           </Panel>
 
-          <Panel actions={<Button disabled={form.images.length >= maxListingImages} onClick={() => void pickImages()} size="sm" type="button" variant="outline">Add images</Button>} title="Images">
+          <Panel actions={<Button disabled={form.images.length >= maxListingImages} onClick={() => void pickImages()} size="sm" type="button" variant="outline">{t('dash.editor.addImages')}</Button>} title={t('dash.editor.images')}>
             {form.images.length === 0 ? (
               <p className={errors.images ? 'text-sm text-destructive' : 'text-sm text-muted-foreground'}>
-                {errors.images ?? `Add 1–${maxListingImages} images from your Media Manager.`}
+                {errors.images ?? t('dash.editor.imagesHint', { min: formatNumber(1), max: formatNumber(maxListingImages) })}
               </p>
             ) : (
               <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -181,11 +182,11 @@ export function ListingEditor({ listing, categories: storedCategories, defaultCu
                   <li className="space-y-1.5" key={url}>
                     <img alt="" className={`aspect-square w-full rounded-lg object-cover ${form.coverImage === url ? 'ring-2 ring-primary' : ''}`} src={url} />
                     <div className="flex gap-1">
-                      <Button disabled={form.coverImage === url} onClick={() => set('coverImage', url)} size="xs" type="button" variant="ghost">{form.coverImage === url ? 'Cover' : 'Make cover'}</Button>
+                      <Button disabled={form.coverImage === url} onClick={() => set('coverImage', url)} size="xs" type="button" variant="ghost">{form.coverImage === url ? t('sell.cover') : t('dash.editor.makeCover')}</Button>
                       <ConfirmButton
-                        confirmLabel="Remove photo"
-                        description={form.coverImage === url ? 'This is the cover photo. The next photo becomes the cover. The change is saved when you save the listing.' : 'The photo is removed from this listing when you save it. It stays in your Media Manager.'}
-                        label="Remove" onConfirm={() => removeImage(url)} title="Remove this photo?" variant="ghost"
+                        confirmLabel={t('sell.removePhoto')}
+                        description={form.coverImage === url ? t('dash.editor.removeCoverMessage') : t('dash.editor.removePhotoMessage')}
+                        label={t('dash.editor.remove')} onConfirm={() => removeImage(url)} title={t('sell.removePhotoTitle')} variant="ghost"
                       />
                     </div>
                   </li>
@@ -196,29 +197,29 @@ export function ListingEditor({ listing, categories: storedCategories, defaultCu
         </div>
 
         <div className="space-y-6 xl:sticky xl:top-6">
-          <Panel title="Publishing">
+          <Panel title={t('dash.editor.publishing')}>
             <div className="space-y-4">
-              <Field label="Status">
-                <Select onValueChange={(value) => set('status', value as ListingStatus)} options={LISTING_STATUSES.map((status) => ({ value: status, label: status.charAt(0) + status.slice(1).toLowerCase() }))} value={form.status} />
+              <Field label={t('dash.field.status')}>
+                <Select onValueChange={(value) => set('status', value as ListingStatus)} options={LISTING_STATUSES.map((status) => ({ value: status, label: t(`status.${status}`) }))} value={form.status} />
               </Field>
               {form.status === 'REJECTED' ? (
-                <Field error={errors.rejectionReason} label="Rejection reason">
+                <Field error={errors.rejectionReason} label={t('dash.editor.rejectionReason')}>
                   <TextArea className="min-h-20" maxLength={500} onChange={(event) => set('rejectionReason', event.target.value)} value={form.rejectionReason} />
                 </Field>
               ) : null}
               <div className="flex items-center justify-between text-sm font-medium">
-                Sale pending
-                <Toggle checked={form.salePending} label="Sale pending" onChange={(checked) => set('salePending', checked)} />
+                {t('dash.listings.salePending')}
+                <Toggle checked={form.salePending} label={t('dash.listings.salePending')} onChange={(checked) => set('salePending', checked)} />
               </div>
-              <Field label="Seller name">
+              <Field label={t('dash.editor.sellerName')}>
                 <TextInput maxLength={100} onChange={(event) => set('sellerName', event.target.value)} value={form.sellerName} />
               </Field>
             </div>
           </Panel>
           {saveError ? <p className="text-sm text-destructive" role="alert">{saveError}</p> : null}
           <div className="flex gap-2">
-            <Button className="flex-1" disabled={saving} type="submit">{saving ? 'Saving…' : listing ? 'Save changes' : 'Create listing'}</Button>
-            <Button disabled={saving} onClick={onCancel} type="button" variant="outline">Cancel</Button>
+            <Button className="flex-1" disabled={saving} type="submit">{saving ? t('dash.saving') : listing ? t('dash.saveChanges') : t('dash.editor.create')}</Button>
+            <Button disabled={saving} onClick={onCancel} type="button" variant="outline">{t('common.cancel')}</Button>
           </div>
         </div>
       </form>

@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { COLLECTIONS, PUBLIC_STATUSES, assertMemberActive, cleanText, currentMember, currentMemberId, elevatedInsert, elevatedQuery, ensureProfile, getSettings, handleError, json, readJson, validateListing } from '../../lib/server';
+import { COLLECTIONS, PUBLIC_STATUSES, assertMemberActive, cleanText, currentMember, currentMemberId, elevatedInsert, elevatedQuery, ensureProfile, getSettings, handleError, json, readJson, validateListing, apiError } from '../../lib/server';
 import { runInBackground } from '../../backend/run-in-background';
 import type { ListingInput } from '../../lib/types';
 import { approximate, boundingBox, distanceKm, isValidCoordinates, type Coordinates } from '../../lib/geo';
@@ -83,7 +83,7 @@ export const POST: APIRoute = async ({ request }) => {
     const member = await currentMember(); await assertMemberActive(member.id); await assertCanSell(member.id);
     const body = await readJson<ListingInput & { latitude: number; longitude: number }>(request), validationError = validateListing(body);
     const coordinates = { latitude: body.latitude, longitude: body.longitude };
-    if (validationError) return json({ error: validationError }, 400);
+    if (validationError) return apiError(400, validationError);
     const { requireApproval, defaultCurrency } = await getSettings();
     const now = new Date(), status = requireApproval ? 'PENDING' : 'ACTIVE';
     const slug = await createListingSlug(body.title ?? '');

@@ -8,7 +8,8 @@ export type ListingDetailReactProps = {
   elementProps?: { backButton?: PartProps; contactButton?: PartProps; saveButton?: PartProps; reportButton?: PartProps };
 };
 
+/** Text props default to empty: the component then shows its text in the marketplace language. */
 export const defaultProps = {
   cornerRadius: 14, fontSize: 15, padding: 24, gap: 16,
-  backButton: 'Back to Marketplace', contactButton: 'Send message', saveButton: 'Save', reportButton: 'Report'
+  backButton: '', contactButton: '', saveButton: '', reportButton: ''
 } as const satisfies Omit<ListingDetailReactProps, 'id' | 'className'>;

@@ -7,6 +7,9 @@ import { httpClient } from '@wix/essentials';
 import { sendImportantEmail, type ImportantEmailInput } from '@/lib/important-email';
 import { friendlyErrorMessage } from '@/lib/friendly-error';
 import { defaultCategories } from '@/lib/categories';
+import { formatDate as formatDateIn, formatNumber, t } from '@/lib/i18n';
+import { sellerUpdateText, type SellerUpdateDetails } from '@/lib/seller-notifications';
+import type { Locale } from '@/lib/i18n/locales';
 
 /** Filter value for categories without a parent. */
 export const TOP_LEVEL = '__top__';
@@ -41,7 +44,7 @@ export type AdminConversation = Item & {
 export type AdminMessage = Item & { conversationId?: string; senderId?: string; receiverId?: string; message?: string; read?: boolean; createdAt?: Date | string };
 export type AdminProfile = Item & { memberId?: string; displayName?: string; photo?: string; bio?: string; city?: string; memberSince?: Date | string; lastActiveAt?: Date | string; suspended?: boolean; suspensionReason?: string; suspendedAt?: Date | string | null };
 export type AdminReview = Item & { sellerId?: string; reviewerId?: string; reviewerName?: string; listingId?: string; rating?: number; comment?: string; createdAt?: Date | string };
-export type AdminSettings = Item & { requireApproval?: boolean; requireSellerApproval?: boolean; defaultCurrency?: string };
+export type AdminSettings = Item & { requireApproval?: boolean; requireSellerApproval?: boolean; defaultCurrency?: string; language?: string };
 export type SettingsValues = { requireApproval: boolean; requireSellerApproval: boolean; defaultCurrency: string };
 export type VendorApplicationStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 export type AdminVendorApplication = Item & {
@@ -53,13 +56,12 @@ export type AdminVendorApplication = Item & {
 export type ReportStatus = 'OPEN' | 'RESOLVED' | 'DISMISSED';
 
 export const LISTING_STATUSES: ListingStatus[] = ['PENDING', 'ACTIVE', 'SOLD', 'DRAFT', 'ARCHIVED', 'REJECTED'];
-export const CONDITIONS: { value: ListingCondition; label: string }[] = [
-  { value: 'NEW', label: 'New' }, { value: 'LIKE_NEW', label: 'Like new' }, { value: 'GOOD', label: 'Good' },
-  { value: 'FAIR', label: 'Fair' }, { value: 'FOR_PARTS', label: 'For parts' },
-];
-export const DELIVERY_METHODS: { value: DeliveryMethod; label: string }[] = [
-  { value: 'PICKUP', label: 'Pickup' }, { value: 'SHIPPING', label: 'Shipping' }, { value: 'BOTH', label: 'Pickup or shipping' },
-];
+const CONDITION_VALUES: ListingCondition[] = ['NEW', 'LIKE_NEW', 'GOOD', 'FAIR', 'FOR_PARTS'];
+const DELIVERY_VALUES: DeliveryMethod[] = ['PICKUP', 'SHIPPING', 'BOTH'];
+/** Condition choices, labelled in the dashboard language. */
+export const conditionOptions = () => CONDITION_VALUES.map((value) => ({ value, label: t(`condition.${value}`) }));
+/** Delivery choices, labelled in the dashboard language. */
+export const deliveryOptions = () => DELIVERY_VALUES.map((value) => ({ value, label: t(`delivery.${value}`) }));
 
 /** Upper bound for the smaller admin collections, which are still loaded whole. */
 const QUERY_LIMIT = 1000;
@@ -268,11 +270,7 @@ export const loadVendorApplications = () => list<AdminVendorApplication>(COLLECT
 export async function reviewVendorApplication(application: AdminVendorApplication, status: 'APPROVED' | 'REJECTED', feedback: string): Promise<AdminVendorApplication> {
   const saved = await patch(COLLECTIONS.vendorApplications, application, { status, feedback, reviewedAt: new Date() });
   if (application.memberId) {
-    const approved = status === 'APPROVED';
-    await notifySeller(application.memberId,
-      approved ? 'Your seller application is approved' : 'Your seller application was not approved',
-      approved ? `You can now post listings.${feedback ? ` ${feedback}` : ''}` : `Feedback: ${feedback || 'No details given.'} You can update your application and submit it again.`,
-      { kind: approved ? 'VENDOR_APPROVED' : 'VENDOR_REJECTED', reason: feedback });
+    await notifySeller(application.memberId, { kind: status === 'APPROVED' ? 'VENDOR_APPROVED' : 'VENDOR_REJECTED', reason: feedback });
   }
   return saved;
 }
@@ -343,9 +341,7 @@ export function setListingStatus(listing: AdminListing, status: ListingStatus, r
   else if (listing.rejectionReason) changes.rejectionReason = '';
   return updateListing(listing, changes).then(async (saved) => {
     if (listing.sellerId && listing.sellerId !== 'site-admin' && listing.status !== status && ['ACTIVE', 'REJECTED'].includes(status)) {
-      const title = status === 'ACTIVE' ? 'Your listing is approved' : 'Your listing needs changes';
-      const message = status === 'ACTIVE' ? `“${listing.title || 'Your listing'}” is now live.` : `“${listing.title || 'Your listing'}” was not approved${rejectionReason ? `: ${rejectionReason}` : '.'}`;
-      await notifySeller(listing.sellerId, title, message, {
+      await notifySeller(listing.sellerId, {
         kind: status === 'ACTIVE' ? 'LISTING_APPROVED' : 'LISTING_REJECTED',
         listingTitle: listing.title, reason: rejectionReason,
       }, listing._id);
@@ -356,12 +352,19 @@ export function setListingStatus(listing: AdminListing, status: ListingStatus, r
 
 /**
  * Leaves an in-app update for the seller and, because the change is important, emails them too.
- * Notification failures never undo the admin action that triggered them.
+ * The update stores its kind and details, so the seller sees it in the marketplace language even
+ * if it changes later; the title and message are kept as a fallback. Notification failures never
+ * undo the admin action that triggered them.
  */
-export async function notifySeller(memberId: string, title: string, message: string, email: Omit<ImportantEmailInput, 'memberId'>, listingId?: string): Promise<void> {
+export async function notifySeller(memberId: string, details: SellerUpdateDetails, listingId?: string): Promise<void> {
+  const { title, message } = sellerUpdateText(details, t);
+  const email: ImportantEmailInput = { kind: details.kind, memberId, listingTitle: details.listingTitle, reason: details.reason };
   const results = await Promise.allSettled([
-    items.insert(COLLECTIONS.notifications, { memberId, title, message, listingId: listingId ?? '', read: false, createdAt: new Date() }),
-    sendImportantEmail({ ...email, memberId }),
+    items.insert(COLLECTIONS.notifications, {
+      memberId, title, message, kind: details.kind, listingTitle: details.listingTitle ?? '', reason: details.reason ?? '',
+      listingId: listingId ?? '', read: false, createdAt: new Date(),
+    }),
+    sendImportantEmail(email),
   ]);
   for (const result of results) if (result.status === 'rejected') console.warn('Unable to notify seller', result.reason);
 }
@@ -372,7 +375,7 @@ export async function createListing(values: Partial<AdminListing>): Promise<Admi
   const slug = await uniqueListingSlug(values.title ?? '', async (candidate) => (await items.query(COLLECTIONS.listings).eq('slug', candidate).count()) > 0);
   const created = await items.insert(COLLECTIONS.listings, {
     views: 0, favoriteCount: 0, messageCount: 0, salePending: false,
-    sellerId: 'site-admin', sellerName: 'Marketplace team',
+    sellerId: 'site-admin', sellerName: t('common.marketplaceTeam'),
     ...values,
     slug,
     publishedAt: values.status === 'ACTIVE' ? now : null,
@@ -389,7 +392,7 @@ export function updateReport(report: AdminReport, status: ReportStatus, resoluti
 
 export const updateProfile = (profile: AdminProfile, changes: Partial<AdminProfile>) => patch(COLLECTIONS.profiles, profile, changes);
 export async function createAuditLog(label: string, entityId: string, entityType = 'Marketplace') {
-  return items.insert(COLLECTIONS.auditLog, { action: label, entityType, entityId, label, actorName: 'Dashboard admin', createdAt: new Date() });
+  return items.insert(COLLECTIONS.auditLog, { action: label, entityType, entityId, label, actorName: t('dash.audit.actor'), createdAt: new Date() });
 }
 export async function markNotificationsRead(memberId: string) {
   const notifications = await list<Item & { memberId?: string; read?: boolean }>(COLLECTIONS.notifications);
@@ -418,23 +421,27 @@ export async function saveSettings(current: AdminSettings | null, values: Settin
   return (await items.insert(COLLECTIONS.settings, values)) as unknown as AdminSettings;
 }
 
+/** Saves the marketplace language (dashboard, site widgets, editor components and emails all use it). */
+export async function saveLanguage(current: AdminSettings | null, language: Locale): Promise<AdminSettings> {
+  if (current) return patch(COLLECTIONS.settings, current, { language });
+  return (await items.insert(COLLECTIONS.settings, { language })) as unknown as AdminSettings;
+}
+
 export function slugify(value: string): string {
   return value.trim().toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 }
 
+/** A listing's price in the dashboard language; an invalid currency code shows the plain amount. */
 export function formatPrice(listing: Pick<AdminListing, 'price' | 'currency'>): string {
-  try {
-    if (!listing.currency) return new Intl.NumberFormat().format(listing.price ?? 0);
-    return new Intl.NumberFormat(undefined, { style: 'currency', currency: listing.currency }).format(listing.price ?? 0);
-  } catch {
-    return `${listing.price ?? 0} ${listing.currency ?? ''}`.trim();
-  }
+  const price = listing.price ?? 0;
+  if (!listing.currency) return formatNumber(price);
+  const formatted = formatNumber(price, { style: 'currency', currency: listing.currency });
+  return formatted === String(price) ? `${formatNumber(price)} ${listing.currency}` : formatted;
 }
 
+/** A date in the dashboard language, or a dash when there is none. */
 export function formatDate(value: Date | string | null | undefined): string {
-  if (!value) return '—';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  return formatDateIn(value) || '—';
 }
 
 /** A message safe to show in the dashboard: never raw SDK or browser text such as "Failed to fetch". */

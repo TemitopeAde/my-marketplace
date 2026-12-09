@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { COLLECTIONS, PUBLIC_STATUSES, bumpCounter, cleanText, currentMemberId, elevatedGet, elevatedInsert, elevatedQuery, elevatedRemove, handleError, json, readJson } from '../../lib/server';
+import { COLLECTIONS, PUBLIC_STATUSES, bumpCounter, cleanText, currentMemberId, elevatedGet, elevatedInsert, elevatedQuery, elevatedRemove, handleError, json, readJson, apiError } from '../../lib/server';
 
 /** ?expand=1 also returns the saved listings that are still visible. */
 export const GET: APIRoute = async ({ url }) => {
@@ -18,10 +18,10 @@ export const GET: APIRoute = async ({ url }) => {
 export const POST: APIRoute = async ({ request }) => {
   try {
     const memberId = await currentMemberId(), listingId = cleanText((await readJson<{ listingId: string }>(request)).listingId, 100);
-    if (!listingId) return json({ error: 'Listing is required' }, 400);
+    if (!listingId) return apiError(400, 'api.listingRequired');
     const existing = await elevatedQuery(COLLECTIONS.favorites, { filter: { memberId, listingId }, paging: { limit: 1 } });
     if (existing.items.length) return json({ favorite: existing.items[0] });
-    if (!(await elevatedGet(COLLECTIONS.listings, listingId))) return json({ error: 'Listing not found' }, 404);
+    if (!(await elevatedGet(COLLECTIONS.listings, listingId))) return apiError(404, 'api.listingNotFound');
     const favorite = await elevatedInsert(COLLECTIONS.favorites, { memberId, listingId, createdAt: new Date() });
     await bumpCounter(COLLECTIONS.listings, listingId, 'favoriteCount', 1);
     return json({ favorite }, 201);
@@ -31,7 +31,7 @@ export const POST: APIRoute = async ({ request }) => {
 export const DELETE: APIRoute = async ({ request }) => {
   try {
     const memberId = await currentMemberId(), listingId = cleanText((await readJson<{ listingId: string }>(request)).listingId, 100);
-    if (!listingId) return json({ error: 'Listing is required' }, 400);
+    if (!listingId) return apiError(400, 'api.listingRequired');
     const existing = await elevatedQuery(COLLECTIONS.favorites, { filter: { memberId, listingId }, paging: { limit: 1 } });
     const item = existing.items[0];
     if (item?._id) { await elevatedRemove(COLLECTIONS.favorites, item._id); await bumpCounter(COLLECTIONS.listings, listingId, 'favoriteCount', -1); }

@@ -1,4 +1,5 @@
 import ui from './marketplace-ui.module.css';
+import { applyLanguageTo, t } from './i18n';
 
 export type ConfirmOptions = {
   title: string;
@@ -17,8 +18,9 @@ const escapeHtml = (value: string) =>
  * mounted inside it so it inherits the widget's --mp-* theme variables and font.
  * Resolves true only when the visitor confirms.
  */
-export function confirmDialog(host: Element, { title, message, confirmLabel, cancelLabel = 'Cancel' }: ConfirmOptions): Promise<boolean> {
+export function confirmDialog(host: Element, { title, message, confirmLabel, cancelLabel = t('common.cancel') }: ConfirmOptions): Promise<boolean> {
   const dialog = document.createElement('dialog');
+  applyLanguageTo(dialog);
   dialog.className = ui.confirmDialog;
   dialog.setAttribute('aria-labelledby', 'mp-confirm-title');
   dialog.setAttribute('aria-describedby', 'mp-confirm-message');

@@ -1,12 +1,12 @@
 import Panel from '../widget-settings-panel';
 
 export default function WidgetPanel() {
-  return <Panel widgetTitle="Listing detail" sections={[
-    { key: 'editor-copy-back', label: 'Back link', fallback: 'Back to Marketplace', info: 'Text of the link that returns visitors to the marketplace.' },
-    { key: 'editor-copy-contact-seller', label: 'Contact seller button', fallback: 'Send message', info: 'Text on the button that starts a conversation with the seller.' },
-    { key: 'editor-copy-save', label: 'Save button', fallback: 'Save', info: 'Text on the button that saves the listing to favorites.' },
-    { key: 'editor-copy-report', label: 'Report button', fallback: 'Report', info: 'Text on the button that reports the listing to the site owner.' },
-    { key: 'editor-show-actions', label: 'Show buyer actions', fallback: 'true', type: 'toggle', info: 'Show the contact, save and report buttons for buyers.' },
-    { key: 'editor-show-profile', label: 'Show seller profile', fallback: 'true', type: 'toggle', info: 'Show the seller card next to the listing.' },
+  return <Panel widgetTitle="panel.widget.listingDetail" sections={[
+    { key: 'editor-copy-back', label: 'panel.copy.back', fallback: '', defaultText: 'common.backToMarketplace', info: 'panel.copy.backInfo' },
+    { key: 'editor-copy-contact-seller', label: 'panel.copy.contactSeller', fallback: '', defaultText: 'detail.sendMessage', info: 'panel.copy.contactSellerInfo' },
+    { key: 'editor-copy-save', label: 'panel.copy.save', fallback: '', defaultText: 'common.save', info: 'panel.copy.saveInfo' },
+    { key: 'editor-copy-report', label: 'panel.copy.report', fallback: '', defaultText: 'common.report', info: 'panel.copy.reportInfo' },
+    { key: 'editor-show-actions', label: 'panel.show.buyerActions', fallback: 'true', type: 'toggle', info: 'panel.show.buyerActionsInfo' },
+    { key: 'editor-show-profile', label: 'panel.show.sellerCard', fallback: 'true', type: 'toggle', info: 'panel.show.sellerCardInfo' },
   ]} />;
 }
