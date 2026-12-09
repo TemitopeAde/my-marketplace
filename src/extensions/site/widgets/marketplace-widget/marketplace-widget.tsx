@@ -1,14 +1,15 @@
 import ui from '../../../../lib/marketplace-ui.module.css';
 import { applyWidgetEditorSettings, EDITOR_ATTRIBUTES, EDITOR_COPY_ATTRIBUTES } from '../../../../lib/widget-editor-settings';
 import {
-  PAGES, type ListingSummary, type SearchArea, accountUrl, api, currentPosition, errorMessage, escapeHtml, geocode, go, loadCategories, loadSearchArea, queryParam, saveSearchArea, watchUnread,
+  PAGES, type Category, type ListingSummary, type SearchArea, accountUrl, api, currentPosition, errorMessage, escapeHtml, geocode, go, loadCategories, loadSearchArea, queryParam, saveSearchArea, watchUnread,
 } from '../../../../lib/site-client';
 import { RADIUS_OPTIONS_KM } from '../../../../lib/geo';
 import { bindTiles, emptyState, listingTile, loadSavedIds, skeletonTiles } from '../../../../lib/listing-tile';
 import { icon } from '../../../../lib/icons';
+import { subcategoriesOf, topLevelCategories } from '../../../../lib/categories';
 import { InfiniteLoader, supportsInfiniteScroll } from '../../../../lib/infinite-scroll';
 
-type Filters = { search: string; categoryId: string; city: string; minPrice: string; maxPrice: string; condition: string; sort: string };
+type Filters = { search: string; categoryId: string; subcategoryId: string; city: string; minPrice: string; maxPrice: string; condition: string; sort: string };
 type ListingsResponse = { listings: ListingSummary[]; hasMore: boolean; nextOffset: number };
 
 const PAGE_SIZE = 24;
@@ -18,7 +19,7 @@ class MarketplaceWidget extends HTMLElement {
   static get observedAttributes() { return [...EDITOR_ATTRIBUTES, ...EDITOR_COPY_ATTRIBUTES]; }
   attributeChangedCallback() { applyWidgetEditorSettings(this); }
 
-  private filters: Filters = { search: '', categoryId: '', city: '', minPrice: '', maxPrice: '', condition: '', sort: 'newest' };
+  private filters: Filters = { search: '', categoryId: '', subcategoryId: '', city: '', minPrice: '', maxPrice: '', condition: '', sort: 'newest' };
   private saved = new Set<string>();
   private offset = 0;
   private requestId = 0;
@@ -55,6 +56,7 @@ class MarketplaceWidget extends HTMLElement {
         </form>
       </header>
       <div class="${ui.chips}" data-categories role="toolbar" aria-label="Categories"></div>
+      <div class="${ui.chips}" data-subcategories role="toolbar" aria-label="Subcategories" hidden></div>
       <div class="${ui.card} ${ui.filterBar}" data-editor-section="filters">
         <form data-area>
           <label class="${ui.withIcon}">${icon('pin')}<input class="${ui.input}" name="place" placeholder="City or area" aria-label="Location" value="${escapeHtml(this.area?.label ?? '')}"/></label>
@@ -85,6 +87,7 @@ class MarketplaceWidget extends HTMLElement {
     applyWidgetEditorSettings(this);
     this.filters.search = await queryParam('q');
     this.filters.categoryId = await queryParam('category');
+    this.filters.subcategoryId = this.filters.categoryId ? await queryParam('subcategory') : '';
     (this.$('[data-search] input') as HTMLInputElement).value = this.filters.search;
 
     this.$('[data-search]')?.addEventListener('submit', (event) => { event.preventDefault(); this.filters.search = ((event.currentTarget as HTMLFormElement).elements.namedItem('search') as HTMLInputElement).value.trim(); void this.reload(); });
@@ -157,19 +160,48 @@ class MarketplaceWidget extends HTMLElement {
     if (status) { status.textContent = message; status.dataset.tone = ''; }
   }
 
-  private renderCategories(categories: { slug: string; title: string; icon: string }[]) {
+  private renderCategories(categories: Category[]) {
     const container = this.$('[data-categories]');
     if (!container) return;
     const chip = (slug: string, label: string) => `<button type="button" class="${ui.chip}" data-category="${escapeHtml(slug)}" aria-pressed="${this.filters.categoryId === slug}">${escapeHtml(label)}</button>`;
-    container.innerHTML = chip('', 'All') + chip('__free', 'Free stuff') + categories.map((category) => chip(category.slug, `${category.icon} ${category.title}`.trim())).join('');
+    container.innerHTML = chip('', 'All') + chip('__free', 'Free stuff') + topLevelCategories(categories).map((category) => chip(category.slug, `${category.icon} ${category.title}`.trim())).join('');
+    this.renderSubcategories(categories);
     container.querySelectorAll<HTMLButtonElement>('[data-category]').forEach((button) => button.addEventListener('click', () => {
       const slug = button.dataset.category ?? '';
       container.querySelectorAll('[data-category]').forEach((other) => other.setAttribute('aria-pressed', String(other === button)));
-      const heading = this.$('[data-heading]');
-      if (heading) heading.textContent = slug ? button.textContent ?? '' : "Today's picks";
       this.filters.categoryId = slug;
+      this.filters.subcategoryId = '';
+      this.setHeading(slug ? button.textContent ?? '' : '');
+      this.renderSubcategories(categories);
       void this.reload();
     }));
+  }
+
+  /** Second row of chips with the selected category's subcategories; hidden when it has none. */
+  private renderSubcategories(categories: Category[]) {
+    const container = this.$('[data-subcategories]');
+    if (!container) return;
+    const parent = categories.find((category) => category.slug === this.filters.categoryId && !category.parentSlug);
+    const children = subcategoriesOf(categories, parent?.slug);
+    container.hidden = children.length === 0;
+    if (!parent || !children.length) { container.innerHTML = ''; return; }
+    const parentLabel = `${parent.icon} ${parent.title}`.trim();
+    const chip = (slug: string, label: string) => `<button type="button" class="${ui.chip}" data-subcategory="${escapeHtml(slug)}" aria-pressed="${this.filters.subcategoryId === slug}">${escapeHtml(label)}</button>`;
+    container.innerHTML = chip('', `All ${parent.title.toLowerCase()}`) + children.map((child) => chip(child.slug, child.title)).join('');
+    const selected = children.find((child) => child.slug === this.filters.subcategoryId);
+    this.setHeading(selected ? selected.title : parentLabel);
+    container.querySelectorAll<HTMLButtonElement>('[data-subcategory]').forEach((button) => button.addEventListener('click', () => {
+      const slug = button.dataset.subcategory ?? '';
+      container.querySelectorAll('[data-subcategory]').forEach((other) => other.setAttribute('aria-pressed', String(other === button)));
+      this.filters.subcategoryId = slug;
+      this.setHeading(slug ? button.textContent ?? '' : parentLabel);
+      void this.reload();
+    }));
+  }
+
+  private setHeading(text: string) {
+    const heading = this.$('[data-heading]');
+    if (heading) heading.textContent = text || "Today's picks";
   }
 
   /** New search or filters: replace the grid with the first page and re-arm infinite scrolling. */
@@ -193,6 +225,7 @@ class MarketplaceWidget extends HTMLElement {
     const free = this.filters.categoryId === '__free';
     if (this.filters.search) params.set('search', this.filters.search);
     if (this.filters.categoryId && !free) params.set('categoryId', this.filters.categoryId);
+    if (this.filters.subcategoryId && !free) params.set('subcategoryId', this.filters.subcategoryId);
     if (this.area) { params.set('lat', String(this.area.latitude)); params.set('lng', String(this.area.longitude)); params.set('radiusKm', String(this.area.radiusKm)); }
     else if (this.filters.city) params.set('city', this.filters.city);
     if (this.filters.condition) params.set('condition', this.filters.condition);

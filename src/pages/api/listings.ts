@@ -5,6 +5,7 @@ import type { ListingInput } from '../../lib/types';
 import { approximate, boundingBox, distanceKm, isValidCoordinates, type Coordinates } from '../../lib/geo';
 import { createListingSlug } from '../../lib/listing-slug-server';
 import { assertCanSell } from '../../lib/vendor-server';
+import { sanitizeRichText } from '../../lib/rich-text';
 
 /** Most listings a radius search ranks in memory; beyond this, results are the newest in the area. */
 const RADIUS_SCAN_LIMIT = 500;
@@ -32,7 +33,7 @@ const numberParam = (value: string | null, allowNegative = false): number | null
 export const GET: APIRoute = async ({ url }) => {
   try {
     const params = url.searchParams;
-    const search = cleanText(params.get('search'), 100), categoryId = cleanText(params.get('categoryId'), 100), city = cleanText(params.get('city'), 100);
+    const search = cleanText(params.get('search'), 100), categoryId = cleanText(params.get('categoryId'), 100), subcategoryId = cleanText(params.get('subcategoryId'), 100), city = cleanText(params.get('city'), 100);
     const sellerId = cleanText(params.get('seller'), 100), exclude = cleanText(params.get('exclude'), 100), condition = cleanText(params.get('condition'), 20);
     const minPrice = numberParam(params.get('minPrice')), maxPrice = numberParam(params.get('maxPrice'));
     const limit = Math.min(Math.max(Number(params.get('limit') ?? 24) || 24, 1), 50), offset = Math.max(Number(params.get('offset') ?? 0) || 0, 0);
@@ -47,6 +48,7 @@ export const GET: APIRoute = async ({ url }) => {
     else and.push({ status: 'ACTIVE' });
 
     if (categoryId) and.push({ categoryId });
+    if (subcategoryId) and.push({ subcategoryId });
     if (city) and.push({ $or: [{ city: { $contains: city } }, { location: { $contains: city } }] });
     if (CONDITIONS.includes(condition)) and.push({ condition });
     if (minPrice !== null) and.push({ price: { $gte: minPrice } });
@@ -82,11 +84,11 @@ export const POST: APIRoute = async ({ request }) => {
     const body = await readJson<ListingInput & { latitude: number; longitude: number }>(request), validationError = validateListing(body);
     const coordinates = { latitude: body.latitude, longitude: body.longitude };
     if (validationError) return json({ error: validationError }, 400);
-    const { requireApproval } = await getSettings();
+    const { requireApproval, defaultCurrency } = await getSettings();
     const now = new Date(), status = requireApproval ? 'PENDING' : 'ACTIVE';
     const slug = await createListingSlug(body.title ?? '');
     const listing = await elevatedInsert(COLLECTIONS.listings, {
-      slug, title: body.title, description: body.description, price: body.price, currency: body.currency, categoryId: body.categoryId,
+      slug, title: body.title, description: sanitizeRichText(body.description), price: body.price, currency: defaultCurrency || undefined, categoryId: body.categoryId,
       subcategoryId: body.subcategoryId, condition: body.condition, deliveryMethod: body.deliveryMethod ?? 'PICKUP',
       location: body.location, city: body.city, country: body.country, ...(isValidCoordinates(coordinates) ? approximate(coordinates) : {}), images: body.images, coverImage: body.coverImage ?? body.images?.[0],
       sellerId: member.id, sellerName: member.name, sellerPhoto: member.photo, status, salePending: false,

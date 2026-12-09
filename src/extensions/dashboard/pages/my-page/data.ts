@@ -3,8 +3,13 @@ import { COLLECTIONS } from '@/lib/collections';
 export { COLLECTIONS };
 import type { DeliveryMethod, ListingCondition, ListingStatus } from '@/lib/types';
 import { uniqueListingSlug } from '@/lib/listing-slug';
+import { httpClient } from '@wix/essentials';
 import { sendImportantEmail, type ImportantEmailInput } from '@/lib/important-email';
 import { friendlyErrorMessage } from '@/lib/friendly-error';
+import { defaultCategories } from '@/lib/categories';
+
+/** Filter value for categories without a parent. */
+export const TOP_LEVEL = '__top__';
 
 /**
  * The dashboard runs as the signed-in Wix user (site owner or collaborator), so it reads and
@@ -22,7 +27,7 @@ export type AdminListing = Item & {
   views?: number; favoriteCount?: number; messageCount?: number; suspendedPreviousStatus?: ListingStatus;
   publishedAt?: Date | string | null; soldAt?: Date | string | null; createdAt?: Date | string; updatedAt?: Date | string;
 };
-export type AdminCategory = Item & { slug?: string; title?: string; icon?: string; sortOrder?: number; enabled?: boolean };
+export type AdminCategory = Item & { slug?: string; title?: string; icon?: string; sortOrder?: number; enabled?: boolean; parentSlug?: string };
 export type AdminReport = Item & {
   reporterId?: string; listingId?: string; listingTitle?: string; reason?: string; description?: string;
   status?: ReportStatus; resolution?: string; moderatorNotes?: string; createdAt?: Date | string; resolvedAt?: Date | string;
@@ -75,6 +80,7 @@ export async function queryAdminTable<T>(collectionId: string, params: TableQuer
     if (value === undefined || value === '') continue;
     if (field === 'status' && value === 'DRAFT') query = query.and(items.filter().eq('status', 'DRAFT').or(items.filter().isEmpty('status')));
     else if (collectionId === COLLECTIONS.reports && field === 'status' && value === 'OPEN') query = query.and(items.filter().eq('status', 'OPEN').or(items.filter().isEmpty('status')));
+    else if (field === 'parentSlug' && value === TOP_LEVEL) query = query.isEmpty('parentSlug');
     else query = query.eq(field, value);
   }
   if (params.dateField && params.fromDate) query = query.ge(params.dateField, new Date(`${params.fromDate}T00:00:00`));
@@ -270,6 +276,14 @@ export async function reviewVendorApplication(application: AdminVendorApplicatio
   }
   return saved;
 }
+/** The site's payment currency in Wix, read by the backend (the dashboard can't read the app instance itself). */
+export async function loadSiteCurrency(): Promise<string> {
+  const response = await httpClient.fetchWithAuth(new URL('/api/me', import.meta.url).href);
+  if (!response.ok) throw new Error(`Site currency request failed (${response.status})`);
+  const data = await response.json() as { marketplace?: { siteCurrency?: string } };
+  return data.marketplace?.siteCurrency ?? '';
+}
+
 export async function loadSettings(): Promise<AdminSettings | null> {
   const result = await items.query(COLLECTIONS.settings).limit(1).find();
   return (result.items[0] as unknown as AdminSettings | undefined) ?? null;
@@ -387,6 +401,15 @@ export async function createCategory(values: Partial<AdminCategory>): Promise<Ad
   return (await items.insert(COLLECTIONS.categories, { enabled: true, ...values })) as unknown as AdminCategory;
 }
 export const deleteCategory = (id: string) => items.remove(COLLECTIONS.categories, id);
+/** Inserts the built-in categories and subcategories whose slugs are not in the collection yet. */
+export async function addMissingDefaultCategories(existing: AdminCategory[]): Promise<AdminCategory[]> {
+  const known = new Set(existing.map((category) => category.slug));
+  const missing = defaultCategories.filter((category) => !known.has(category.slug));
+  if (!missing.length) return [];
+  await items.bulkInsert(COLLECTIONS.categories, missing.map((category) => ({ ...category, enabled: true })));
+  const added = new Set(missing.map((category) => category.slug));
+  return (await loadCategories()).filter((category) => added.has(category.slug ?? ''));
+}
 
 export const deleteReview = (id: string) => items.remove(COLLECTIONS.reviews, id);
 
@@ -401,7 +424,8 @@ export function slugify(value: string): string {
 
 export function formatPrice(listing: Pick<AdminListing, 'price' | 'currency'>): string {
   try {
-    return new Intl.NumberFormat(undefined, { style: 'currency', currency: listing.currency || 'USD' }).format(listing.price ?? 0);
+    if (!listing.currency) return new Intl.NumberFormat().format(listing.price ?? 0);
+    return new Intl.NumberFormat(undefined, { style: 'currency', currency: listing.currency }).format(listing.price ?? 0);
   } catch {
     return `${listing.price ?? 0} ${listing.currency ?? ''}`.trim();
   }

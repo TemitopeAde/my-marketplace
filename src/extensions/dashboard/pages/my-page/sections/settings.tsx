@@ -1,29 +1,27 @@
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import type { AdminSettings, SettingsValues } from '../data';
-import { Field, Panel, Section, TextInput, Toggle } from '../ui';
+import { currencyOptions } from '@/lib/currencies';
+import { Field, Panel, Section, Select, Toggle } from '../ui';
 
-type Props = { settings: AdminSettings | null; onSave: (values: SettingsValues) => Promise<void> };
+type Props = { settings: AdminSettings | null; siteCurrency: string; onSave: (values: SettingsValues) => Promise<void> };
 
-export function SettingsSection({ settings, onSave }: Props) {
+export function SettingsSection({ settings, siteCurrency, onSave }: Props) {
   const [requireApproval, setRequireApproval] = useState(settings?.requireApproval === true);
   const [requireSellerApproval, setRequireSellerApproval] = useState(settings?.requireSellerApproval !== false);
-  const [currency, setCurrency] = useState(settings?.defaultCurrency ?? 'USD');
-  const [error, setError] = useState<string | null>(null);
+  const [currency, setCurrency] = useState(settings?.defaultCurrency ?? '');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     setRequireApproval(settings?.requireApproval === true);
     setRequireSellerApproval(settings?.requireSellerApproval !== false);
-    setCurrency(settings?.defaultCurrency ?? 'USD');
+    setCurrency(settings?.defaultCurrency ?? '');
   }, [settings]);
 
-  const dirty = requireApproval !== (settings?.requireApproval === true) || requireSellerApproval !== (settings?.requireSellerApproval !== false) || currency !== (settings?.defaultCurrency ?? 'USD');
+  const dirty = requireApproval !== (settings?.requireApproval === true) || requireSellerApproval !== (settings?.requireSellerApproval !== false) || currency !== (settings?.defaultCurrency ?? '');
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (!/^[A-Z]{3}$/.test(currency)) return setError('Use a 3-letter currency code, e.g. USD');
-    setError(null);
     setSaving(true);
     try { await onSave({ requireApproval, requireSellerApproval, defaultCurrency: currency }); } finally { setSaving(false); }
   }
@@ -48,13 +46,20 @@ export function SettingsSection({ settings, onSave }: Props) {
           </div>
         </Panel>
         <Panel title="Pricing">
-          <Field error={error ?? undefined} hint="Pre-filled on new listings. Sellers can still choose another currency." label="Default currency">
-            <TextInput className="w-32" maxLength={3} onChange={(event) => setCurrency(event.target.value.toUpperCase())} value={currency} />
+          <Field label="Default currency"
+            hint="Pre-filled on new listings. Sellers can still choose another currency. The site currency is set in Wix under Settings → Language & region.">
+            <Select aria-label="Default currency" className="sm:w-80" onValueChange={setCurrency} value={currency}
+              options={[
+                { value: '', label: siteCurrency ? `Use site currency (${siteCurrency})` : 'Use site currency' },
+                // Keep a saved code selectable even if this browser doesn't list it.
+                ...(currency && !currencyOptions().some((option) => option.code === currency) ? [{ value: currency, label: currency }] : []),
+                ...currencyOptions().map((option) => ({ value: option.code, label: option.label })),
+              ]} />
           </Field>
         </Panel>
         <div className="flex gap-2">
           <Button disabled={!dirty || saving} type="submit">{saving ? 'Saving…' : 'Save settings'}</Button>
-          {dirty ? <Button onClick={() => { setRequireApproval(settings?.requireApproval === true); setRequireSellerApproval(settings?.requireSellerApproval !== false); setCurrency(settings?.defaultCurrency ?? 'USD'); setError(null); }} type="button" variant="ghost">Discard</Button> : null}
+          {dirty ? <Button onClick={() => { setRequireApproval(settings?.requireApproval === true); setRequireSellerApproval(settings?.requireSellerApproval !== false); setCurrency(settings?.defaultCurrency ?? ''); }} type="button" variant="ghost">Discard</Button> : null}
         </div>
       </form>
     </Section>

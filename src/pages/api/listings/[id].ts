@@ -4,8 +4,9 @@ import { runInBackground } from '../../../backend/run-in-background';
 import type { ListingInput } from '../../../lib/types';
 import { approximate, isValidCoordinates } from '../../../lib/geo';
 import { createListingSlug } from '../../../lib/listing-slug-server';
+import { sanitizeRichText } from '../../../lib/rich-text';
 
-const EDITABLE_FIELDS: (keyof ListingInput)[] = ['title', 'description', 'price', 'currency', 'categoryId', 'subcategoryId', 'condition', 'deliveryMethod', 'location', 'city', 'country', 'images', 'coverImage'];
+const EDITABLE_FIELDS: (keyof ListingInput)[] = ['title', 'description', 'price', 'categoryId', 'subcategoryId', 'condition', 'deliveryMethod', 'location', 'city', 'country', 'images', 'coverImage'];
 type SellerAction = 'MARK_SOLD' | 'MARK_AVAILABLE' | 'MARK_SALE_PENDING' | 'ARCHIVE';
 type PatchBody = Partial<ListingInput> & { action?: SellerAction; latitude?: number | null; longitude?: number | null };
 
@@ -69,6 +70,10 @@ export const PATCH: APIRoute = async ({ params, request }) => {
 
     const edits: Record<string, unknown> = {};
     for (const key of EDITABLE_FIELDS) if (body[key] !== undefined) edits[key] = body[key];
+    if (edits.description !== undefined) edits.description = sanitizeRichText(edits.description);
+    // Prices are always in the marketplace currency; sellers don't pick one.
+    const { defaultCurrency } = await getSettings();
+    if (defaultCurrency) edits.currency = defaultCurrency;
     const validationError = validateListing({ ...existing, ...edits });
     if (validationError) return json({ error: validationError }, 400);
     // null clears the map position (e.g. the seller changed city and the new place couldn't be located).

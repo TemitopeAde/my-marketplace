@@ -1,6 +1,7 @@
 import { auth } from '@wix/essentials';
 import { items } from '@wix/data';
 import { members as membersApi } from '@wix/members';
+import { appInstances } from '@wix/app-management';
 import { listingInputSchema } from './validation';
 
 import { COLLECTIONS } from './collections';
@@ -66,16 +67,36 @@ export function patchFields(collectionId: string, id: string, fields: Record<str
   return patchItem(collectionId, id, Object.entries(fields).map(([key, value]) => setField(key, value)));
 }
 
-export interface MarketplaceSettings { requireApproval: boolean; requireSellerApproval: boolean; defaultCurrency: string }
+export interface MarketplaceSettings {
+  requireApproval: boolean; requireSellerApproval: boolean;
+  /** Currency new listings start with: the admin's choice, else the site's currency. Empty if neither is known. */
+  defaultCurrency: string;
+  /** The site's own payment currency in Wix (Settings → Language & region). */
+  siteCurrency: string;
+}
+
+const isCurrencyCode = (value: unknown): value is string => typeof value === 'string' && /^[A-Z]{3}$/.test(value);
+const elevatedGetAppInstance = auth.elevate(appInstances.getAppInstance);
+let siteCurrencyLookup: Promise<string> | null = null;
+
+/** The site's payment currency, looked up once per worker; a failed lookup is retried next time. */
+export function siteCurrency(): Promise<string> {
+  siteCurrencyLookup ??= elevatedGetAppInstance()
+    .then(({ site }) => (isCurrencyCode(site?.paymentCurrency) ? site.paymentCurrency : ''))
+    .catch((error) => { console.error('Unable to read the site currency', error); return ''; })
+    .then((code) => { if (!code) siteCurrencyLookup = null; return code; });
+  return siteCurrencyLookup;
+}
 
 export async function getSettings(): Promise<MarketplaceSettings> {
-  const result = await elevatedQuery(COLLECTIONS.settings, { paging: { limit: 1 } });
+  const [result, site] = await Promise.all([elevatedQuery(COLLECTIONS.settings, { paging: { limit: 1 } }), siteCurrency()]);
   const row = result.items[0] ?? {};
   return {
     requireApproval: row.requireApproval === true,
     // On unless the site admin turned it off; also on for sites created before the setting existed.
     requireSellerApproval: row.requireSellerApproval !== false,
-    defaultCurrency: typeof row.defaultCurrency === 'string' && /^[A-Z]{3}$/.test(row.defaultCurrency) ? row.defaultCurrency : 'USD',
+    defaultCurrency: isCurrencyCode(row.defaultCurrency) ? row.defaultCurrency : site,
+    siteCurrency: site,
   };
 }
 

@@ -10,7 +10,7 @@ import { icon } from '../../../../lib/icons';
 import { location } from '@wix/site-location';
 
 type Listing = ListingSummary & {
-  description?: string; categoryId?: string; condition?: string; deliveryMethod?: string; location?: string; country?: string;
+  description?: string; categoryId?: string; subcategoryId?: string; condition?: string; deliveryMethod?: string; location?: string; country?: string;
   sellerId?: string; sellerName?: string; sellerPhoto?: string; views?: number; favoriteCount?: number; messageCount?: number;
   rejectionReason?: string; _createdDate?: string; latitude?: number; longitude?: number;
 };
@@ -58,6 +58,7 @@ class ListingDetailWidget extends HTMLElement {
     const [categories, saved] = await Promise.all([loadCategories(), loadSavedIds()]);
     this.saved = saved;
     const category = categories.find((item) => item.slug === listing.categoryId);
+    const subcategory = listing.subcategoryId ? categories.find((item) => item.slug === listing.subcategoryId && item.parentSlug === listing.categoryId) : undefined;
     const images = [listing.coverImage, ...(listing.images ?? [])].filter((image, index, all): image is string => Boolean(image) && all.indexOf(image) === index);
     const available = listing.status === 'ACTIVE';
     const where = listing.location || [listing.city, listing.country].filter(Boolean).join(', ');
@@ -74,7 +75,7 @@ class ListingDetailWidget extends HTMLElement {
             <h2 class="${ui.sectionTitle}">Details</h2>
             <dl class="${ui.specs}">
               <div><dt>Condition</dt><dd>${escapeHtml(CONDITION_LABELS[listing.condition ?? ''] ?? 'Not specified')}</dd></div>
-              <div><dt>Category</dt><dd>${category ? `<a href="${PAGES.browse}?category=${encodeURIComponent(category.slug)}" data-nav>${escapeHtml(category.title)}</a>` : escapeHtml(listing.categoryId ?? '—')}</dd></div>
+              <div><dt>Category</dt><dd>${category ? `<a href="${PAGES.browse}?category=${encodeURIComponent(category.slug)}" data-nav>${escapeHtml(category.title)}</a>${subcategory ? ` › <a href="${PAGES.browse}?category=${encodeURIComponent(category.slug)}&subcategory=${encodeURIComponent(subcategory.slug)}" data-nav>${escapeHtml(subcategory.title)}</a>` : ''}` : escapeHtml(listing.categoryId ?? '—')}</dd></div>
               <div><dt>Delivery</dt><dd>${escapeHtml(DELIVERY_LABELS[listing.deliveryMethod ?? 'PICKUP'] ?? 'Local pickup')}</dd></div>
             </dl>
             ${listing.description ? `<p class="${ui.description}">${escapeHtml(listing.description)}</p>` : ''}

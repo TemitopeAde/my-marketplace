@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react';
-import { ArchiveIcon, CheckIcon, EyeIcon, HeartIcon, ImageIcon, MessageSquareIcon, PackageIcon, PlusIcon, SearchIcon, XIcon } from 'lucide-react';
+import { Menu } from '@base-ui/react/menu';
+import { ArchiveIcon, CheckIcon, EllipsisVerticalIcon, EyeIcon, HeartIcon, ImageIcon, MessageSquareIcon, PackageIcon, PlusIcon, SearchIcon, XIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import type { ListingStatus } from '@/lib/types';
 import { COLLECTIONS, LISTING_STATUSES, formatDate, formatPrice, type AdminCategory, type AdminListing } from '../data';
-import { ConfirmButton, DataTable, Empty, Field, FilterTabs, Panel, Section, Select, SortButton, StatusBadge, TablePager, TableSkeleton, TextArea, TextInput, Toolbar, cellClass, rowClass, useServerTable } from '../ui';
+import { DataTable, Empty, Field, FilterTabs, Panel, Section, Select, SortButton, StatusBadge, TablePager, TableSkeleton, TextArea, TextInput, Toolbar, cellClass, rowClass, useServerTable } from '../ui';
 import { ListingFiltersDialog, defaultListingFilters, type ListingFilters } from './listing-filters-dialog';
 
 export type ListingFilter = 'ALL' | ListingStatus;
@@ -35,6 +37,7 @@ export function ListingsSection({ listings, categories, filter, onFilterChange, 
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<string[]>([]);
   const [rejecting, setRejecting] = useState<{ listing: AdminListing; reason: string } | null>(null);
+  const [deleting, setDeleting] = useState<AdminListing | null>(null);
 
   const filters: ListingFilters = { status: filter, categoryId, fromDate, toDate, sortBy, sortOrder };
   function applyFilters(next: ListingFilters) {
@@ -59,6 +62,7 @@ export function ListingsSection({ listings, categories, filter, onFilterChange, 
   });
 
   const categoryName = (id?: string) => categories.find((category) => category.slug === id)?.title ?? id ?? '—';
+  const topCategories = categories.filter((category) => !category.parentSlug);
   const sort = (field: string) => { setSortOrder(sortBy === field && sortOrder === 'ASC' ? 'DESC' : 'ASC'); setSortBy(field); setPage(0); };
   const selectedListings = visible.filter((item) => selected.includes(item._id));
   const allSelected = visible.length > 0 && visible.every((item) => selected.includes(item._id));
@@ -84,8 +88,8 @@ export function ListingsSection({ listings, categories, filter, onFilterChange, 
           <TextInput aria-label="Search listings" className="pl-8" onChange={(event) => { setPage(0); onSearchChange(event.target.value); }} placeholder="Search listings…" type="search" value={search} />
         </div>
         <Select aria-label="Search field" className="w-auto" onValueChange={(value) => { setSearchField(value); setPage(0); }} options={[{ value: 'title', label: 'Title' }, { value: 'sellerName', label: 'Seller' }, { value: 'city', label: 'City' }, { value: 'location', label: 'Location' }]} value={searchField} />
-        <Select aria-label="Filter by category" className="w-auto" onValueChange={(value) => { setCategoryId(value); setPage(0); }} options={[{ value: '', label: 'All categories' }, ...categories.map((category) => ({ value: category.slug ?? category._id, label: category.title ?? 'Untitled' }))]} value={categoryId} />
-        <ListingFiltersDialog categories={categories} onApply={applyFilters} value={filters} />
+        <Select aria-label="Filter by category" className="w-auto" onValueChange={(value) => { setCategoryId(value); setPage(0); }} options={[{ value: '', label: 'All categories' }, ...topCategories.map((category) => ({ value: category.slug ?? category._id, label: category.title ?? 'Untitled' }))]} value={categoryId} />
+        <ListingFiltersDialog categories={topCategories} onApply={applyFilters} value={filters} />
         {filtersDirty ? <Button className="h-9" onClick={() => applyFilters({ ...defaultListingFilters, status: filter })} type="button" variant="ghost"><XIcon />Reset</Button> : null}
       </Toolbar>
       {fromDate || toDate ? <p className="-mt-2 text-xs text-muted-foreground">Created {fromDate ? `after ${fromDate}` : ''}{fromDate && toDate ? ' and ' : ''}{toDate ? `before ${toDate}` : ''}</p> : null}
@@ -138,7 +142,7 @@ export function ListingsSection({ listings, categories, filter, onFilterChange, 
                     {status === 'REJECTED' && listing.rejectionReason ? <span className="mt-1 block max-w-40 truncate text-xs text-muted-foreground" title={listing.rejectionReason}>{listing.rejectionReason}</span> : null}
                   </td>
                   <td className={cellClass}>{listing.sellerName || '—'}</td>
-                  <td className={`${cellClass} text-muted-foreground`}>{categoryName(listing.categoryId)}</td>
+                  <td className={`${cellClass} text-muted-foreground`}>{categoryName(listing.categoryId)}{listing.subcategoryId ? ` › ${categoryName(listing.subcategoryId)}` : ''}</td>
                   <td className={`${cellClass} text-xs text-muted-foreground`}>
                     <div className="flex items-center gap-3 tabular-nums">
                       <span className="inline-flex items-center gap-1" title="Views"><EyeIcon className="size-3.5" />{listing.views ?? 0}</span>
@@ -147,23 +151,32 @@ export function ListingsSection({ listings, categories, filter, onFilterChange, 
                     </div>
                   </td>
                   <td className={`${cellClass} whitespace-nowrap text-muted-foreground`}>{formatDate(listing.createdAt ?? listing._createdDate)}</td>
-                  <td className={cellClass}>
-                    <div className="flex flex-wrap justify-end gap-1">
-                      {status === 'PENDING' ? (
-                        <>
-                          <Button disabled={busy} onClick={() => void onStatus(listing, 'ACTIVE').then(refresh)} size="sm" type="button"><CheckIcon />Approve</Button>
-                          <Button disabled={busy} onClick={() => setRejecting({ listing, reason: '' })} size="sm" type="button" variant="outline">Reject</Button>
-                        </>
-                      ) : null}
-                      {status === 'ACTIVE' ? <Button disabled={busy} onClick={() => void onStatus(listing, 'SOLD').then(refresh)} size="sm" type="button" variant="outline">Mark sold</Button> : null}
-                      {status === 'ACTIVE' || status === 'SOLD' ? <Button disabled={busy} onClick={() => void onStatus(listing, 'ARCHIVED').then(refresh)} size="sm" type="button" variant="outline">Archive</Button> : null}
-                      {status === 'ARCHIVED' || status === 'REJECTED' || status === 'DRAFT' || status === 'SOLD' ? <Button disabled={busy} onClick={() => void onStatus(listing, 'ACTIVE').then(refresh)} size="sm" type="button" variant="outline">Publish</Button> : null}
-                      <Button disabled={busy} onClick={() => onEdit(listing)} size="sm" type="button" variant="ghost">Edit</Button>
-                      <ConfirmButton
-                        confirmLabel="Delete listing" description={`“${listing.title || 'Untitled'}” will be permanently removed. This cannot be undone.`}
-                        disabled={busy} label="Delete" onConfirm={() => void onDelete(listing).then(refresh)} title="Delete this listing?" variant="ghost"
-                      />
-                    </div>
+                  <td className={`${cellClass} w-14`}>
+                    <Menu.Root>
+                      <Menu.Trigger
+                        aria-label={`Actions for ${listing.title || 'listing'}`}
+                        disabled={busy}
+                        render={<Button size="icon" type="button" variant="ghost" />}
+                      >
+                        <EllipsisVerticalIcon className="size-4" />
+                      </Menu.Trigger>
+                      <Menu.Portal>
+                        <Menu.Positioner align="end" sideOffset={4}>
+                          <Menu.Popup className="z-50 min-w-40 rounded-lg border bg-popover p-1 text-popover-foreground shadow-md outline-none">
+                            {status === 'PENDING' ? <>
+                              <Menu.Item className="flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-sm outline-none data-highlighted:bg-muted data-disabled:pointer-events-none data-disabled:opacity-50" disabled={busy} onClick={() => void onStatus(listing, 'ACTIVE').then(refresh)}><CheckIcon className="size-4" />Approve</Menu.Item>
+                              <Menu.Item className="flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-sm outline-none data-highlighted:bg-muted data-disabled:pointer-events-none data-disabled:opacity-50" disabled={busy} onClick={() => setRejecting({ listing, reason: '' })}>Reject</Menu.Item>
+                            </> : null}
+                            {status === 'ACTIVE' ? <Menu.Item className="flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-sm outline-none data-highlighted:bg-muted data-disabled:pointer-events-none data-disabled:opacity-50" disabled={busy} onClick={() => void onStatus(listing, 'SOLD').then(refresh)}>Mark sold</Menu.Item> : null}
+                            {status === 'ACTIVE' || status === 'SOLD' ? <Menu.Item className="flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-sm outline-none data-highlighted:bg-muted data-disabled:pointer-events-none data-disabled:opacity-50" disabled={busy} onClick={() => void onStatus(listing, 'ARCHIVED').then(refresh)}><ArchiveIcon className="size-4" />Archive</Menu.Item> : null}
+                            {status === 'ARCHIVED' || status === 'REJECTED' || status === 'DRAFT' || status === 'SOLD' ? <Menu.Item className="flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-sm outline-none data-highlighted:bg-muted data-disabled:pointer-events-none data-disabled:opacity-50" disabled={busy} onClick={() => void onStatus(listing, 'ACTIVE').then(refresh)}><CheckIcon className="size-4" />Publish</Menu.Item> : null}
+                            <Menu.Item className="flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-sm outline-none data-highlighted:bg-muted data-disabled:pointer-events-none data-disabled:opacity-50" disabled={busy} onClick={() => onEdit(listing)}>Edit</Menu.Item>
+                            <Menu.Separator className="my-1 h-px bg-border" />
+                            <Menu.Item className="flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-sm text-destructive outline-none data-highlighted:bg-destructive/10 data-disabled:pointer-events-none data-disabled:opacity-50" disabled={busy} onClick={() => setDeleting(listing)}>Delete</Menu.Item>
+                          </Menu.Popup>
+                        </Menu.Positioner>
+                      </Menu.Portal>
+                    </Menu.Root>
                   </td>
                 </tr>
               );
@@ -199,6 +212,22 @@ export function ListingsSection({ listings, categories, filter, onFilterChange, 
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog onOpenChange={(open) => { if (!open) setDeleting(null); }} open={deleting !== null}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete listing?</AlertDialogTitle>
+            <AlertDialogDescription>“{deleting?.title || 'Untitled'}” will be permanently removed. This cannot be undone.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction disabled={!deleting || busyId === deleting._id} onClick={() => {
+              if (!deleting) return;
+              void onDelete(deleting).then(() => { setDeleting(null); refresh(); });
+            }} variant="destructive">Delete listing</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Section>
   );
 }

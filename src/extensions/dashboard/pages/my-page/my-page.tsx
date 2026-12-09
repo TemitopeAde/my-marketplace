@@ -10,10 +10,10 @@ import type { ListingStatus } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import '@/styles/global.css';
 import {
-  createCategory, createListing, deleteCategory, deleteConversation, deleteListing, deleteMessage, deleteReview, errorMessage,
+  addMissingDefaultCategories, createCategory, createListing, deleteCategory, deleteConversation, deleteListing, deleteMessage, deleteReview, errorMessage,
   loadCategories, loadConversations, loadListings, loadProfiles, loadReports, loadReviews, loadSettings,
   notifySeller, saveSettings, setListingStatus, updateCategory, updateListing, updateProfile, updateReport, createAuditLog, loadAuditLog,
-  loadVendorApplications, reviewVendorApplication, type AdminVendorApplication, type SettingsValues,
+  loadVendorApplications, reviewVendorApplication, loadSiteCurrency, type AdminVendorApplication, type SettingsValues,
   type AdminCategory, type AdminConversation, type AdminListing, type AdminProfile, type AdminReport,
   type AdminReview, type AdminSettings, type AdminAuditEntry, type AdminMessage, type ReportStatus,
 } from './data';
@@ -40,13 +40,15 @@ type Data = {
   listings: AdminListing[]; categories: AdminCategory[]; reports: AdminReport[]; conversations: AdminConversation[];
   profiles: AdminProfile[]; reviews: AdminReview[]; settings: AdminSettings | null;
   auditLog: AdminAuditEntry[]; applications: AdminVendorApplication[];
+  /** The site's payment currency in Wix; the default when Settings has no currency. */
+  siteCurrency: string;
 };
 
-const emptyData: Data = { listings: [], categories: [], reports: [], conversations: [], profiles: [], reviews: [], settings: null, auditLog: [], applications: [] };
+const emptyData: Data = { listings: [], categories: [], reports: [], conversations: [], profiles: [], reviews: [], settings: null, auditLog: [], applications: [], siteCurrency: '' };
 
 const LOAD_LABELS: Record<keyof Data, string> = {
   listings: 'listings', categories: 'categories', reports: 'reports', conversations: 'conversations',
-  profiles: 'seller profiles', reviews: 'reviews', settings: 'settings', auditLog: 'the activity log', applications: 'seller applications',
+  profiles: 'seller profiles', reviews: 'reviews', settings: 'settings', auditLog: 'the activity log', applications: 'seller applications', siteCurrency: 'the site currency',
 };
 
 const notify = (message: string, type: 'success' | 'error' = 'success') => {
@@ -69,7 +71,7 @@ export default function DashboardPage() {
     setLoading(true);
     const loaders = {
       listings: loadListings, categories: loadCategories, reports: loadReports, conversations: loadConversations,
-      profiles: loadProfiles, reviews: loadReviews, settings: loadSettings, auditLog: loadAuditLog, applications: loadVendorApplications,
+      profiles: loadProfiles, reviews: loadReviews, settings: loadSettings, auditLog: loadAuditLog, applications: loadVendorApplications, siteCurrency: loadSiteCurrency,
     } as const;
     const keys = Object.keys(loaders) as (keyof Data)[];
     const results = await Promise.allSettled(keys.map((key) => loaders[key]()));
@@ -167,6 +169,12 @@ export default function DashboardPage() {
       }));
     }, 'Category updated', 'Could not update the category');
   };
+
+  const importDefaultCategories = () =>
+    run('import-categories', async () => {
+      const created = await addMissingDefaultCategories(data.categories);
+      setData((current) => ({ ...current, categories: [...current.categories, ...created].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)) }));
+    }, 'Built-in categories added', 'Could not add the built-in categories');
 
   const removeCategory = (category: AdminCategory) =>
     run(category._id, async () => {
@@ -304,7 +312,7 @@ export default function DashboardPage() {
       case 'listings':
         return editor ? (
           <ListingEditor
-            categories={data.categories} defaultCurrency={data.settings?.defaultCurrency ?? 'USD'}
+            categories={data.categories} defaultCurrency={data.settings?.defaultCurrency || data.siteCurrency}
             key={editor.listing?._id ?? 'new'} listing={editor.listing} onCancel={() => setEditor(null)} onSave={saveListing}
           />
         ) : (
@@ -334,7 +342,7 @@ export default function DashboardPage() {
         return (
           <CategoriesSection
             busyId={busyId} categories={data.categories} listings={data.listings}
-            onCreate={addCategory} onDelete={removeCategory} onUpdate={editCategory}
+            onCreate={addCategory} onDelete={removeCategory} onImportDefaults={importDefaultCategories} onUpdate={editCategory}
           />
         );
       case 'applications':
@@ -354,7 +362,7 @@ export default function DashboardPage() {
           />
         );
       case 'settings':
-        return <SettingsSection onSave={storeSettings} settings={data.settings} />;
+        return <SettingsSection onSave={storeSettings} settings={data.settings} siteCurrency={data.siteCurrency} />;
       case 'activity':
         return <AuditLogSection />;
       case 'performance':

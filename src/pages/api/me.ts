@@ -7,7 +7,7 @@ import { getSellerAccess } from '../../lib/vendor-server';
 export const GET: APIRoute = async () => {
   try {
     const [member, settings] = await Promise.all([currentMember().catch(() => null), getSettings()]);
-    const marketplace = { defaultCurrency: settings.defaultCurrency, requireApproval: settings.requireApproval, requireSellerApproval: settings.requireSellerApproval };
+    const marketplace = { defaultCurrency: settings.defaultCurrency, siteCurrency: settings.siteCurrency, requireApproval: settings.requireApproval, requireSellerApproval: settings.requireSellerApproval };
     if (!member) return json({ signedIn: false, unread: 0, marketplace });
     const [unread, seller] = await Promise.all([unreadTotal(member.id), getSellerAccess(member.id)]);
     return json({ signedIn: true, memberId: member.id, name: member.name, photo: member.photo, unread, marketplace, seller });

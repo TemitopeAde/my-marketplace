@@ -4,7 +4,7 @@ export type ListingCondition = 'NEW' | 'LIKE_NEW' | 'GOOD' | 'FAIR' | 'FOR_PARTS
 export type DeliveryMethod = 'PICKUP' | 'SHIPPING' | 'BOTH';
 
 export interface ListingInput {
-  title: string; description: string; price: number; currency: string;
+  title: string; description: string; price: number; currency?: string;
   categoryId: string; subcategoryId?: string; condition: ListingCondition;
   location: string; city: string; country: string; images: string[]; coverImage?: string;
   deliveryMethod?: DeliveryMethod;

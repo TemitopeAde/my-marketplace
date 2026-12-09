@@ -19,6 +19,7 @@ export default {
   },
   indexes: [],
   initialData: [
-    { requireApproval: false, requireSellerApproval: true, defaultCurrency: 'USD' },
+    // No defaultCurrency: empty means "use the site's currency".
+    { requireApproval: false, requireSellerApproval: true },
   ],
 } satisfies DataCollection;

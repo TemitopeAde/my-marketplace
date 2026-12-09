@@ -7,10 +7,11 @@ import { PAGES, type Place, api, currentPosition, errorMessage, escapeHtml, geoc
 import { isValidCoordinates } from '../../../../lib/geo';
 import { icon } from '../../../../lib/icons';
 import { emptyState } from '../../../../lib/listing-tile';
+import { subcategoriesOf, topLevelCategories } from '../../../../lib/categories';
 import { VENDOR_LIMITS, validateVendorApplication, type SellerAccess, type VendorApplicationInput } from '../../../../lib/vendor';
 
 type EditableListing = {
-  _id: string; title?: string; description?: string; price?: number; currency?: string; categoryId?: string; condition?: string;
+  _id: string; title?: string; description?: string; price?: number; currency?: string; categoryId?: string; subcategoryId?: string; condition?: string;
   deliveryMethod?: string; city?: string; country?: string; location?: string; images?: string[]; coverImage?: string;
   latitude?: number; longitude?: number;
 };
@@ -66,7 +67,7 @@ class AddListingWidget extends HTMLElement {
       }
     }
 
-    const listing = this.editing, currency = listing?.currency ?? me.marketplace?.defaultCurrency ?? 'USD';
+    const listing = this.editing, currency = listing?.currency ?? me.marketplace?.defaultCurrency ?? '';
     const option = (value: string, label: string, selected?: string) => `<option value="${escapeHtml(value)}" ${value === selected ? 'selected' : ''}>${escapeHtml(label)}</option>`;
     const intro = listing ? 'Update your listing details.' : me.marketplace?.requireApproval ? 'New listings are reviewed before they appear in the marketplace.' : 'Your listing appears in the marketplace as soon as you publish it.';
     const section = (title: string, hint: string, body: string) => `<section class="${ui.formSection}"><div class="${ui.formSectionHead}"><h2>${title}</h2><span class="${ui.hint}">${hint}</span></div>${body}</section>`;
@@ -84,7 +85,10 @@ class AddListingWidget extends HTMLElement {
             <label class="${ui.field}">Currency<input class="${ui.input}" name="currency" required maxlength="3" value="${escapeHtml(currency)}"/></label>
           </div>
           <div class="${ui.formGrid}">
-            <label class="${ui.field}">Category<select class="${ui.select}" name="categoryId" required>${option('', 'Choose a category')}${categories.map((category) => option(category.slug, `${category.icon} ${category.title}`.trim(), listing?.categoryId)).join('')}</select></label>
+            <label class="${ui.field}">Category<select class="${ui.select}" name="categoryId" required data-category-select>${option('', 'Choose a category')}${topLevelCategories(categories).map((category) => option(category.slug, `${category.icon} ${category.title}`.trim(), listing?.categoryId)).join('')}</select></label>
+            <label class="${ui.field}" data-subcategory-field hidden>Subcategory<select class="${ui.select}" name="subcategoryId" data-subcategory-select></select></label>
+          </div>
+          <div class="${ui.formGrid}">
             <label class="${ui.field}">Condition<select class="${ui.select}" name="condition">${[['NEW', 'New'], ['LIKE_NEW', 'Used – like new'], ['GOOD', 'Used – good'], ['FAIR', 'Used – fair'], ['FOR_PARTS', 'For parts']].map(([value, label]) => option(value, label, listing?.condition ?? 'GOOD')).join('')}</select></label>
           </div>
           <label class="${ui.field}">Description<textarea class="${ui.textarea}" name="description" required maxlength="5000" placeholder="Describe the item: brand, size, age, any flaws.">${escapeHtml(listing?.description ?? '')}</textarea></label>`)}
@@ -108,6 +112,15 @@ class AddListingWidget extends HTMLElement {
 
     applyWidgetEditorSettings(this);
     this.renderPreviews();
+    const categorySelect = this.$('[data-category-select]') as HTMLSelectElement;
+    const renderSubcategories = (selected?: string) => {
+      const children = subcategoriesOf(categories, categorySelect.value), field = this.$('[data-subcategory-field]') as HTMLElement;
+      field.hidden = children.length === 0;
+      (this.$('[data-subcategory-select]') as HTMLSelectElement).innerHTML = children.length
+        ? option('', 'Choose a subcategory') + children.map((child) => option(child.slug, child.title, selected)).join('') : '';
+    };
+    renderSubcategories(listing?.subcategoryId);
+    categorySelect.addEventListener('change', () => renderSubcategories());
     this.$('[data-files]')?.addEventListener('change', (event) => this.addFiles(event.currentTarget as HTMLInputElement));
     this.$('[data-cancel]')?.addEventListener('click', () => go(listing ? listingUrl(listing) : PAGES.browse));
     this.$('[data-form]')?.addEventListener('submit', (event) => void this.submit(event));
@@ -237,7 +250,7 @@ class AddListingWidget extends HTMLElement {
     const city = String(data.get('city') ?? '').trim(), area = String(data.get('location') ?? '').trim();
     const details = listingDetailsSchema.safeParse({
       title: String(data.get('title') ?? ''), description: String(data.get('description') ?? ''), price: Number(data.get('price')),
-      currency: String(data.get('currency') ?? ''), categoryId: String(data.get('categoryId') ?? ''), condition: String(data.get('condition') ?? 'GOOD'),
+      currency: String(data.get('currency') ?? ''), categoryId: String(data.get('categoryId') ?? ''), subcategoryId: String(data.get('subcategoryId') ?? ''), condition: String(data.get('condition') ?? 'GOOD'),
       deliveryMethod: String(data.get('deliveryMethod') ?? 'PICKUP'), location: area ? `${area}, ${city}` : city, city, country: String(data.get('country') ?? ''),
     });
     if (!details.success) {

@@ -3,6 +3,7 @@ import { dashboard } from '@wix/dashboard';
 import { Button } from '@/components/ui/button';
 import type { DeliveryMethod, ListingCondition, ListingStatus } from '@/lib/types';
 import { listingInputSchema } from '@/lib/validation';
+import { defaultCategories } from '@/lib/categories';
 import { CONDITIONS, DELIVERY_METHODS, LISTING_STATUSES, errorMessage, type AdminCategory, type AdminListing } from '../data';
 import { ConfirmButton, Field, Panel, Section, Select, TextArea, TextInput, Toggle } from '../ui';
 
@@ -10,7 +11,7 @@ import { ConfirmButton, Field, Panel, Section, Select, TextArea, TextInput, Togg
 const maxListingImages = 12;
 
 type FormState = {
-  title: string; description: string; price: string; currency: string; categoryId: string; condition: ListingCondition;
+  title: string; description: string; price: string; currency: string; categoryId: string; subcategoryId: string; condition: ListingCondition;
   deliveryMethod: DeliveryMethod | ''; location: string; city: string; country: string; images: string[]; coverImage: string;
   status: ListingStatus; sellerName: string; salePending: boolean; rejectionReason: string;
 };
@@ -28,7 +29,7 @@ function initialState(listing: AdminListing | null, defaultCurrency: string, cat
   return {
     title: listing?.title ?? '', description: listing?.description ?? '',
     price: listing?.price !== undefined ? String(listing.price) : '', currency: listing?.currency ?? defaultCurrency,
-    categoryId: listing?.categoryId ?? categories[0]?.slug ?? '', condition: listing?.condition ?? 'GOOD',
+    categoryId: listing?.categoryId ?? categories.find((category) => !category.parentSlug)?.slug ?? '', subcategoryId: listing?.subcategoryId ?? '', condition: listing?.condition ?? 'GOOD',
     deliveryMethod: listing?.deliveryMethod ?? '', location: listing?.location ?? '', city: listing?.city ?? '', country: listing?.country ?? '',
     images, coverImage: listing?.coverImage ?? images[0] ?? '',
     status: listing?.status ?? 'ACTIVE', sellerName: listing?.sellerName ?? 'Marketplace team',
@@ -36,7 +37,14 @@ function initialState(listing: AdminListing | null, defaultCurrency: string, cat
   };
 }
 
-export function ListingEditor({ listing, categories, defaultCurrency, onCancel, onSave }: Props) {
+/** Enabled categories from the collection, or the built-in ones while the collection has none. */
+function selectableCategories(stored: AdminCategory[]): AdminCategory[] {
+  const enabled = stored.filter((category) => category.enabled !== false && category.slug);
+  return enabled.length ? enabled : defaultCategories.map((category) => ({ ...category, _id: category.slug }) as AdminCategory);
+}
+
+export function ListingEditor({ listing, categories: storedCategories, defaultCurrency, onCancel, onSave }: Props) {
+  const categories = selectableCategories(storedCategories);
   const [form, setForm] = useState<FormState>(() => initialState(listing, defaultCurrency, categories));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -70,7 +78,7 @@ export function ListingEditor({ listing, categories, defaultCurrency, onCancel, 
     setSaveError(null);
     const parsed = listingInputSchema.safeParse({
       title: form.title, description: form.description, price: form.price === '' ? Number.NaN : Number(form.price),
-      currency: form.currency, categoryId: form.categoryId, condition: form.condition,
+      currency: form.currency, categoryId: form.categoryId, subcategoryId: form.subcategoryId, condition: form.condition,
       deliveryMethod: form.deliveryMethod || undefined, location: form.location || [form.city, form.country].filter(Boolean).join(', '),
       city: form.city, country: form.country, images: form.images, coverImage: form.coverImage || undefined,
     });
@@ -103,7 +111,9 @@ export function ListingEditor({ listing, categories, defaultCurrency, onCancel, 
     }
   }
 
-  const categoryOptions = categories.map((category) => ({ value: category.slug ?? '', label: `${category.icon ?? ''} ${category.title ?? category.slug}`.trim() }));
+  const subcategoryOptions = categories.filter((category) => category.parentSlug && category.parentSlug === form.categoryId).map((category) => ({ value: category.slug ?? '', label: category.title ?? category.slug ?? '' }));
+  if (form.subcategoryId && !subcategoryOptions.some((option) => option.value === form.subcategoryId)) subcategoryOptions.unshift({ value: form.subcategoryId, label: form.subcategoryId });
+  const categoryOptions = categories.filter((category) => !category.parentSlug).map((category) => ({ value: category.slug ?? '', label: `${category.icon ?? ''} ${category.title ?? category.slug}`.trim() }));
   if (form.categoryId && !categoryOptions.some((option) => option.value === form.categoryId)) categoryOptions.unshift({ value: form.categoryId, label: form.categoryId });
 
   return (
@@ -129,8 +139,13 @@ export function ListingEditor({ listing, categories, defaultCurrency, onCancel, 
                 <TextInput maxLength={3} onChange={(event) => set('currency', event.target.value.toUpperCase())} value={form.currency} />
               </Field>
               <Field error={errors.categoryId} label="Category">
-                <Select onValueChange={(value) => set('categoryId', value)} options={categoryOptions} value={form.categoryId} />
+                <Select onValueChange={(value) => setForm((current) => ({ ...current, categoryId: value, subcategoryId: '' }))} options={categoryOptions} value={form.categoryId} />
               </Field>
+              {subcategoryOptions.length > 0 && (
+                <Field label="Subcategory">
+                  <Select onValueChange={(value) => set('subcategoryId', value)} options={[{ value: '', label: 'None' }, ...subcategoryOptions]} value={form.subcategoryId} />
+                </Field>
+              )}
               <Field error={errors.condition} label="Condition">
                 <Select onValueChange={(value) => set('condition', value as ListingCondition)} options={CONDITIONS} value={form.condition} />
               </Field>

@@ -92,6 +92,19 @@ function applyElementFonts(host: HTMLElement, root: HTMLElement) {
   }
 }
 
+/**
+ * A color from the Wix color picker, ready for a CSS custom property, or null. The picker returns any
+ * CSS color: hex (with or without alpha), rgb()/rgba() when opacity changes, or a theme color reference.
+ */
+export function editorColor(raw: string | null | undefined): string | null {
+  const value = raw?.trim();
+  if (!value || value.length > 200 || /[;{}<>]/.test(value)) return null;
+  // Classic theme colors come as "color_11"; sites expose them as --color_11 (an "r,g,b" triplet).
+  if (/^color_\d+$/.test(value)) return `rgb(var(--${value}))`;
+  if (typeof CSS !== 'undefined' && typeof CSS.supports === 'function') return CSS.supports('color', value) ? value : null;
+  return /^(#[\da-f]{3,8}|rgba?\([^)]*\)|hsla?\([^)]*\)|var\(--[\w-]+\)|transparent)$/i.test(value) ? value : null;
+}
+
 /** Applies settings authored in the Wix widget panel to a widget's shared UI root. */
 const COLOR_PROPERTIES: Record<string, string | string[]> = {
   'editor-accent': '--mp-accent',
@@ -111,9 +124,12 @@ export function applyWidgetEditorSettings(host: HTMLElement) {
   if (!root) return;
 
   for (const [attribute, variables] of Object.entries(COLOR_PROPERTIES)) {
-    const value = host.getAttribute(attribute);
-    if (!value || !/^#[\da-f]{6}$/i.test(value)) continue;
-    for (const variable of ([] as string[]).concat(variables)) root.style.setProperty(variable, value);
+    const value = editorColor(host.getAttribute(attribute));
+    for (const variable of ([] as string[]).concat(variables)) {
+      // Removing it when cleared lets the theme default (or transparent background) apply again.
+      if (value) root.style.setProperty(variable, value);
+      else root.style.removeProperty(variable);
+    }
   }
 
   const radius = Number(host.getAttribute('editor-radius'));

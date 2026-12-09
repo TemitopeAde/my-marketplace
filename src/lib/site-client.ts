@@ -4,6 +4,7 @@ import { authentication } from '@wix/site-members';
 
 import { friendlyErrorMessage, NETWORK_MESSAGE, SERVER_MESSAGE } from './friendly-error';
 import { PAGES } from './pages';
+import { defaultCategories } from './categories';
 
 export { PAGES };
 
@@ -101,9 +102,12 @@ export function escapeHtml(value: unknown): string {
   return String(value ?? '').replace(/[&<>'"]/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' })[character] ?? character);
 }
 
-export function formatPrice(price?: number, currency = 'USD'): string {
+/** Price in its listing's currency. A listing without one shows the plain amount rather than a guessed currency. */
+export function formatPrice(price?: number, currency?: string): string {
   if (!price) return 'Free';
-  try { return new Intl.NumberFormat(undefined, { style: 'currency', currency, maximumFractionDigits: price % 1 ? 2 : 0 }).format(price); }
+  const digits = { maximumFractionDigits: price % 1 ? 2 : 0 };
+  if (!currency) return new Intl.NumberFormat(undefined, digits).format(price);
+  try { return new Intl.NumberFormat(undefined, { style: 'currency', currency, ...digits }).format(price); }
   catch { return `${currency} ${price}`; }
 }
 
@@ -123,10 +127,13 @@ export function stars(rating: number | null | undefined): string {
   return '★★★★★'.slice(0, value) + '☆☆☆☆☆'.slice(0, 5 - value);
 }
 
-export interface Category { slug: string; title: string; icon: string }
+export interface Category { slug: string; title: string; icon: string; parentSlug?: string }
 let categoriesPromise: Promise<Category[]> | null = null;
 export function loadCategories(): Promise<Category[]> {
-  categoriesPromise ??= api<{ categories: Category[] }>('/api/categories').then((data) => data.categories).catch(() => { categoriesPromise = null; return []; });
+  // Fall back to the built-in categories so listing forms always have something to choose from.
+  categoriesPromise ??= api<{ categories: Category[] }>('/api/categories')
+    .then((data) => (data.categories?.length ? data.categories : defaultCategories))
+    .catch((error) => { console.warn('Unable to load categories', error); categoriesPromise = null; return defaultCategories; });
   return categoriesPromise;
 }
 
