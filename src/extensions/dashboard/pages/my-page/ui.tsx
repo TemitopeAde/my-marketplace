@@ -44,14 +44,16 @@ export function RichTextEditor({ label, value, onChange, error, placeholder, cla
   const mountRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<ReturnType<typeof createDescriptionEditor> | null>(null);
   const onChangeRef = useRef(onChange);
+  const placeholderRef = useRef(placeholder);
   onChangeRef.current = onChange;
+  placeholderRef.current = placeholder;
   const [active, setActive] = useState<Record<string, boolean>>({});
   const [labelId] = useState(() => `rich-label-${Math.random().toString(36).slice(2)}`);
 
   useEffect(() => {
     if (!mountRef.current) return;
     const editor = createDescriptionEditor({
-      element: mountRef.current, content: value, placeholder, labelledBy: labelId,
+      element: mountRef.current, content: value, placeholder: () => placeholderRef.current ?? '', labelledBy: labelId,
       className: 'max-h-96 min-h-36 overflow-y-auto px-3 py-2 font-normal leading-relaxed outline-none [&_li>p]:mb-0 [&_ol]:mb-2 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:mb-2 [&_ul]:mb-2 [&_ul]:list-disc [&_ul]:pl-6 [&_p.is-editor-empty:first-child]:before:pointer-events-none [&_p.is-editor-empty:first-child]:before:float-left [&_p.is-editor-empty:first-child]:before:h-0 [&_p.is-editor-empty:first-child]:before:text-muted-foreground [&_p.is-editor-empty:first-child]:before:content-[attr(data-placeholder)]',
       onUpdate: (html) => onChangeRef.current(html),
       onStateChange: (current) => setActive(Object.fromEntries(DESCRIPTION_TOOLS.map((tool) => [tool.id, tool.isActive(current)]))),
@@ -60,6 +62,11 @@ export function RichTextEditor({ label, value, onChange, error, placeholder, cla
     return () => { editor.destroy(); editorRef.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- uncontrolled after mount
   }, []);
+
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (editor) editor.view.dispatch(editor.state.tr);
+  }, [placeholder]);
 
   return (
     <div className={cn('flex flex-col gap-1.5 text-sm font-medium', className)}>

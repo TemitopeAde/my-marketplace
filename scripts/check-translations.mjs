@@ -4,6 +4,7 @@
  *
  *   npm run i18n:check            check every language
  *   npm run i18n:check -- fr de   check only these languages
+ *   npm run i18n:check -- --dashboard es   check dashboard copy and shared strings it uses
  *
  * Errors (exit code 1): missing or unknown keys, empty text, a plural message written as plain
  * text (or the reverse), a plural message without "other", unknown plural forms, and
@@ -22,18 +23,14 @@ const CATALOGS = ['site', 'dashboard'];
 const PLURAL_FORMS = new Set(['zero', 'one', 'two', 'few', 'many', 'other']);
 
 /** Loads a catalog module (TypeScript, type-only imports) and returns its default export. */
-async function loadCatalog(file) {
+async function loadModule(file) {
   const source = readFileSync(file, 'utf8');
   const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } });
   const module = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`);
-  return module.default ?? {};
+  return module;
 }
 
-/** Locale codes and Intl tags from locales.ts. */
-function readLocales() {
-  const source = readFileSync(join(root, 'src/lib/i18n/locales.ts'), 'utf8');
-  return [...source.matchAll(/\{\s*code:\s*'([a-z-]+)'[^}]*?(?:intl:\s*'([^']+)')?[^}]*\}/g)].map(([, code, intl]) => ({ code, tag: intl ?? code }));
-}
+const loadCatalog = async (file) => (await loadModule(file)).default ?? {};
 
 const placeholders = (text) => new Set([...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]));
 const isPlural = (value) => typeof value === 'object' && value !== null;
@@ -46,11 +43,14 @@ function pluralCategories(tag) {
   } catch { return ['other']; }
 }
 
-function checkCatalog(code, tag, name, english, translated) {
+function checkCatalog(code, tag, name, english, translated, required = Object.keys(english)) {
   const errors = [], warnings = [];
   const needed = pluralCategories(tag);
   for (const key of Object.keys(english)) {
-    if (!(key in translated)) { errors.push(`missing key ${key}`); continue; }
+    if (!(key in translated)) {
+      if (required.includes(key)) errors.push(`missing key ${key}`);
+      continue;
+    }
     const source = english[key], value = translated[key];
     if (isPlural(source) !== isPlural(value)) {
       errors.push(`${key}: must be ${isPlural(source) ? 'a plural object { one, other, … }' : 'plain text'}`);
@@ -81,9 +81,9 @@ function checkCatalog(code, tag, name, english, translated) {
 }
 
 /** Message keys written as string literals in the code (t('…'), th('…'), API error keys…). */
-function keysUsedInCode(english) {
-  const namespaces = new Set(Object.keys(english).map((key) => key.split('.')[0]));
-  const missing = new Map();
+function readMessageKeys(directory, catalogKeys) {
+  const namespaces = new Set(Object.keys(catalogKeys).map((key) => key.split('.')[0]));
+  const keys = new Map();
   const walk = (dir) => {
     for (const entry of readdirSync(dir)) {
       const path = join(dir, entry);
@@ -92,40 +92,56 @@ function keysUsedInCode(english) {
       const source = readFileSync(path, 'utf8');
       for (const match of source.matchAll(/['"]([a-z][A-Za-z]*(?:\.[A-Za-z0-9_]+)+)['"]/g)) {
         const key = match[1];
-        if (!namespaces.has(key.split('.')[0]) || key in english) continue;
+        if (!namespaces.has(key.split('.')[0])) continue;
         if (/\.(ts|tsx|js|css|json|md|png|jpg|svg|html)$/.test(key)) continue;
         const line = source.slice(0, match.index).split('\n').length;
-        missing.set(key, `${relative(root, path)}:${line}`);
+        keys.set(key, `${relative(root, path)}:${line}`);
       }
     }
   };
-  walk(join(root, 'src'));
-  return [...missing].map(([key, where]) => `${where}: key "${key}" is not in the English catalog`);
+  walk(directory);
+  return keys;
 }
 
 const english = {};
 for (const name of CATALOGS) english[name] = await loadCatalog(join(catalogDir, 'en', `${name}.ts`));
 
-const only = process.argv.slice(2);
-const locales = readLocales().filter(({ code }) => code !== 'en' && (!only.length || only.includes(code)));
+const args = process.argv.slice(2);
+const dashboardOnly = args.includes('--dashboard');
+const only = args.filter((arg) => arg !== '--dashboard');
+const { LOCALES, intlTag } = await loadModule(join(root, 'src/lib/i18n/locales.ts'));
+const locales = LOCALES.filter(({ code }) => code !== 'en' && (!only.length || only.includes(code)));
 const errors = [], warnings = [];
+for (const code of only) if (!locales.some((locale) => locale.code === code)) errors.push(`unknown translation language ${code}`);
 
-for (const { code, tag } of locales) {
+const allEnglish = { ...english.site, ...english.dashboard };
+const sources = join(root, 'src');
+const dashboardSources = join(sources, 'extensions/dashboard');
+const dashboardKeys = dashboardOnly ? readMessageKeys(dashboardSources, allEnglish) : undefined;
+// These dashboard helpers also select strings from category slugs, option codes, or error paths.
+const sharedDashboardKey = /^(category\.|condition\.|delivery\.(?:PICKUP|SHIPPING|BOTH)$|report\.reason\.|editor\.|validation\.|error\.)/;
+const requiredSharedKeys = dashboardKeys && Object.keys(english.site).filter((key) => dashboardKeys.has(key) || sharedDashboardKey.test(key));
+
+for (const { code } of locales) {
   for (const name of CATALOGS) {
     const file = join(catalogDir, code, `${name}.ts`);
     if (!existsSync(file)) { errors.push(`${code}/${name}.ts: file is missing (English is shown instead)`); continue; }
     try {
-      const result = checkCatalog(code, tag, name, english[name], await loadCatalog(file));
+      const requiredKeys = name === 'site' ? requiredSharedKeys : undefined;
+      const result = checkCatalog(code, intlTag(code), name, english[name], await loadCatalog(file), requiredKeys);
       errors.push(...result.errors); warnings.push(...result.warnings);
     } catch (error) {
       errors.push(`${code}/${name}.ts: cannot be loaded (${error.message})`);
     }
   }
 }
-if (!only.length) errors.push(...keysUsedInCode({ ...english.site, ...english.dashboard }));
+if (!only.length || dashboardOnly) {
+  const keys = dashboardKeys ?? readMessageKeys(sources, allEnglish);
+  for (const [key, where] of keys) if (!(key in allEnglish)) errors.push(`${where}: key "${key}" is not in the English catalog`);
+}
 
 for (const warning of warnings) console.warn(`warning  ${warning}`);
 for (const error of errors) console.error(`error    ${error}`);
-const keyCount = Object.keys(english.site).length + Object.keys(english.dashboard).length;
+const keyCount = (requiredSharedKeys?.length ?? Object.keys(english.site).length) + Object.keys(english.dashboard).length;
 console.log(`\n${locales.length} language(s), ${keyCount} English keys: ${errors.length} error(s), ${warnings.length} warning(s).`);
 process.exit(errors.length ? 1 : 0);

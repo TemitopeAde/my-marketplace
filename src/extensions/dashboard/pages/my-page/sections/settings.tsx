@@ -5,26 +5,28 @@ import { currencyOptions } from '@/lib/currencies';
 import { Field, Panel, Section, Select, Toggle } from '../ui';
 import { t } from '@/lib/i18n';
 
-type Props = { settings: AdminSettings | null; siteCurrency: string; onSave: (values: SettingsValues) => Promise<void> };
+type Props = { settings: AdminSettings | null; siteCurrency: string; languageSaving: boolean; saving: boolean; onSave: (values: SettingsValues) => Promise<void> };
 
-export function SettingsSection({ settings, siteCurrency, onSave }: Props) {
-  const [requireApproval, setRequireApproval] = useState(settings?.requireApproval === true);
-  const [requireSellerApproval, setRequireSellerApproval] = useState(settings?.requireSellerApproval !== false);
-  const [currency, setCurrency] = useState(settings?.defaultCurrency ?? '');
-  const [saving, setSaving] = useState(false);
+export function SettingsSection({ settings, siteCurrency, languageSaving, saving, onSave }: Props) {
+  const savedApproval = settings?.requireApproval === true;
+  const savedSellerApproval = settings?.requireSellerApproval !== false;
+  const savedCurrency = settings?.defaultCurrency ?? '';
+  const [requireApproval, setRequireApproval] = useState(savedApproval);
+  const [requireSellerApproval, setRequireSellerApproval] = useState(savedSellerApproval);
+  const [currency, setCurrency] = useState(savedCurrency);
 
   useEffect(() => {
-    setRequireApproval(settings?.requireApproval === true);
-    setRequireSellerApproval(settings?.requireSellerApproval !== false);
-    setCurrency(settings?.defaultCurrency ?? '');
-  }, [settings]);
+    setRequireApproval(savedApproval);
+    setRequireSellerApproval(savedSellerApproval);
+    setCurrency(savedCurrency);
+  }, [savedApproval, savedSellerApproval, savedCurrency]);
 
-  const dirty = requireApproval !== (settings?.requireApproval === true) || requireSellerApproval !== (settings?.requireSellerApproval !== false) || currency !== (settings?.defaultCurrency ?? '');
+  const dirty = requireApproval !== savedApproval || requireSellerApproval !== savedSellerApproval || currency !== savedCurrency;
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    setSaving(true);
-    try { await onSave({ requireApproval, requireSellerApproval, defaultCurrency: currency }); } finally { setSaving(false); }
+    if (languageSaving || saving || !dirty) return;
+    await onSave({ requireApproval, requireSellerApproval, defaultCurrency: currency });
   }
 
   return (
@@ -59,8 +61,8 @@ export function SettingsSection({ settings, siteCurrency, onSave }: Props) {
           </Field>
         </Panel>
         <div className="flex gap-2">
-          <Button disabled={!dirty || saving} type="submit">{saving ? t('dash.saving') : t('dash.settings.save')}</Button>
-          {dirty ? <Button onClick={() => { setRequireApproval(settings?.requireApproval === true); setRequireSellerApproval(settings?.requireSellerApproval !== false); setCurrency(settings?.defaultCurrency ?? ''); }} type="button" variant="ghost">{t('dash.settings.discard')}</Button> : null}
+          <Button disabled={!dirty || saving || languageSaving} type="submit">{saving ? t('dash.saving') : t('dash.settings.save')}</Button>
+          {dirty ? <Button onClick={() => { setRequireApproval(savedApproval); setRequireSellerApproval(savedSellerApproval); setCurrency(savedCurrency); }} type="button" variant="ghost">{t('dash.settings.discard')}</Button> : null}
         </div>
       </form>
     </Section>

@@ -12,7 +12,7 @@ export function PerformanceSection({ onOpenListing }: { onOpenListing?: (listing
   const [period, setPeriod] = useState<PerformancePeriod>(30);
   const [metric, setMetric] = useState<Metric>('impressions');
   const [report, setReport] = useState<PerformanceReport | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ reason: unknown } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -20,7 +20,7 @@ export function PerformanceSection({ onOpenListing }: { onOpenListing?: (listing
     setError(null);
     loadPerformance(period, metric)
       .then((result) => { if (active) setReport(result); })
-      .catch((reason: unknown) => { if (active) setError(errorMessage(reason, t('dash.performance.loadFailed'))); });
+      .catch((reason: unknown) => { if (active) setError({ reason }); });
     return () => { active = false; };
   }, [period, metric]);
 
@@ -35,7 +35,7 @@ export function PerformanceSection({ onOpenListing }: { onOpenListing?: (listing
       description={t('dash.performance.description')}
       title={t('dash.nav.performance')}
     >
-      {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : null}
+      {error ? <p className="text-sm text-destructive" role="alert">{errorMessage(error.reason, t('dash.performance.loadFailed'))}</p> : null}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Stat hint={lastDays} icon={EyeIcon} label={t('stats.impressions')} value={report ? formatNumber(impressions) : '…'} />
         <Stat hint={lastDays} icon={MousePointerClickIcon} label={t('stats.clicks')} value={report ? formatNumber(clicks) : '…'} />

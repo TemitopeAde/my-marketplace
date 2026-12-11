@@ -9,13 +9,22 @@ let loading: Promise<void> | null = null;
  * before rendering. Fetched once per page; on failure the page stays in English.
  */
 export function loadSiteLanguage(): Promise<void> {
-  loading ??= (async () => {
+  if (loading) {
+    console.info('[i18n] Reusing the in-flight language request.');
+    return loading;
+  }
+  const endpoint = new URL('/api/language', import.meta.url).href;
+  console.info('[i18n] Requesting the marketplace language from', endpoint);
+  loading = (async () => {
     try {
-      const response = await httpClient.fetchWithAuth(new URL('/api/language', import.meta.url).href);
-      const data = (response.ok ? await response.json() : {}) as { language?: string };
+      const response = await httpClient.fetchWithAuth(endpoint);
+      console.info('[i18n] Language API response status:', response.status);
+      if (!response.ok) throw new Error(`Language API request failed (${response.status})`);
+      const data = await response.json() as { language?: string };
       await setLanguage(data.language);
+      console.info('[i18n] Marketplace language applied:', data.language ?? 'en');
     } catch (error) {
-      console.warn('Unable to load the marketplace language; showing English', error);
+      console.error('[i18n] Unable to load the marketplace language; showing English.', error);
       loading = null; // Try again next time.
     }
   })();

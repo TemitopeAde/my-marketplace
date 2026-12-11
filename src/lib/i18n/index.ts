@@ -1,5 +1,5 @@
 import enSite from './catalog/en/site';
-import { createTranslator, formatDate as formatDateIn, formatList as formatListIn, formatMoney, formatNumber as formatNumberIn, formatTimeAgo, type Catalog, type Params, type Translator } from './core';
+import { createTranslator, formatDate as formatDateIn, formatList as formatListIn, formatMoney, formatNumber as formatNumberIn, formatTimeAgo, type Catalog, type Params } from './core';
 import { DEFAULT_LOCALE, textDirection, toLocale, type Locale } from './locales';
 import type { MessageKey } from './types';
 
@@ -9,8 +9,7 @@ export type { MessageKey, SiteKey, DashboardKey } from './types';
 
 /**
  * The language the current page (dashboard, widget, panel or editor preview) is shown in.
- * One per bundle: call `setLanguage` once the saved language is known, and everything that
- * reads `t()` afterwards uses it. React code re-renders through `useI18n()`.
+ * Everything that reads `t()` uses the current language. React code re-renders through `useLocale()`.
  */
 
 type CatalogLoader = (locale: Locale) => Promise<Catalog | null>;
@@ -24,35 +23,26 @@ export const siteCatalogSource: CatalogSource = {
   load: (locale) => siteFiles[`./catalog/${locale}/site.ts`]?.() ?? Promise.resolve(null),
 };
 
-const sources: CatalogSource[] = [siteCatalogSource];
-let translator: Translator<MessageKey> = build(DEFAULT_LOCALE, []);
+let translator = createTranslator<MessageKey>(DEFAULT_LOCALE, [enSite]);
 let request = 0;
 const listeners = new Set<() => void>();
 
-function build(locale: Locale, translated: (Catalog | null)[]): Translator<MessageKey> {
-  return createTranslator<MessageKey>(locale, [...translated.filter((catalog): catalog is Catalog => Boolean(catalog)), ...sources.map((source) => source.english)]);
+/** Applies translations that are already available, with English site strings as a fallback. */
+export function applyLanguage(locale: Locale, catalogs: Catalog[]): void {
+  request += 1;
+  translator = createTranslator<MessageKey>(locale, [...catalogs, enSite]);
+  listeners.forEach((listener) => listener());
 }
 
-/** Adds a group of strings (the dashboard's). Call before `setLanguage`. */
-export function registerCatalog(source: CatalogSource): void {
-  if (sources.includes(source)) return;
-  sources.push(source);
-  translator = build(translator.locale, []);
-}
-
-/** Switches the language, loading its strings first. A newer call wins over an older one still loading. */
+/** Loads site translations on demand. A newer switch wins over an older one still loading. */
 export async function setLanguage(value: unknown): Promise<Locale> {
   const locale = toLocale(value), current = ++request;
-  let translated: (Catalog | null)[] = [];
-  if (locale !== DEFAULT_LOCALE) {
-    translated = await Promise.all(sources.map((source) => source.load(locale).catch((error: unknown) => {
-      console.warn(`Unable to load the ${locale} translations; using English`, error);
-      return null;
-    })));
-  }
+  const translated = locale === DEFAULT_LOCALE ? null : await siteCatalogSource.load(locale).catch((error: unknown) => {
+    console.warn(`Unable to load the ${locale} translations; using English`, error);
+    return null;
+  });
   if (current !== request) return translator.locale;
-  translator = build(locale, translated);
-  listeners.forEach((listener) => listener());
+  applyLanguage(locale, translated ? [translated] : []);
   return locale;
 }
 

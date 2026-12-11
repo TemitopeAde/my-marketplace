@@ -9,7 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import type { ListingStatus } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import '@/styles/global.css';
-import { LOCALES, formatList, formatNumber, isLocale, t, type MessageKey } from '@/lib/i18n';
+import { formatList, formatNumber, isLocale, LOCALES, t, type MessageKey } from '@/lib/i18n';
 import { rememberedLanguage, setDashboardLanguage } from '@/lib/i18n/dashboard';
 import { useLocale } from '@/lib/i18n/react';
 import {
@@ -71,13 +71,15 @@ export default function DashboardPage() {
   const { locale, dir } = useLocale();
   const [data, setData] = useState<Data>(emptyData);
   const [loading, setLoading] = useState(true);
-  const [loadErrors, setLoadErrors] = useState<string[]>([]);
+  const [loadError, setLoadError] = useState<{ items: (keyof Data)[]; reason: unknown } | null>(null);
   const [section, setSection] = useState<SectionId>('overview');
   const [listingFilter, setListingFilter] = useState<ListingFilter>('ALL');
   const [listingSearch, setListingSearch] = useState('');
   const [editor, setEditor] = useState<Editor>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [settingsWrite, setSettingsWrite] = useState<'language' | 'preferences' | null>(null);
   const [checklistMode, setChecklistMode] = useChecklistMode();
+  const languageDisabled = loading || settingsWrite !== null || loadError?.items.includes('settings');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -88,43 +90,41 @@ export default function DashboardPage() {
     const keys = Object.keys(loaders) as (keyof Data)[];
     const results = await Promise.allSettled(keys.map((key) => loaders[key]()));
     const next = { ...emptyData } as Record<keyof Data, unknown>;
-    const failed: MessageKey[] = [];
+    const failed: (keyof Data)[] = [];
     let reason: unknown;
     results.forEach((result, index) => {
       if (result.status === 'fulfilled') next[keys[index]] = result.value;
-      else { failed.push(LOAD_LABELS[keys[index]]); reason ??= result.reason; console.error(`Unable to load ${keys[index]}`, result.reason); }
+      else { failed.push(keys[index]); reason ??= result.reason; console.error(`Unable to load ${keys[index]}`, result.reason); }
     });
-    setData(next as Data);
-    setLoadErrors(failed.length ? [t('dash.load.failed', { items: formatList(failed.map((key) => t(key))), reason: errorMessage(reason, t('dash.tryAgain')) })] : []);
+    const loaded = next as Data;
+    if (!failed.includes('settings')) setDashboardLanguage(loaded.settings?.language);
+    setData(loaded);
+    setLoadError(failed.length ? { items: failed, reason } : null);
     setLoading(false);
   }, []);
 
+  useEffect(() => { setDashboardLanguage(rememberedLanguage()); }, []);
   useEffect(() => { void load(); }, [load]);
-
-  // Show the language this browser used last while the saved setting loads, then the saved one.
-  useEffect(() => { void setDashboardLanguage(rememberedLanguage()); }, []);
-  const savedLanguage = data.settings?.language;
-  useEffect(() => { if (savedLanguage) void setDashboardLanguage(savedLanguage); }, [savedLanguage]);
 
   /**
    * Switches the dashboard right away and saves the choice on the marketplace settings, which
    * the site widgets, editor components and emails read. A failed save switches back.
    */
   async function changeLanguage(code: string) {
-    if (!isLocale(code) || code === locale) return;
+    if (languageDisabled || !isLocale(code) || code === locale) return;
     const previous = locale, name = LOCALES.find((item) => item.code === code)?.name ?? code;
-    setBusyId('language');
-    await setDashboardLanguage(code);
+    setSettingsWrite('language');
+    setDashboardLanguage(code);
     try {
       const saved = await saveLanguage(data.settings, code);
       setData((current) => ({ ...current, settings: saved }));
       try { await createAuditLog(t('dash.language.audit', { language: name }), saved._id, 'Settings'); } catch (error) { console.warn('Unable to record dashboard activity', error); }
       notify(t('dash.language.saved', { language: name }));
     } catch (error) {
-      await setDashboardLanguage(previous);
+      setDashboardLanguage(previous);
       notify(t('dash.toast.failure', { failure: t('dash.language.saveFailed'), reason: errorMessage(error, t('dash.unexpectedError')) }), 'error');
     } finally {
-      setBusyId(null);
+      setSettingsWrite(null);
     }
   }
 
@@ -275,10 +275,16 @@ export default function DashboardPage() {
   }, t('dash.toast.bulkUpdated', { count: listings.length }), t('dash.toast.bulkFailed'));
 
   const storeSettings = async (values: SettingsValues) => {
-    await run('settings', async () => {
-      const saved = await saveSettings(data.settings, values);
-      setData((current) => ({ ...current, settings: saved }));
-    }, t('dash.toast.settingsSaved'), t('dash.toast.saveSettingsFailed'));
+    if (settingsWrite !== null) return;
+    setSettingsWrite('preferences');
+    try {
+      await run('settings', async () => {
+        const saved = await saveSettings(data.settings, values);
+        setData((current) => ({ ...current, settings: saved }));
+      }, t('dash.toast.settingsSaved'), t('dash.toast.saveSettingsFailed'));
+    } finally {
+      setSettingsWrite(null);
+    }
   };
 
   function navigate(next: SectionId, filter?: ListingFilter) {
@@ -398,7 +404,7 @@ export default function DashboardPage() {
           />
         );
       case 'settings':
-        return <SettingsSection onSave={storeSettings} settings={data.settings} siteCurrency={data.siteCurrency} />;
+        return <SettingsSection languageSaving={settingsWrite === 'language'} onSave={storeSettings} saving={settingsWrite === 'preferences'} settings={data.settings} siteCurrency={data.siteCurrency} />;
       case 'activity':
         return <AuditLogSection />;
       case 'performance':
@@ -425,7 +431,7 @@ export default function DashboardPage() {
           <div className="rounded-2xl bg-card p-3 shadow-xs ring-1 ring-foreground/[0.06]">
             <p className="mb-2 flex items-center gap-2 px-1 text-xs font-medium text-muted-foreground"><GlobeIcon className="size-3.5" />{t('dash.language.label')}</p>
             <Select
-              aria-label={t('dash.language.label')} className="min-w-0" disabled={busyId === 'language'}
+              aria-label={t('dash.language.label')} className="min-w-0" disabled={languageDisabled}
               onValueChange={(code) => void changeLanguage(code)}
               options={LOCALES.map((item) => ({ value: item.code, label: item.name }))} value={locale}
             />
@@ -492,17 +498,20 @@ export default function DashboardPage() {
                   <ListChecksIcon />{t('dash.checklist.title')}<span className="text-xs text-muted-foreground tabular-nums">{t('dash.checklist.progress', { done: checklistDone, total: checklist.length })}</span>
                 </Button>
               ) : null}
-              <Button aria-label={t('dash.refresh')} disabled={loading} onClick={() => void load()} size="icon-lg" type="button" variant="outline">
+              <Button aria-label={t('dash.refresh')} disabled={loading || settingsWrite !== null} onClick={() => void load()} size="icon-lg" type="button" variant="outline">
                 <RefreshCwIcon className={cn(loading && 'animate-spin')} />
               </Button>
               <Button onClick={() => { setSection('listings'); setEditor({ listing: null }); }} size="lg" type="button"><PlusIcon />{t('dash.newListing')}</Button>
             </div>
           </header>
 
-          {loadErrors.length ? (
+          {loadError ? (
             <div className="flex gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive" role="alert">
               <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
-              <span>{loadErrors.join(' ')} {t('dash.load.retryHint')}</span>
+              <span>{t('dash.load.failed', {
+                items: formatList(loadError.items.map((key) => t(LOAD_LABELS[key]))),
+                reason: errorMessage(loadError.reason, t('dash.tryAgain')),
+              })} {t('dash.load.retryHint')}</span>
             </div>
           ) : null}
 

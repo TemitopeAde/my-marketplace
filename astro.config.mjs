@@ -18,5 +18,8 @@ export default defineConfig({
   image: { domains: ["static.wixstatic.com"] },
   security: { checkOrigin: false },
   devToolbar: { enabled: false },
-  vite: { plugins: [tailwindcss()] }
+  vite: { plugins: [tailwindcss()] , server: {
+    cors: true,
+  }},
+
 });

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { COLLECTIONS, TOP_LEVEL, slugify, type AdminCategory, type AdminListing } from '../data';
 import { categoryTitle, defaultCategories } from '@/lib/categories';
-import { formatNumber, t } from '@/lib/i18n';
+import { formatNumber, t, type DashboardKey } from '@/lib/i18n';
 import { ConfirmButton, Select, SortOrderButton, TableSkeleton, Toolbar, DataTable, Empty, Field, Panel, Section, TablePager, TextInput, Toggle, cellClass, rowClass, useServerTable } from '../ui';
 
 type Draft = { title: string; icon: string; sortOrder: string; parentSlug: string };
@@ -20,7 +20,7 @@ type Props = {
 export function CategoriesSection({ categories, listings, busyId, onCreate, onUpdate, onDelete, onImportDefaults }: Props) {
   const [draft, setDraft] = useState<Draft>({ title: '', icon: '', sortOrder: '', parentSlug: '' });
   const [editing, setEditing] = useState<{ id: string } & Draft | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<DashboardKey | null>(null);
   const [search, setSearch] = useState('');
   const [enabledFilter, setEnabledFilter] = useState('ALL');
   const [parentFilter, setParentFilter] = useState('');
@@ -41,8 +41,8 @@ export function CategoriesSection({ categories, listings, busyId, onCreate, onUp
     const title = draft.title.trim();
     const base = slugify(title);
     const slug = draft.parentSlug && base ? `${draft.parentSlug}-${base}` : base;
-    if (!title || !base) return setError(t('dash.categories.nameRequired'));
-    if (categories.some((category) => category.slug === slug)) return setError(t('dash.categories.duplicate'));
+    if (!title || !base) return setError('dash.categories.nameRequired');
+    if (categories.some((category) => category.slug === slug)) return setError('dash.categories.duplicate');
     setError(null);
     const siblings = categories.filter((c) => (c.parentSlug ?? '') === draft.parentSlug && (c.sortOrder ?? 0) < 99);
     const nextOrder = draft.sortOrder ? Number(draft.sortOrder) : Math.max(0, ...siblings.map((c) => c.sortOrder ?? 0)) + 1;
@@ -65,7 +65,7 @@ export function CategoriesSection({ categories, listings, busyId, onCreate, onUp
     >
       <Panel title={t('dash.categories.addTitle')}>
         <form className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_200px_100px_100px_auto]" onSubmit={(event) => void add(event)}>
-          <Field error={error ?? undefined} hint={draft.title ? t('dash.categories.slugHint', { slug: (draft.parentSlug ? `${draft.parentSlug}-` : '') + (slugify(draft.title) || '—') }) : undefined} label={t('dash.categories.name')}>
+          <Field error={error ? t(error) : undefined} hint={draft.title ? t('dash.categories.slugHint', { slug: (draft.parentSlug ? `${draft.parentSlug}-` : '') + (slugify(draft.title) || '—') }) : undefined} label={t('dash.categories.name')}>
             <TextInput maxLength={60} onChange={(event) => setDraft({ ...draft, title: event.target.value })} placeholder={t('dash.categories.namePlaceholder')} value={draft.title} />
           </Field>
           <Field label={t('dash.categories.parent')}><Select aria-label={t('dash.categories.parentCategory')} onValueChange={(value) => setDraft({ ...draft, parentSlug: value })} options={[{ value: '', label: t('dash.categories.topLevel') }, ...parentOptions]} value={draft.parentSlug} /></Field>

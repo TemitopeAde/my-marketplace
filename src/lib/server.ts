@@ -119,9 +119,10 @@ export async function getLanguage({ fresh = false } = {}): Promise<Locale> {
   try {
     const result = await elevatedQuery(COLLECTIONS.settings, { paging: { limit: 1 } });
     languageCache = { value: toLocale(result.items[0]?.language), at: Date.now() };
+    console.info('[i18n] Loaded marketplace language setting', languageCache.value);
     return languageCache.value;
   } catch (error) {
-    console.error('Unable to read the marketplace language', error);
+    console.error('[i18n] Unable to read the marketplace language setting', error);
     return languageCache?.value ?? DEFAULT_LOCALE;
   }
 }

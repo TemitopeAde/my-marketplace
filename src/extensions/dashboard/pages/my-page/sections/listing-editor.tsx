@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import type { DeliveryMethod, ListingCondition, ListingStatus } from '@/lib/types';
 import { listingInputSchema } from '@/lib/validation';
 import { categoryTitle, defaultCategories } from '@/lib/categories';
-import { formatNumber, t, translateKey } from '@/lib/i18n';
+import { formatNumber, t, translateKey, type DashboardKey } from '@/lib/i18n';
 import { richTextForEditor } from '@/lib/rich-text';
 import { LISTING_STATUSES, conditionOptions, deliveryOptions, errorMessage, type AdminCategory, type AdminListing } from '../data';
 import { ConfirmButton, Field, Panel, RichTextEditor, Section, Select, TextArea, TextInput, Toggle } from '../ui';
@@ -15,7 +15,7 @@ const maxListingImages = 12;
 type FormState = {
   title: string; description: string; price: string; categoryId: string; subcategoryId: string; condition: ListingCondition;
   deliveryMethod: DeliveryMethod | ''; location: string; city: string; country: string; images: string[]; coverImage: string;
-  status: ListingStatus; sellerName: string; salePending: boolean; rejectionReason: string;
+  status: ListingStatus; sellerName?: string; salePending: boolean; rejectionReason: string;
 };
 
 type Props = {
@@ -34,7 +34,7 @@ function initialState(listing: AdminListing | null, categories: AdminCategory[])
     categoryId: listing?.categoryId ?? categories.find((category) => !category.parentSlug)?.slug ?? '', subcategoryId: listing?.subcategoryId ?? '', condition: listing?.condition ?? 'GOOD',
     deliveryMethod: listing?.deliveryMethod ?? '', location: listing?.location ?? '', city: listing?.city ?? '', country: listing?.country ?? '',
     images, coverImage: listing?.coverImage ?? images[0] ?? '',
-    status: listing?.status ?? 'ACTIVE', sellerName: listing?.sellerName ?? t('common.marketplaceTeam'),
+    status: listing?.status ?? 'ACTIVE', sellerName: listing?.sellerName,
     salePending: listing?.salePending ?? false, rejectionReason: listing?.rejectionReason ?? '',
   };
 }
@@ -48,9 +48,10 @@ function selectableCategories(stored: AdminCategory[]): AdminCategory[] {
 export function ListingEditor({ listing, categories: storedCategories, defaultCurrency, onCancel, onSave }: Props) {
   const categories = selectableCategories(storedCategories);
   const [form, setForm] = useState<FormState>(() => initialState(listing, categories));
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [errorKeys, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<{ reason: unknown; fallback: DashboardKey } | null>(null);
+  const errors = Object.fromEntries(Object.entries(errorKeys).map(([field, key]) => [field, translateKey(key)]));
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((current) => ({ ...current, [key]: value }));
 
@@ -64,7 +65,7 @@ export function ListingEditor({ listing, categories: storedCategories, defaultCu
         return { ...current, images, coverImage: current.coverImage || images[0] || '' };
       });
     } catch (error) {
-      setSaveError(errorMessage(error, t('dash.editor.mediaFailed')));
+      setSaveError({ reason: error, fallback: 'dash.editor.mediaFailed' });
     }
   }
 
@@ -88,13 +89,13 @@ export function ListingEditor({ listing, categories: storedCategories, defaultCu
       const next: Record<string, string> = {};
       for (const issue of parsed.error.issues) {
         const key = String(issue.path[0] ?? 'form');
-        next[key] ??= translateKey(key === 'price' ? 'validation.price' : issue.message);
+        next[key] ??= key === 'price' ? 'validation.price' : issue.message;
       }
       setErrors(next);
       return;
     }
     if (form.status === 'REJECTED' && !form.rejectionReason.trim()) {
-      setErrors({ rejectionReason: t('dash.editor.rejectionRequired') });
+      setErrors({ rejectionReason: 'dash.editor.rejectionRequired' });
       return;
     }
     setErrors({});
@@ -105,12 +106,12 @@ export function ListingEditor({ listing, categories: storedCategories, defaultCu
         // Every listing is priced in the marketplace currency (the site currency unless changed in Settings).
         ...(defaultCurrency ? { currency: defaultCurrency } : {}),
         status: form.status,
-        sellerName: form.sellerName.trim() || t('common.marketplaceTeam'),
+        sellerName: form.sellerName?.trim() || t('common.marketplaceTeam'),
         salePending: form.salePending,
         rejectionReason: form.status === 'REJECTED' ? form.rejectionReason.trim() : '',
       });
     } catch (error) {
-      setSaveError(errorMessage(error, t('dash.editor.saveFailed')));
+      setSaveError({ reason: error, fallback: 'dash.editor.saveFailed' });
       setSaving(false);
     }
   }
@@ -212,11 +213,11 @@ export function ListingEditor({ listing, categories: storedCategories, defaultCu
                 <Toggle checked={form.salePending} label={t('dash.listings.salePending')} onChange={(checked) => set('salePending', checked)} />
               </div>
               <Field label={t('dash.editor.sellerName')}>
-                <TextInput maxLength={100} onChange={(event) => set('sellerName', event.target.value)} value={form.sellerName} />
+                <TextInput maxLength={100} onChange={(event) => set('sellerName', event.target.value)} value={form.sellerName ?? t('common.marketplaceTeam')} />
               </Field>
             </div>
           </Panel>
-          {saveError ? <p className="text-sm text-destructive" role="alert">{saveError}</p> : null}
+          {saveError ? <p className="text-sm text-destructive" role="alert">{errorMessage(saveError.reason, t(saveError.fallback))}</p> : null}
           <div className="flex gap-2">
             <Button className="flex-1" disabled={saving} type="submit">{saving ? t('dash.saving') : listing ? t('dash.saveChanges') : t('dash.editor.create')}</Button>
             <Button disabled={saving} onClick={onCancel} type="button" variant="outline">{t('common.cancel')}</Button>

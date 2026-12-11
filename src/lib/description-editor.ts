@@ -27,7 +27,7 @@ export interface DescriptionEditorOptions {
   element: HTMLElement;
   /** Initial HTML (see richTextForEditor for older plain-text descriptions). */
   content: string;
-  placeholder?: string;
+  placeholder?: string | (() => string);
   /** id of the element that labels the editor. */
   labelledBy?: string;
   className?: string;

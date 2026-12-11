@@ -1,14 +1,16 @@
 import enDashboard from './catalog/en/dashboard';
-import { registerCatalog, setLanguage, textDirection, type Locale } from './index';
+import { applyLanguage, applyLanguageTo } from './index';
 import type { Catalog } from './core';
+import { DEFAULT_LOCALE, toLocale } from './locales';
 
-/** The dashboard's own strings, loaded on demand like the site's. */
-const dashboardFiles = import.meta.glob<Catalog>(['./catalog/*/dashboard.ts', '!./catalog/en/dashboard.ts'], { import: 'default' });
-
-registerCatalog({
-  english: enDashboard,
-  load: (locale) => dashboardFiles[`./catalog/${locale}/dashboard.ts`]?.() ?? Promise.resolve(null),
+// Keep the dashboard's eager imports separate from the storefront's per-language chunks.
+const catalogs = import.meta.glob<Catalog>(['./catalog/*/{dashboard,site}.ts', '!./catalog/en/*.ts'], {
+  eager: true,
+  import: 'default',
+  query: '?dashboard',
 });
+
+applyLanguage(DEFAULT_LOCALE, [enDashboard]);
 
 const STORAGE_KEY = 'marketplace-dashboard:language';
 
@@ -17,11 +19,12 @@ export function rememberedLanguage(): string | null {
   try { return window.localStorage.getItem(STORAGE_KEY); } catch { return null; }
 }
 
-/** Shows the dashboard in `locale` (and remembers it for the next visit). */
-export async function setDashboardLanguage(locale: unknown): Promise<Locale> {
-  const applied = await setLanguage(locale);
-  try { window.localStorage.setItem(STORAGE_KEY, applied); } catch { /* storage unavailable */ }
-  document.documentElement.lang = applied;
-  document.documentElement.dir = textDirection(applied);
-  return applied;
+/** Applies the selected language immediately and remembers it for the next visit. */
+export function setDashboardLanguage(value: unknown): void {
+  const locale = toLocale(value);
+  const dashboard = catalogs[`./catalog/${locale}/dashboard.ts`];
+  const site = catalogs[`./catalog/${locale}/site.ts`];
+  applyLanguage(locale, [dashboard ?? {}, site ?? {}, enDashboard]);
+  try { window.localStorage.setItem(STORAGE_KEY, locale); } catch { /* storage unavailable */ }
+  if (typeof document !== 'undefined') applyLanguageTo(document.documentElement);
 }

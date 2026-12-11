@@ -20,7 +20,7 @@ export function ConversationsSection({ conversations, listings, busyId, onDelete
   const [search, setSearch] = useState('');
   const [messages, setMessages] = useState<AdminMessage[]>([]);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ reason: unknown } | null>(null);
   const [searchField, setSearchField] = useState('listingTitle');
   const [sortOrder, setSortOrder] = useState<'ASC' | 'DESC'>('DESC');
   const [page, setPage] = useState(0);
@@ -41,7 +41,7 @@ export function ConversationsSection({ conversations, listings, busyId, onDelete
     setError(null);
     loadMessages(selectedId)
       .then((result) => { if (active) setMessages(result); })
-      .catch((reason: unknown) => { if (active) setError(errorMessage(reason, t('dash.conversations.loadFailed'))); })
+      .catch((reason: unknown) => { if (active) setError({ reason }); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [selectedId]);
@@ -124,7 +124,7 @@ export function ConversationsSection({ conversations, listings, busyId, onDelete
           {!selected ? (
             <Empty icon={MessagesSquareIcon}>{t('dash.conversations.selectHint')}</Empty>
           ) : error ? (
-            <p className="text-sm text-destructive" role="alert">{error}</p>
+            <p className="text-sm text-destructive" role="alert">{errorMessage(error.reason, t('dash.conversations.loadFailed'))}</p>
           ) : loading ? (
             <div className="space-y-3">{[60, 45, 70].map((width, index) => <Skeleton className={cn('h-12 rounded-2xl', index % 2 && 'ms-auto')} key={index} style={{ width: `${width}%` }} />)}</div>
           ) : messages.length === 0 ? (
