@@ -80,6 +80,18 @@ const messages: SiteCatalog = {
   'api.imageRequired': 'Нужен корректный файл изображения',
   'api.alreadyApproved': 'Вы уже одобрены как продавец',
   'api.applicationInReview': 'Ваша заявка уже на рассмотрении',
+  'api.adminsOnly': 'Это могут делать только администраторы сайта',
+  'api.stripeUnavailable': 'Платежи Stripe на этом сайте сейчас недоступны',
+  'api.stripeNotConfigured': 'На этом маркетплейсе ещё не настроены платежи Stripe',
+  'api.stripeError': 'Stripe вернул ошибку: {message}',
+  'api.stripeOnboardingFailed': 'Не удалось начать настройку Stripe: {message}',
+  'api.stripeInvalidKey': 'Введите действительный секретный ключ Stripe. Он начинается с sk_ или rk_',
+  'api.stripeKeyPermissions': 'У этого ключа Stripe нет разрешений, которые нужны маркетплейсу',
+  'api.stripeConnectDisabled': 'Включите Stripe Connect в своём аккаунте Stripe и повторите попытку',
+  'api.connectStripe': 'Перед продажей настройте аккаунт Stripe для выплат',
+  'api.stripeCountry': 'Выберите страну, которую поддерживает Stripe',
+  'api.stripeNotOnboarded': 'Сначала завершите настройку аккаунта Stripe',
+  'api.stripeReturnUrl': 'Недопустимая страница возврата после настройки Stripe',
 
   // Form validation
   'validation.required': 'Заполните это поле',
@@ -516,6 +528,8 @@ const messages: SiteCatalog = {
   'notification.VENDOR_REJECTED.title': 'Ваша заявка продавца не одобрена',
   'notification.VENDOR_REJECTED.message': 'Комментарий: {feedback} Вы можете исправить заявку и отправить её снова.',
   'notification.VENDOR_REJECTED.messageNoFeedback': 'Причина не указана. Вы можете исправить заявку и отправить её снова.',
+  'notification.ITEM_SOLD.title': 'Товар продан',
+  'notification.ITEM_SOLD.message': 'Товар «{title}» продан.',
 
   // Emails to sellers
   'email.sender': 'Команда Маркетплейса',
@@ -543,6 +557,10 @@ const messages: SiteCatalog = {
   'email.VENDOR_REJECTED.body': 'К сожалению, ваша заявка на продажу на маркетплейсе не была одобрена.',
   'email.VENDOR_REJECTED.feedback': 'Комментарий команды маркетплейса: {feedback}',
   'email.VENDOR_REJECTED.next': 'Вы можете исправить заявку и отправить её снова.',
+  'email.ITEM_SOLD.subject': 'Товар «{title}» продан',
+  'email.ITEM_SOLD.heading': 'Товар продан',
+  'email.ITEM_SOLD.body': 'Покупатель оплатил «{title}» на маркетплейсе.',
+  'email.ITEM_SOLD.next': 'Как можно скорее договоритесь с покупателем о самовывозе или доставке.',
 
   // Email to the site owner about a seller application
   'ownerEmail.subjectNew': 'Новая заявка продавца: {name}',

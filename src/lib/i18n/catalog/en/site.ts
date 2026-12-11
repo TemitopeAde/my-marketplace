@@ -87,6 +87,18 @@ const messages = {
   'api.imageRequired': 'A valid image file is required',
   'api.alreadyApproved': 'You are already approved to sell',
   'api.applicationInReview': 'Your application is already being reviewed',
+  'api.adminsOnly': 'Only site admins can do that',
+  'api.stripeUnavailable': 'Stripe payments are unavailable on this site right now',
+  'api.stripeNotConfigured': 'This marketplace hasn’t set up Stripe payments yet',
+  'api.stripeError': 'Stripe returned an error: {message}',
+  'api.stripeOnboardingFailed': 'Unable to start Stripe setup: {message}',
+  'api.stripeInvalidKey': 'Enter a valid Stripe secret key. It starts with sk_ or rk_',
+  'api.stripeKeyPermissions': 'This Stripe key doesn’t have the permissions the marketplace needs',
+  'api.stripeConnectDisabled': 'Turn on Stripe Connect in your Stripe account, then try again',
+  'api.connectStripe': 'Set up your Stripe payout account before you sell',
+  'api.stripeCountry': 'Choose a country that Stripe supports',
+  'api.stripeNotOnboarded': 'Finish setting up your Stripe account first',
+  'api.stripeReturnUrl': 'The page to return to after Stripe setup is not valid',
 
   // Form validation
   'validation.required': 'Fill in this field',
@@ -468,6 +480,8 @@ const messages = {
   'notification.VENDOR_REJECTED.title': 'Your seller application was not approved',
   'notification.VENDOR_REJECTED.message': 'Feedback: {feedback} You can update your application and submit it again.',
   'notification.VENDOR_REJECTED.messageNoFeedback': 'No details were given. You can update your application and submit it again.',
+  'notification.ITEM_SOLD.title': 'You made a sale',
+  'notification.ITEM_SOLD.message': '“{title}” has been sold.',
 
   // Emails to sellers
   'email.sender': 'Marketplace team',
@@ -495,6 +509,10 @@ const messages = {
   'email.VENDOR_REJECTED.body': 'Your application to sell on the marketplace was not approved.',
   'email.VENDOR_REJECTED.feedback': 'Feedback from the marketplace team: {feedback}',
   'email.VENDOR_REJECTED.next': 'You can update your application and submit it again.',
+  'email.ITEM_SOLD.subject': 'You sold “{title}”',
+  'email.ITEM_SOLD.heading': 'You made a sale',
+  'email.ITEM_SOLD.body': 'A buyer paid for “{title}” on the marketplace.',
+  'email.ITEM_SOLD.next': 'Arrange pickup or shipping with the buyer as soon as you can.',
 
   // Email to the site owner about a seller application
   'ownerEmail.subjectNew': 'New seller application: {name}',

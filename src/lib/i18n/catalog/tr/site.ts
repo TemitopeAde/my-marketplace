@@ -80,6 +80,18 @@ const messages: SiteCatalog = {
   'api.imageRequired': 'Geçerli bir görsel dosyası gerekli',
   'api.alreadyApproved': 'Satış yapmak için zaten onaylandınız',
   'api.applicationInReview': 'Başvurunuz zaten inceleniyor',
+  'api.adminsOnly': 'Bunu yalnızca site yöneticileri yapabilir',
+  'api.stripeUnavailable': 'Stripe ödemeleri şu anda bu sitede kullanılamıyor',
+  'api.stripeNotConfigured': 'Bu pazar yeri henüz Stripe ödemelerini ayarlamadı',
+  'api.stripeError': 'Stripe bir hata döndürdü: {message}',
+  'api.stripeOnboardingFailed': 'Stripe kurulumu başlatılamadı: {message}',
+  'api.stripeInvalidKey': 'Geçerli bir Stripe gizli anahtarı girin. Anahtar sk_ veya rk_ ile başlar',
+  'api.stripeKeyPermissions': 'Bu Stripe anahtarı, pazar yerinin ihtiyaç duyduğu izinlere sahip değil',
+  'api.stripeConnectDisabled': 'Stripe hesabınızda Stripe Connect’i etkinleştirip tekrar deneyin',
+  'api.connectStripe': 'Satış yapmadan önce Stripe ödeme hesabınızı ayarlayın',
+  'api.stripeCountry': 'Stripe’ın desteklediği bir ülke seçin',
+  'api.stripeNotOnboarded': 'Önce Stripe hesabınızın kurulumunu tamamlayın',
+  'api.stripeReturnUrl': 'Stripe kurulumundan sonra dönülecek sayfa geçerli değil',
 
   // Form validation
   'validation.required': 'Bu alanı doldurun',
@@ -461,6 +473,8 @@ const messages: SiteCatalog = {
   'notification.VENDOR_REJECTED.title': 'Satıcı başvurunuz onaylanmadı',
   'notification.VENDOR_REJECTED.message': 'Geri bildirim: {feedback} Başvurunuzu güncelleyip yeniden gönderebilirsiniz.',
   'notification.VENDOR_REJECTED.messageNoFeedback': 'Ayrıntı verilmedi. Başvurunuzu güncelleyip yeniden gönderebilirsiniz.',
+  'notification.ITEM_SOLD.title': 'Bir satış yaptınız',
+  'notification.ITEM_SOLD.message': '“{title}” satıldı.',
 
   // Emails to sellers
   'email.sender': 'Pazar yeri ekibi',
@@ -488,6 +502,10 @@ const messages: SiteCatalog = {
   'email.VENDOR_REJECTED.body': 'Pazar yerinde satış yapma başvurunuz onaylanmadı.',
   'email.VENDOR_REJECTED.feedback': 'Pazar yeri ekibinden geri bildirim: {feedback}',
   'email.VENDOR_REJECTED.next': 'Başvurunuzu güncelleyip yeniden gönderebilirsiniz.',
+  'email.ITEM_SOLD.subject': '“{title}” satıldı',
+  'email.ITEM_SOLD.heading': 'Bir satış yaptınız',
+  'email.ITEM_SOLD.body': 'Bir alıcı, pazar yerinde “{title}” için ödeme yaptı.',
+  'email.ITEM_SOLD.next': 'Teslim alma veya kargo için en kısa sürede alıcıyla anlaşın.',
 
   // Email to the site owner about a seller application
   'ownerEmail.subjectNew': 'Yeni satıcı başvurusu: {name}',

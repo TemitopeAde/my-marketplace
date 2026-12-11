@@ -80,6 +80,18 @@ const messages: SiteCatalog = {
   'api.imageRequired': 'Un fichier image valide est requis',
   'api.alreadyApproved': 'Votre compte vendeur est déjà approuvé',
   'api.applicationInReview': 'Votre candidature est déjà en cours d’examen',
+  'api.adminsOnly': 'Seuls les administrateurs du site peuvent effectuer cette action',
+  'api.stripeUnavailable': 'Les paiements Stripe sont indisponibles sur ce site pour le moment',
+  'api.stripeNotConfigured': 'Cette marketplace n’a pas encore configuré les paiements Stripe',
+  'api.stripeError': 'Stripe a renvoyé une erreur : {message}',
+  'api.stripeOnboardingFailed': 'Impossible de lancer la configuration de Stripe : {message}',
+  'api.stripeInvalidKey': 'Saisissez une clé secrète Stripe valide. Elle commence par sk_ ou rk_',
+  'api.stripeKeyPermissions': 'Cette clé Stripe n’a pas les autorisations nécessaires à la marketplace',
+  'api.stripeConnectDisabled': 'Activez Stripe Connect dans votre compte Stripe, puis réessayez',
+  'api.connectStripe': 'Configurez votre compte de versement Stripe avant de vendre',
+  'api.stripeCountry': 'Choisissez un pays pris en charge par Stripe',
+  'api.stripeNotOnboarded': 'Terminez d’abord la configuration de votre compte Stripe',
+  'api.stripeReturnUrl': 'La page de retour après la configuration de Stripe n’est pas valide',
 
   // Form validation
   'validation.required': 'Remplissez ce champ',
@@ -461,6 +473,8 @@ const messages: SiteCatalog = {
   'notification.VENDOR_REJECTED.title': 'Votre candidature vendeur n’a pas été approuvée',
   'notification.VENDOR_REJECTED.message': 'Commentaires : {feedback} Vous pouvez modifier votre candidature et la soumettre à nouveau.',
   'notification.VENDOR_REJECTED.messageNoFeedback': 'Aucun détail n’a été fourni. Vous pouvez modifier votre candidature et la soumettre à nouveau.',
+  'notification.ITEM_SOLD.title': 'Vous avez réalisé une vente',
+  'notification.ITEM_SOLD.message': '« {title} » a été vendu.',
 
   // Emails to sellers
   'email.sender': 'L’équipe de la Marketplace',
@@ -488,6 +502,10 @@ const messages: SiteCatalog = {
   'email.VENDOR_REJECTED.body': 'Votre candidature pour vendre sur la marketplace n’a pas été approuvée.',
   'email.VENDOR_REJECTED.feedback': 'Commentaires de l’équipe de la marketplace : {feedback}',
   'email.VENDOR_REJECTED.next': 'Vous pouvez modifier votre candidature et la soumettre à nouveau.',
+  'email.ITEM_SOLD.subject': 'Vous avez vendu « {title} »',
+  'email.ITEM_SOLD.heading': 'Vous avez réalisé une vente',
+  'email.ITEM_SOLD.body': 'Un acheteur a payé « {title} » sur la marketplace.',
+  'email.ITEM_SOLD.next': 'Convenez dès que possible du retrait ou de la livraison avec l’acheteur.',
 
   // Email to the site owner about a seller application
   'ownerEmail.subjectNew': 'Nouvelle candidature vendeur : {name}',

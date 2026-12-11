@@ -80,6 +80,18 @@ const messages: SiteCatalog = {
   'api.imageRequired': 'Eine gültige Bilddatei ist erforderlich',
   'api.alreadyApproved': 'Du bist bereits als Verkäufer freigeschaltet',
   'api.applicationInReview': 'Deine Bewerbung wird bereits geprüft',
+  'api.adminsOnly': 'Nur Website-Admins können das tun',
+  'api.stripeUnavailable': 'Stripe-Zahlungen sind auf dieser Website gerade nicht verfügbar',
+  'api.stripeNotConfigured': 'Dieser Marktplatz hat Stripe-Zahlungen noch nicht eingerichtet',
+  'api.stripeError': 'Stripe hat einen Fehler gemeldet: {message}',
+  'api.stripeOnboardingFailed': 'Die Stripe-Einrichtung konnte nicht gestartet werden: {message}',
+  'api.stripeInvalidKey': 'Gib einen gültigen geheimen Stripe-Schlüssel ein. Er beginnt mit sk_ oder rk_',
+  'api.stripeKeyPermissions': 'Dieser Stripe-Schlüssel hat nicht die Berechtigungen, die der Marktplatz braucht',
+  'api.stripeConnectDisabled': 'Aktiviere Stripe Connect in deinem Stripe-Konto und versuche es dann erneut',
+  'api.connectStripe': 'Richte dein Stripe-Auszahlungskonto ein, bevor du verkaufst',
+  'api.stripeCountry': 'Wähle ein Land, das Stripe unterstützt',
+  'api.stripeNotOnboarded': 'Schließe zuerst die Einrichtung deines Stripe-Kontos ab',
+  'api.stripeReturnUrl': 'Die Rückkehrseite nach der Stripe-Einrichtung ist ungültig',
 
   // Form validation
   'validation.required': 'Fülle dieses Feld aus',
@@ -461,6 +473,8 @@ const messages: SiteCatalog = {
   'notification.VENDOR_REJECTED.title': 'Deine Verkäuferbewerbung wurde nicht angenommen',
   'notification.VENDOR_REJECTED.message': 'Feedback: {feedback} Du kannst deine Bewerbung aktualisieren und erneut absenden.',
   'notification.VENDOR_REJECTED.messageNoFeedback': 'Es wurden keine Gründe angegeben. Du kannst deine Bewerbung aktualisieren und erneut absenden.',
+  'notification.ITEM_SOLD.title': 'Du hast etwas verkauft',
+  'notification.ITEM_SOLD.message': '„{title}“ wurde verkauft.',
 
   // Emails to sellers
   'email.sender': 'Marktplatz-Team',
@@ -488,6 +502,10 @@ const messages: SiteCatalog = {
   'email.VENDOR_REJECTED.body': 'Deine Bewerbung als Verkäufer auf dem Marktplatz wurde leider nicht angenommen.',
   'email.VENDOR_REJECTED.feedback': 'Feedback vom Marktplatz-Team: {feedback}',
   'email.VENDOR_REJECTED.next': 'Du kannst deine Bewerbung aktualisieren und erneut absenden.',
+  'email.ITEM_SOLD.subject': 'Du hast „{title}“ verkauft',
+  'email.ITEM_SOLD.heading': 'Du hast etwas verkauft',
+  'email.ITEM_SOLD.body': 'Ein Käufer hat „{title}“ auf dem Marktplatz bezahlt.',
+  'email.ITEM_SOLD.next': 'Vereinbare so bald wie möglich die Abholung oder den Versand mit dem Käufer.',
 
   // Email to the site owner about a seller application
   'ownerEmail.subjectNew': 'Neue Verkäuferbewerbung: {name}',

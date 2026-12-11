@@ -80,6 +80,18 @@ const messages: SiteCatalog = {
   'api.imageRequired': 'ایک درست تصویری فائل درکار ہے',
   'api.alreadyApproved': 'آپ پہلے ہی فروخت کے لیے منظور شدہ ہیں',
   'api.applicationInReview': 'آپ کی درخواست پہلے ہی زیر جائزہ ہے',
+  'api.adminsOnly': 'یہ کام صرف سائٹ کے ایڈمن کر سکتے ہیں',
+  'api.stripeUnavailable': 'اس وقت اس سائٹ پر Stripe ادائیگیاں دستیاب نہیں ہیں',
+  'api.stripeNotConfigured': 'اس مارکیٹ پلیس نے ابھی تک Stripe ادائیگیاں سیٹ اپ نہیں کیں',
+  'api.stripeError': 'Stripe نے ایک خرابی بتائی: {message}',
+  'api.stripeOnboardingFailed': 'Stripe سیٹ اپ شروع نہیں ہو سکا: {message}',
+  'api.stripeInvalidKey': 'Stripe کی درست خفیہ کلید درج کریں۔ یہ sk_ یا rk_ سے شروع ہوتی ہے',
+  'api.stripeKeyPermissions': 'اس Stripe کلید کے پاس وہ اجازتیں نہیں ہیں جن کی مارکیٹ پلیس کو ضرورت ہے',
+  'api.stripeConnectDisabled': 'اپنے Stripe اکاؤنٹ میں Stripe Connect آن کریں، پھر دوبارہ کوشش کریں',
+  'api.connectStripe': 'فروخت شروع کرنے سے پہلے ادائیگیاں وصول کرنے کے لیے اپنا Stripe اکاؤنٹ سیٹ اپ کریں',
+  'api.stripeCountry': 'ایسا ملک منتخب کریں جسے Stripe سپورٹ کرتا ہو',
+  'api.stripeNotOnboarded': 'پہلے اپنے Stripe اکاؤنٹ کا سیٹ اپ مکمل کریں',
+  'api.stripeReturnUrl': 'Stripe سیٹ اپ کے بعد واپسی کا صفحہ درست نہیں ہے',
 
   // Form validation
   'validation.required': 'یہ خانہ پُر کریں',
@@ -461,6 +473,8 @@ const messages: SiteCatalog = {
   'notification.VENDOR_REJECTED.title': 'فروخت کنندہ بننے کی آپ کی درخواست منظور نہیں ہوئی',
   'notification.VENDOR_REJECTED.message': 'رائے: {feedback} آپ اپنی درخواست اپ ڈیٹ کر کے دوبارہ جمع کرا سکتے ہیں۔',
   'notification.VENDOR_REJECTED.messageNoFeedback': 'کوئی تفصیل نہیں دی گئی۔ آپ اپنی درخواست اپ ڈیٹ کر کے دوبارہ جمع کرا سکتے ہیں۔',
+  'notification.ITEM_SOLD.title': 'آپ کی ایک چیز فروخت ہو گئی',
+  'notification.ITEM_SOLD.message': '”{title}“ فروخت ہو گیا ہے۔',
 
   // Emails to sellers
   'email.sender': 'مارکیٹ پلیس ٹیم',
@@ -488,6 +502,10 @@ const messages: SiteCatalog = {
   'email.VENDOR_REJECTED.body': 'مارکیٹ پلیس پر فروخت کے لیے آپ کی درخواست منظور نہیں ہوئی۔',
   'email.VENDOR_REJECTED.feedback': 'مارکیٹ پلیس ٹیم کی رائے: {feedback}',
   'email.VENDOR_REJECTED.next': 'آپ اپنی درخواست اپ ڈیٹ کر کے دوبارہ جمع کرا سکتے ہیں۔',
+  'email.ITEM_SOLD.subject': 'آپ نے ”{title}“ فروخت کر دیا',
+  'email.ITEM_SOLD.heading': 'آپ کی ایک چیز فروخت ہو گئی',
+  'email.ITEM_SOLD.body': 'ایک خریدار نے مارکیٹ پلیس پر ”{title}“ کی ادائیگی کر دی ہے۔',
+  'email.ITEM_SOLD.next': 'جتنی جلدی ہو سکے خریدار کے ساتھ وصولی یا شپنگ کا انتظام کریں۔',
 
   // Email to the site owner about a seller application
   'ownerEmail.subjectNew': 'فروخت کنندہ کی نئی درخواست: {name}',

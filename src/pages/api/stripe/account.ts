@@ -4,7 +4,7 @@ import { members } from '@wix/members';
 import { HttpError, assertMemberActive, cleanText, currentMember, currentMemberId, handleError, json, readJson } from '../../../lib/server';
 import { getSellerAccess, getVendorApplication } from '../../../lib/vendor-server';
 import {
-  currentInstanceId, ensureWebhook, getPayoutAccess, getSellerCountry, requirePlatform, startOnboarding, supportedCountries, webhookUrlFor,
+  currentInstanceId, ensureWebhook, getPayoutAccess, getSellerCountry, requirePlatform, sameSiteUrl, startOnboarding, supportedCountries, webhookUrlFor, withParams,
 } from '../../../lib/stripe-server';
 import { STRIPE_RETURN_PARAM, type PayoutAccountResponse, type StripeReturnValue } from '../../../lib/stripe';
 
@@ -32,15 +32,10 @@ export const GET: APIRoute = async ({ url }) => {
  * widget knows whether onboarding finished or the link expired. Must be on the caller's own site.
  */
 function stripeReturnUrls(value: unknown, origin: string | null): { returnUrl: string; refreshUrl: string } {
-  let target: URL;
-  try { target = new URL(String(value ?? '')); } catch { throw new HttpError(400, 'api.stripeReturnUrl'); }
-  const local = target.hostname === 'localhost' || target.hostname === '127.0.0.1';
-  if (target.protocol !== 'https:' && !(local && target.protocol === 'http:')) throw new HttpError(400, 'api.stripeReturnUrl');
-  if (origin && origin !== 'null' && origin !== target.origin) throw new HttpError(400, 'api.stripeReturnUrl');
-  target.hash = '';
+  const target = sameSiteUrl(value, origin);
   target.searchParams.delete(STRIPE_RETURN_PARAM);
-  const withParam = (state: StripeReturnValue) => { const next = new URL(target); next.searchParams.set(STRIPE_RETURN_PARAM, state); return next.href; };
-  return { returnUrl: withParam('return'), refreshUrl: withParam('refresh') };
+  const state = (value: StripeReturnValue) => withParams(target, { [STRIPE_RETURN_PARAM]: value });
+  return { returnUrl: state('return'), refreshUrl: state('refresh') };
 }
 
 /**

@@ -97,6 +97,8 @@ export interface MarketplaceSettings {
   requireApproval: boolean; requireSellerApproval: boolean;
   /** Sellers must finish Stripe onboarding before publishing; only enforced while Stripe is connected. */
   requireStripeOnboarding: boolean;
+  /** Marketplace commission on items sold through checkout, as a percentage of the item price (0–100). */
+  commissionPercent: number;
   /** Currency new listings start with: the admin's choice, else the site's currency. Empty if neither is known. */
   defaultCurrency: string;
   /** The site's own payment currency in Wix (Settings → Language & region). */
@@ -104,6 +106,10 @@ export interface MarketplaceSettings {
   /** Language chosen in the dashboard sidebar; drives the dashboard, widgets, editor components and emails. */
   language: Locale;
 }
+
+/** A saved commission: a number from 0 to 100 with at most two decimals; anything else is 0. */
+export const toCommissionPercent = (value: unknown): number =>
+  (typeof value === 'number' && Number.isFinite(value) ? Math.round(Math.min(Math.max(value, 0), 100) * 100) / 100 : 0);
 
 const isCurrencyCode = (value: unknown): value is string => typeof value === 'string' && /^[A-Z]{3}$/.test(value);
 const elevatedGetAppInstance = auth.elevate(appInstances.getAppInstance);
@@ -140,7 +146,12 @@ export async function getLanguage({ fresh = false } = {}): Promise<Locale> {
 
 /** Translator for text the backend writes in the marketplace language (emails, default names). */
 export async function serverTranslator(): Promise<Translator<SiteKey>> {
-  const locale = await getLanguage();
+  return translatorFor(await getLanguage());
+}
+
+/** Translator for a given language, for backend work that knows the site's language itself (webhooks). */
+export async function translatorFor(value: unknown): Promise<Translator<SiteKey>> {
+  const locale = toLocale(value);
   if (locale === DEFAULT_LOCALE) return english;
   const translated = await siteCatalogSource.load(locale).catch(() => null);
   return createTranslator<SiteKey>(locale, translated ? [translated, enSite] : [enSite]);
@@ -157,6 +168,7 @@ export async function getSettings(): Promise<MarketplaceSettings> {
     requireSellerApproval: row.requireSellerApproval !== false,
     // On unless turned off: connecting Stripe means sellers must onboard.
     requireStripeOnboarding: row.requireStripeOnboarding !== false,
+    commissionPercent: toCommissionPercent(row.commissionPercent),
     defaultCurrency: isCurrencyCode(row.defaultCurrency) ? row.defaultCurrency : site,
     siteCurrency: site,
     language,

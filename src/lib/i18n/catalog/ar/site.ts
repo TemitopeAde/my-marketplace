@@ -80,6 +80,18 @@ const messages: SiteCatalog = {
   'api.imageRequired': 'يلزم ملف صورة صالح',
   'api.alreadyApproved': 'تمت الموافقة على بيعك في السوق بالفعل',
   'api.applicationInReview': 'طلبك قيد المراجعة بالفعل',
+  'api.adminsOnly': 'يمكن لمسؤولي الموقع فقط تنفيذ ذلك',
+  'api.stripeUnavailable': 'مدفوعات Stripe غير متاحة على هذا الموقع حاليًا',
+  'api.stripeNotConfigured': 'لم يُعِدّ هذا السوق مدفوعات Stripe بعد',
+  'api.stripeError': 'أرجع Stripe خطأً: {message}',
+  'api.stripeOnboardingFailed': 'تعذّر بدء إعداد Stripe: {message}',
+  'api.stripeInvalidKey': 'أدخل مفتاح Stripe سريًا صالحًا. يبدأ المفتاح بـ sk_ أو rk_',
+  'api.stripeKeyPermissions': 'لا يملك مفتاح Stripe هذا الأذونات التي يحتاجها السوق',
+  'api.stripeConnectDisabled': 'فعّل Stripe Connect في حسابك على Stripe، ثم حاول مرة أخرى',
+  'api.connectStripe': 'أعِدّ حساب Stripe الخاص بك لاستلام الأرباح قبل أن تبيع',
+  'api.stripeCountry': 'اختر دولة يدعمها Stripe',
+  'api.stripeNotOnboarded': 'أكمل إعداد حسابك على Stripe أولًا',
+  'api.stripeReturnUrl': 'صفحة العودة بعد إعداد Stripe غير صالحة',
 
   // Form validation
   'validation.required': 'املأ هذا الحقل',
@@ -538,6 +550,8 @@ const messages: SiteCatalog = {
   'notification.VENDOR_REJECTED.title': 'لم تتم الموافقة على طلب البيع الخاص بك',
   'notification.VENDOR_REJECTED.message': 'الملاحظات: {feedback} يمكنك تحديث طلبك وإرساله مرة أخرى.',
   'notification.VENDOR_REJECTED.messageNoFeedback': 'لم تُقدَّم أي تفاصيل. يمكنك تحديث طلبك وإرساله مرة أخرى.',
+  'notification.ITEM_SOLD.title': 'لقد أتممت عملية بيع',
+  'notification.ITEM_SOLD.message': 'تم بيع «{title}».',
 
   // Emails to sellers
   'email.sender': 'فريق السوق',
@@ -565,6 +579,10 @@ const messages: SiteCatalog = {
   'email.VENDOR_REJECTED.body': 'لم تتم الموافقة على طلبك للبيع في السوق.',
   'email.VENDOR_REJECTED.feedback': 'ملاحظات فريق السوق: {feedback}',
   'email.VENDOR_REJECTED.next': 'يمكنك تحديث طلبك وإرساله مرة أخرى.',
+  'email.ITEM_SOLD.subject': 'لقد بعت «{title}»',
+  'email.ITEM_SOLD.heading': 'لقد أتممت عملية بيع',
+  'email.ITEM_SOLD.body': 'دفع أحد المشترين ثمن «{title}» في السوق.',
+  'email.ITEM_SOLD.next': 'اتفق مع المشتري على الاستلام أو الشحن في أقرب وقت ممكن.',
 
   // Email to the site owner about a seller application
   'ownerEmail.subjectNew': 'طلب بائع جديد: {name}',

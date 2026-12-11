@@ -36,6 +36,8 @@ export function sellerUpdateText({ kind, listingTitle, reason }: SellerUpdateDet
         title: translate('notification.VENDOR_APPROVED.title'),
         message: details ? translate('notification.VENDOR_APPROVED.messageFeedback', { feedback: details }) : translate('notification.VENDOR_APPROVED.message'),
       };
+    case 'ITEM_SOLD':
+      return { title: translate('notification.ITEM_SOLD.title'), message: translate('notification.ITEM_SOLD.message', { title }) };
     case 'VENDOR_REJECTED':
       return {
         title: translate('notification.VENDOR_REJECTED.title'),
@@ -70,6 +72,12 @@ export function sellerEmailText({ kind, listingTitle, reason }: SellerUpdateDeta
         subject: translate('email.VENDOR_APPROVED.subject'),
         heading: translate('email.VENDOR_APPROVED.heading'),
         paragraphs: [translate('email.VENDOR_APPROVED.body'), ...(details ? [translate('email.VENDOR_APPROVED.note', { note: details })] : [])],
+      };
+    case 'ITEM_SOLD':
+      return {
+        subject: translate('email.ITEM_SOLD.subject', { title }),
+        heading: translate('email.ITEM_SOLD.heading'),
+        paragraphs: [translate('email.ITEM_SOLD.body', { title }), translate('email.ITEM_SOLD.next')],
       };
     case 'VENDOR_REJECTED':
       return {

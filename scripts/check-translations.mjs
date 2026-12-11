@@ -94,6 +94,10 @@ function readMessageKeys(directory, catalogKeys) {
         const key = match[1];
         if (!namespaces.has(key.split('.')[0])) continue;
         if (/\.(ts|tsx|js|css|json|md|png|jpg|svg|html)$/.test(key)) continue;
+        // Event names (event.type === 'account.updated', const CONNECT_EVENTS = [...]) are not message keys.
+        const lineStart = source.lastIndexOf('\n', match.index) + 1;
+        const before = source.slice(lineStart, match.index);
+        if (/\.type\s*[!=]==?\s*$/.test(before) || /^\s*(?:export\s+)?const\s+[A-Z_]*EVENTS\b/.test(before)) continue;
         const line = source.slice(0, match.index).split('\n').length;
         keys.set(key, `${relative(root, path)}:${line}`);
       }
