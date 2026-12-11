@@ -17,7 +17,7 @@ import { members } from '@wix/members';
 import { emailTransmissions } from '@wix/email-transmissions';
 import { appInstances } from '@wix/app-management';
 import { COLLECTIONS, HttpError, elevatedInsert, elevatedPatch, elevatedQuery, elevatedRemove, getSettings, setField, type MarketplaceSettings } from './server';
-import { isPayoutStatus, type PayoutAccess, type PayoutStatus, type StripePlatformSummary } from './stripe';
+import { WEBHOOK_LOCAL_ERROR, isPayoutStatus, type PayoutAccess, type PayoutStatus, type StripePlatformSummary } from './stripe';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- Wix Data items are schemaless records */
 type DataItem = Record<string, any> & { _id: string };
@@ -216,6 +216,8 @@ export function stripeError(error: unknown, fallback: 'api.stripeError' | 'api.s
   console.error('[stripe]', error);
   if (error instanceof Stripe.errors.StripeAuthenticationError) return new HttpError(400, 'api.stripeInvalidKey');
   if (error instanceof Stripe.errors.StripePermissionError) return new HttpError(400, 'api.stripeKeyPermissions');
+  // Stripe refused the request itself (unsupported currency or country, a missing setting): say why.
+  if (error instanceof Stripe.errors.StripeInvalidRequestError) return new HttpError(400, fallback, { message: stripeMessage(error) });
   return new HttpError(502, fallback, { message: stripeMessage(error) });
 }
 
@@ -229,7 +231,7 @@ interface WebhookSetup { url: string; connectId: string; connectSecret: string; 
  */
 async function setUpWebhook(stripe: Stripe, url: string | null, instanceId: string): Promise<WebhookSetup> {
   const none = { connectId: '', connectSecret: '', paymentsId: '', paymentsSecret: '' };
-  if (!url) return { url: '', ...none, error: 'Stripe can only call a public https address, so automatic updates are off in local development.' };
+  if (!url) return { url: '', ...none, error: WEBHOOK_LOCAL_ERROR };
   try {
     for await (const endpoint of stripe.webhookEndpoints.list({ limit: 100 })) {
       if (endpoint.url === url) await stripe.webhookEndpoints.del(endpoint.id);

@@ -166,13 +166,23 @@ const statusTone: Record<string, { pill: string; dot: string }> = {
   OPEN: { pill: 'bg-amber-50 text-amber-700 ring-amber-600/20', dot: 'bg-amber-500' },
   RESOLVED: { pill: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20', dot: 'bg-emerald-500' },
   DISMISSED: { pill: 'bg-zinc-100 text-zinc-600 ring-zinc-500/20', dot: 'bg-zinc-400' },
+  // Orders
+  PAID: { pill: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20', dot: 'bg-emerald-500' },
+  EXPIRED: { pill: 'bg-zinc-100 text-zinc-600 ring-zinc-500/20', dot: 'bg-zinc-400' },
+  FAILED: { pill: 'bg-rose-50 text-rose-700 ring-rose-600/20', dot: 'bg-rose-500' },
+  // Seller payouts (Stripe)
+  NOT_STARTED: { pill: 'bg-zinc-50 text-zinc-600 ring-zinc-500/20', dot: 'bg-zinc-300' },
+  ONBOARDING: { pill: 'bg-amber-50 text-amber-700 ring-amber-600/20', dot: 'bg-amber-500' },
+  IN_REVIEW: { pill: 'bg-sky-50 text-sky-700 ring-sky-600/20', dot: 'bg-sky-500' },
+  ACTION_REQUIRED: { pill: 'bg-rose-50 text-rose-700 ring-rose-600/20', dot: 'bg-rose-500' },
 };
 
-export function StatusBadge({ status }: { status?: string }) {
+/** A coloured status pill. Pass `label` when the status's text isn't a listing status (`status.*`). */
+export function StatusBadge({ status, label: customLabel }: { status?: string; label?: string }) {
   const value = status ?? 'DRAFT';
   const tone = statusTone[value] ?? statusTone.DRAFT;
   const key = `status.${value}`;
-  const label = isMessageKey(key) ? t(key) : value.replace(/_/g, ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
+  const label = customLabel ?? (isMessageKey(key) ? t(key) : value.replace(/_/g, ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase()));
   return (
     <Badge className={cn('h-6 gap-1.5 rounded-full px-2.5 ring-1 ring-inset', tone.pill)} variant="secondary">
       <span className={cn('size-1.5 rounded-full', tone.dot)} />{label}

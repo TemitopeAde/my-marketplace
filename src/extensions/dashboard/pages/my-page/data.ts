@@ -7,7 +7,9 @@ import { httpClient } from '@wix/essentials';
 import { sendImportantEmail, type ImportantEmailInput } from '@/lib/important-email';
 import { friendlyErrorMessage } from '@/lib/friendly-error';
 import { defaultCategories } from '@/lib/categories';
-import { formatDate as formatDateIn, formatNumber, t } from '@/lib/i18n';
+import { formatDate as formatDateIn, formatNumber, t, translateKey, type Params } from '@/lib/i18n';
+import type { PayoutStatus, StripePlatformSummary } from '@/lib/stripe';
+import type { OrderItem, OrderPayout, OrderStatus, ShippingAddress } from '@/lib/commerce';
 import { sellerUpdateText, type SellerUpdateDetails } from '@/lib/seller-notifications';
 import type { Locale } from '@/lib/i18n/locales';
 
@@ -44,8 +46,21 @@ export type AdminConversation = Item & {
 export type AdminMessage = Item & { conversationId?: string; senderId?: string; receiverId?: string; message?: string; read?: boolean; createdAt?: Date | string };
 export type AdminProfile = Item & { memberId?: string; displayName?: string; photo?: string; bio?: string; city?: string; memberSince?: Date | string; lastActiveAt?: Date | string; suspended?: boolean; suspensionReason?: string; suspendedAt?: Date | string | null };
 export type AdminReview = Item & { sellerId?: string; reviewerId?: string; reviewerName?: string; listingId?: string; rating?: number; comment?: string; createdAt?: Date | string };
-export type AdminSettings = Item & { requireApproval?: boolean; requireSellerApproval?: boolean; defaultCurrency?: string; language?: string };
-export type SettingsValues = { requireApproval: boolean; requireSellerApproval: boolean; defaultCurrency: string };
+export type AdminSettings = Item & {
+  requireApproval?: boolean; requireSellerApproval?: boolean; requireStripeOnboarding?: boolean; commissionPercent?: number; defaultCurrency?: string; language?: string;
+};
+export type SettingsValues = { requireApproval: boolean; requireSellerApproval: boolean; requireStripeOnboarding: boolean; commissionPercent: number; defaultCurrency: string };
+/** A seller's Stripe connected account, as last synced from Stripe. Holds no secrets. */
+export type AdminStripeAccount = Item & {
+  memberId?: string; accountId?: string; platformAccountId?: string; livemode?: boolean; country?: string;
+  status?: PayoutStatus; requirementsDue?: number; disabledReason?: string; lastSyncedAt?: Date | string;
+};
+export type AdminOrder = Item & {
+  number?: string; status?: OrderStatus; buyerId?: string; buyerName?: string; buyerEmail?: string; sellerIds?: string[];
+  items?: OrderItem[]; payouts?: OrderPayout[]; currency?: string; subtotal?: number; shipping?: number; total?: number;
+  commissionTotal?: number; commissionPercent?: number; refundedTotal?: number; shippingAddress?: ShippingAddress | null;
+  paymentIntentId?: string; livemode?: boolean; createdAt?: Date | string; paidAt?: Date | string | null;
+};
 export type VendorApplicationStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 export type AdminVendorApplication = Item & {
   memberId?: string; memberName?: string; email?: string; businessName?: string; phone?: string; city?: string;
@@ -280,6 +295,40 @@ export async function loadSiteCurrency(): Promise<string> {
   if (!response.ok) throw new Error(`Site currency request failed (${response.status})`);
   const data = await response.json() as { marketplace?: { siteCurrency?: string } };
   return data.marketplace?.siteCurrency ?? '';
+}
+
+/**
+ * Calls one of the app's admin API routes as the signed-in Wix user. A failure carries the API's
+ * explanation in the dashboard language.
+ */
+async function adminApi<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  const response = await httpClient.fetchWithAuth(new URL(path, import.meta.url).href, {
+    method: init.method ?? 'GET',
+    headers: init.body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    body: init.body === undefined ? undefined : JSON.stringify(init.body),
+  });
+  const data = await response.json().catch(() => ({})) as T & { errorKey?: string; errorParams?: Params };
+  if (!response.ok) throw Object.assign(new Error(data.errorKey ? translateKey(data.errorKey, data.errorParams) : ''), { status: response.status });
+  return data;
+}
+
+/** The site owner's Stripe connection (never the key itself). */
+export const loadStripePlatform = () => adminApi<StripePlatformSummary>('/api/stripe/platform');
+export const connectStripe = (secretKey: string) => adminApi<StripePlatformSummary>('/api/stripe/platform', { method: 'POST', body: { secretKey } });
+export const disconnectStripe = () => adminApi<StripePlatformSummary>('/api/stripe/platform', { method: 'DELETE' });
+/** Re-reads every unfinished seller account from Stripe. */
+export const syncStripeAccounts = () => adminApi<{ checked: number }>('/api/stripe/sync', { method: 'POST' });
+export const loadStripeAccounts = () => list<AdminStripeAccount>(COLLECTIONS.stripeAccounts, '_updatedDate');
+
+/** Sellers' payout status on the connected Stripe account (rows from another account or mode don't count). */
+export function payoutStatuses(platform: StripePlatformSummary | null, accounts: AdminStripeAccount[]): Map<string, PayoutStatus> {
+  const statuses = new Map<string, PayoutStatus>();
+  if (!platform?.configured) return statuses;
+  for (const account of accounts) {
+    if (!account.memberId || account.platformAccountId !== platform.platformAccountId || Boolean(account.livemode) !== platform.livemode) continue;
+    statuses.set(account.memberId, account.status ?? 'ONBOARDING');
+  }
+  return statuses;
 }
 
 export async function loadSettings(): Promise<AdminSettings | null> {

@@ -13,20 +13,26 @@ import type { Editor } from '@tiptap/core';
 import { VENDOR_LIMITS, validateVendorApplication, type SellerAccess, type VendorApplicationInput } from '../../../../lib/vendor';
 import { t, th, translateKey, type MessageKey } from '../../../../lib/i18n';
 import { loadSiteLanguage } from '../../../../lib/i18n/site';
+import { STRIPE_RETURN_PARAM, type PayoutAccountResponse } from '../../../../lib/stripe';
+import { countryName, openOnboarding, openStripeDashboard, payoutPill, sortedCountries, testModePill } from '../../../../lib/payouts-ui';
+import { currencyDigits } from '../../../../lib/commerce';
 
 /** Form fields named in validation messages. */
 const FIELD_LABELS: Record<string, MessageKey> = {
   title: 'sell.itemName', description: 'sell.description', price: 'sell.price', categoryId: 'sell.category', subcategoryId: 'sell.subcategory',
-  condition: 'sell.condition', deliveryMethod: 'sell.delivery', location: 'sell.area', city: 'sell.city', country: 'sell.country',
+  condition: 'sell.condition', deliveryMethod: 'sell.delivery', shippingFee: 'sell.shippingFee', location: 'sell.area', city: 'sell.city', country: 'sell.country',
 };
 
 type EditableListing = {
   _id: string; title?: string; description?: string; price?: number; currency?: string; categoryId?: string; subcategoryId?: string; condition?: string;
-  deliveryMethod?: string; city?: string; country?: string; location?: string; images?: string[]; coverImage?: string;
+  deliveryMethod?: string; shippingFee?: number | null; city?: string; country?: string; location?: string; images?: string[]; coverImage?: string;
   latitude?: number; longitude?: number;
 };
 type Photo = { url: string; file?: File };
 type Me = { signedIn: boolean; marketplace?: { defaultCurrency: string; requireApproval: boolean }; seller?: SellerAccess };
+
+/** Smallest amount the currency has (0.01, 1, 0.001…); any amount when the currency isn't known. */
+const amountStep = (currency: string) => (currency ? String(1 / 10 ** currencyDigits(currency)) : 'any');
 
 /** Create a listing, or edit one with /sell?edit=<listingId>. */
 class AddListingWidget extends HTMLElement {
@@ -38,6 +44,10 @@ class AddListingWidget extends HTMLElement {
   /** Position from the device's GPS, kept until the seller edits the address fields. */
   private gpsPosition: Place | null = null;
   private descriptionEditor: Editor | null = null;
+  /** A ?stripe=refresh return asks Stripe for a fresh link once per page load, not on every render. */
+  private resumedOnboarding = false;
+  /** Guards against re-rendering in a loop if payouts look ready to Stripe but not to /api/me. */
+  private payoutChecks = 0;
 
   connectedCallback() { void this.render(); }
   disconnectedCallback() { this.destroyDescriptionEditor(); }
@@ -66,8 +76,17 @@ class AddListingWidget extends HTMLElement {
       return;
     }
 
-    // New sellers apply first; the site admin approves them before they can post.
-    if (!editId && me.seller && !me.seller.canSell) { this.renderApplication(root, me.seller); return; }
+    // New sellers apply first; the site admin approves them before they can post. Approved
+    // sellers then set up Stripe payouts if the marketplace requires it.
+    if (!editId && me.seller && !me.seller.canSell) {
+      if (!me.seller.approved) { this.renderApplication(root, me.seller); return; }
+      // If Stripe says payouts are ready but /api/me doesn't agree yet, show the form: publishing checks again.
+      if (this.payoutChecks < 2) { void this.renderPayoutSetup(root, false); return; }
+    }
+    // ?payouts=1 (from the account page): set up payouts even where the marketplace doesn't require it.
+    if (!editId && me.seller?.approved && me.seller.payouts.configured && me.seller.payouts.status !== 'ACTIVE' && this.payoutChecks < 2 && await queryParam('payouts') === '1') {
+      void this.renderPayoutSetup(root, true); return;
+    }
 
     this.editing = null; this.photos = [];
     if (editId) {
@@ -97,7 +116,7 @@ class AddListingWidget extends HTMLElement {
         ${section(th('detail.details'), th('sell.detailsHint'), `
           <label class="${ui.field}">${th('sell.itemName')}<input class="${ui.input}" name="title" required maxlength="120" placeholder="${th('sell.itemNamePlaceholder')}" value="${escapeHtml(listing?.title ?? '')}"/></label>
           <div class="${ui.formGrid}">
-            <label class="${ui.field}">${currency ? th('sell.priceWithCurrency', { currency }) : th('sell.price')}<input class="${ui.input}" name="price" required min="0" step="0.01" type="number" inputmode="decimal" placeholder="${th('sell.pricePlaceholder')}" value="${listing?.price ?? ''}"/></label>
+            <label class="${ui.field}">${currency ? th('sell.priceWithCurrency', { currency }) : th('sell.price')}<input class="${ui.input}" name="price" required min="0" step="${amountStep(currency)}" type="number" inputmode="decimal" placeholder="${th('sell.pricePlaceholder')}" value="${listing?.price ?? ''}"/></label>
           </div>
           <div class="${ui.formGrid}">
             <label class="${ui.field}">${th('sell.category')}<select class="${ui.select}" name="categoryId" required data-category-select>${option('', t('sell.chooseCategory'))}${topLevelCategories(categories).map((category) => option(category.slug, `${category.icon} ${category.title}`.trim(), listing?.categoryId)).join('')}</select></label>
@@ -119,7 +138,10 @@ class AddListingWidget extends HTMLElement {
             <label class="${ui.field}">${th('sell.country')}<input class="${ui.input}" name="country" required maxlength="100" placeholder="${th('sell.countryPlaceholder')}" value="${escapeHtml(listing?.country ?? '')}"/></label>
           </div>
           <div class="${ui.row}"><button type="button" class="${ui.btn} ${ui.small}" data-use-location>${icon('locate')}${th('sell.useLocation')}</button><span class="${ui.hint}" data-location-note>${listing && isValidCoordinates({ latitude: listing.latitude, longitude: listing.longitude }) ? th('sell.onMap') : ''}</span></div>
-          <label class="${ui.field}">${th('sell.delivery')}<select class="${ui.select}" name="deliveryMethod">${DELIVERY_METHODS.map((value) => option(value, t(`delivery.option.${value}`), listing?.deliveryMethod ?? 'PICKUP')).join('')}</select></label>`)}
+          <div class="${ui.formGrid}">
+            <label class="${ui.field}">${th('sell.delivery')}<select class="${ui.select}" name="deliveryMethod" data-delivery-select>${DELIVERY_METHODS.map((value) => option(value, t(`delivery.option.${value}`), listing?.deliveryMethod ?? 'PICKUP')).join('')}</select></label>
+            <label class="${ui.field}" data-shipping-field ${(listing?.deliveryMethod ?? 'PICKUP') === 'PICKUP' ? 'hidden' : ''}>${currency ? th('sell.shippingFeeWithCurrency', { currency }) : th('sell.shippingFee')}<input class="${ui.input}" name="shippingFee" min="0" step="${amountStep(currency)}" type="number" inputmode="decimal" placeholder="0" value="${listing?.shippingFee || ''}"/><span class="${ui.hint}">${th('sell.shippingFeeHint')}</span></label>
+          </div>`)}
         <div class="${ui.formFooter}">
           <p class="${ui.status}" data-status role="status" aria-live="polite"></p>
           <div class="${ui.row}" style="margin-inline-start:auto">
@@ -140,6 +162,8 @@ class AddListingWidget extends HTMLElement {
         ? option('', t('sell.chooseSubcategory')) + children.map((child) => option(child.slug, child.title, selected)).join('') : '';
     };
     renderSubcategories(listing?.subcategoryId);
+    const deliverySelect = this.$('[data-delivery-select]') as HTMLSelectElement;
+    deliverySelect.addEventListener('change', () => { (this.$('[data-shipping-field]') as HTMLElement).hidden = deliverySelect.value === 'PICKUP'; });
     categorySelect.addEventListener('change', () => renderSubcategories());
     void this.setupDescriptionEditor(richTextForEditor(listing?.description));
     this.$('[data-files]')?.addEventListener('change', (event) => this.addFiles(event.currentTarget as HTMLInputElement));
@@ -178,6 +202,73 @@ class AddListingWidget extends HTMLElement {
     buttons.forEach((button) => {
       button.addEventListener('mousedown', (event) => event.preventDefault());
       button.addEventListener('click', () => DESCRIPTION_TOOLS.find((tool) => tool.id === button.dataset.tool)?.run(editor));
+    });
+  }
+
+  /**
+   * Stripe payout setup for approved sellers: choose a country and continue to Stripe, finish an
+   * interrupted setup, or wait while Stripe verifies. Once payouts are active, the listing form shows.
+   */
+  private async renderPayoutSetup(root: HTMLElement, optional: boolean) {
+    this.payoutChecks += 1;
+    root.innerHTML = `<div class="${ui.narrow} ${ui.card} ${ui.padLg} ${ui.stack}" aria-busy="true"><div class="${ui.skeleton}" style="height:28px;width:45%"></div><div class="${ui.skeleton}" style="height:80px"></div><div class="${ui.skeleton}" style="height:42px"></div></div>`;
+    let account: PayoutAccountResponse;
+    try { account = await api<PayoutAccountResponse>('/api/stripe/account'); } catch (error) {
+      root.innerHTML = `<div class="${ui.narrow} ${ui.card}" role="alert">${emptyState(t('payouts.loadFailed'), escapeHtml(errorMessage(error)), 'wallet')}</div>`;
+      return;
+    }
+    // Checking with Stripe may have just finished the setup: show the listing form.
+    if (!account.configured || account.status === 'ACTIVE' || (!account.required && !optional)) { void this.render(); return; }
+    const { status } = account;
+
+    // Stripe sends sellers back with ?stripe=refresh when their link expired: get a new one.
+    if (!this.resumedOnboarding && status !== 'NOT_STARTED' && await queryParam(STRIPE_RETURN_PARAM) === 'refresh') {
+      this.resumedOnboarding = true;
+      try { await openOnboarding(account.country); return; } catch (error) { console.error('Unable to reopen Stripe setup', error); }
+    }
+
+    const selected = account.country || (account.countries.includes(account.defaultCountry) ? account.defaultCountry : '');
+    const countryField = status === 'NOT_STARTED' && account.countries.length
+      ? `<label class="${ui.field}">${th('payouts.country')}<select class="${ui.select}" name="country" required>${selected ? '' : `<option value="">${th('payouts.chooseCountry')}</option>`}${sortedCountries(account.countries).map(({ code, name }) => `<option value="${escapeHtml(code)}" ${code === selected ? 'selected' : ''}>${escapeHtml(name)}</option>`).join('')}</select><span class="${ui.hint}">${th('payouts.countryHint')}</span></label>`
+      : account.country ? `<p class="${ui.muted}">${th('payouts.countryLocked', { country: countryName(account.country) })}</p>` : '';
+    const action = status === 'IN_REVIEW' ? 'payouts.check' : status === 'NOT_STARTED' ? 'payouts.start' : 'payouts.finish';
+    root.innerHTML = `<div class="${ui.narrow}">
+      <div class="${ui.pageHead}"><div class="${ui.stackSm}"><span class="${ui.eyebrow}">${icon('wallet')} ${th('payouts.eyebrow')}</span>
+        <h1 class="${ui.title}">${th('payouts.title')}</h1>
+        <p class="${ui.lead}">${th('payouts.intro')}</p></div></div>
+      <form class="${ui.card}" data-payouts novalidate>
+        <section class="${ui.formSection}">
+          <div class="${ui.row}">${payoutPill(status)}${testModePill(account.livemode)}</div>
+          <p>${th(`payouts.message.${status}`)}</p>
+          ${account.livemode ? '' : `<p class="${ui.hint}">${th('payouts.testModeHint')}</p>`}
+          ${countryField}
+        </section>
+        <div class="${ui.formFooter}">
+          <p class="${ui.status}" data-status role="status" aria-live="polite"></p>
+          <div class="${ui.row}" style="margin-inline-start:auto">
+            ${optional ? `<button type="button" class="${ui.btn} ${ui.ghost}" data-skip>${th('payouts.notNow')}</button>` : ''}
+            ${account.canOpenDashboard ? `<button type="button" class="${ui.btn}" data-stripe-dashboard>${th('payouts.dashboard')}</button>` : ''}
+            <button type="submit" class="${ui.btn} ${ui.primary} ${ui.large}">${th(action)}</button>
+          </div>
+        </div>
+      </form>
+    </div>`;
+    applyWidgetEditorSettings(this);
+    const form = this.$('[data-payouts]') as HTMLFormElement;
+    this.$('[data-skip]')?.addEventListener('click', () => go(PAGES.sell));
+    this.$('[data-stripe-dashboard]')?.addEventListener('click', () => openStripeDashboard().catch((error) => this.setStatus(errorMessage(error), 'error')));
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const button = form.querySelector<HTMLButtonElement>('[type="submit"]');
+      if (status === 'IN_REVIEW') { this.payoutChecks = 0; void this.renderPayoutSetup(root, optional); return; }
+      const country = account.country || String(new FormData(form).get('country') ?? '');
+      if (!country) { this.setStatus(t('payouts.chooseCountry'), 'error'); return; }
+      if (button) button.disabled = true;
+      this.setStatus(t('payouts.opening'));
+      try { await openOnboarding(country); } catch (error) {
+        this.setStatus(errorMessage(error), 'error');
+        if (button) button.disabled = false;
+      }
     });
   }
 
@@ -302,6 +393,7 @@ class AddListingWidget extends HTMLElement {
       title: String(data.get('title') ?? ''), description: this.descriptionEditor && !this.descriptionEditor.isEmpty ? this.descriptionEditor.getHTML() : '', price: Number(data.get('price')),
       categoryId: String(data.get('categoryId') ?? ''), subcategoryId: String(data.get('subcategoryId') ?? ''), condition: String(data.get('condition') ?? 'GOOD'),
       deliveryMethod: String(data.get('deliveryMethod') ?? 'PICKUP'), location: area ? `${area}, ${city}` : city, city, country: String(data.get('country') ?? ''),
+      shippingFee: data.get('deliveryMethod') === 'PICKUP' ? 0 : Number(data.get('shippingFee') || 0),
     });
     if (!details.success) {
       const issue = details.error.issues[0];

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Toaster, toast } from 'sonner';
 import {
-  ChartColumnIcon, FlagIcon, GlobeIcon, LayoutDashboardIcon, ListChecksIcon, MessagesSquareIcon, PackageIcon, PlusIcon, RefreshCwIcon,
+  ChartColumnIcon, FlagIcon, GlobeIcon, LayoutDashboardIcon, ReceiptIcon, ListChecksIcon, MessagesSquareIcon, PackageIcon, PlusIcon, RefreshCwIcon,
   ScrollTextIcon, SettingsIcon, StoreIcon, TagsIcon, TriangleAlertIcon, UserCheckIcon, UsersIcon,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -17,6 +17,7 @@ import {
   loadCategories, loadConversations, loadListings, loadProfiles, loadReports, loadReviews, loadSettings,
   notifySeller, saveSettings, setListingStatus, updateCategory, updateListing, updateProfile, updateReport, createAuditLog, loadAuditLog,
   loadVendorApplications, reviewVendorApplication, loadSiteCurrency, saveLanguage, type AdminVendorApplication, type SettingsValues,
+  loadStripePlatform, loadStripeAccounts, connectStripe, disconnectStripe, syncStripeAccounts, payoutStatuses, type AdminStripeAccount,
   type AdminCategory, type AdminConversation, type AdminListing, type AdminProfile, type AdminReport,
   type AdminReview, type AdminSettings, type AdminAuditEntry, type AdminMessage, type ReportStatus,
 } from './data';
@@ -31,10 +32,12 @@ import { SettingsSection } from './sections/settings';
 import { AuditLogSection } from './sections/audit-log';
 import { PerformanceSection } from './sections/performance';
 import { VendorApplicationsSection } from './sections/vendor-applications';
+import { OrdersSection } from './sections/orders';
+import type { StripePlatformSummary } from '@/lib/stripe';
 import { FloatingChecklist, useChecklistMode, type ChecklistItem } from './checklist';
 import { Select, type Icon } from './ui';
 
-export type SectionId = 'overview' | 'performance' | 'listings' | 'reports' | 'conversations' | 'categories' | 'applications' | 'sellers' | 'activity' | 'settings';
+export type SectionId = 'overview' | 'performance' | 'listings' | 'reports' | 'conversations' | 'categories' | 'applications' | 'sellers' | 'orders' | 'activity' | 'settings';
 
 /** `null` while creating a new listing; a listing while editing one. */
 type Editor = { listing: AdminListing | null } | null;
@@ -45,14 +48,17 @@ type Data = {
   auditLog: AdminAuditEntry[]; applications: AdminVendorApplication[];
   /** The site's payment currency in Wix; the default when Settings has no currency. */
   siteCurrency: string;
+  /** The site owner's Stripe connection, and sellers' Stripe accounts. */
+  stripe: StripePlatformSummary | null;
+  stripeAccounts: AdminStripeAccount[];
 };
 
-const emptyData: Data = { listings: [], categories: [], reports: [], conversations: [], profiles: [], reviews: [], settings: null, auditLog: [], applications: [], siteCurrency: '' };
+const emptyData: Data = { listings: [], categories: [], reports: [], conversations: [], profiles: [], reviews: [], settings: null, auditLog: [], applications: [], siteCurrency: '', stripe: null, stripeAccounts: [] };
 
 const LOAD_LABELS: Record<keyof Data, MessageKey> = {
   listings: 'dash.load.listings', categories: 'dash.load.categories', reports: 'dash.load.reports', conversations: 'dash.load.conversations',
   profiles: 'dash.load.profiles', reviews: 'dash.load.reviews', settings: 'dash.load.settings', auditLog: 'dash.load.auditLog',
-  applications: 'dash.load.applications', siteCurrency: 'dash.load.siteCurrency',
+  applications: 'dash.load.applications', siteCurrency: 'dash.load.siteCurrency', stripe: 'dash.load.stripe', stripeAccounts: 'dash.load.stripeAccounts',
 };
 
 /** Toast after a listing status change, per new status. */
@@ -78,6 +84,8 @@ export default function DashboardPage() {
   const [editor, setEditor] = useState<Editor>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [settingsWrite, setSettingsWrite] = useState<'language' | 'preferences' | null>(null);
+  const [stripeBusy, setStripeBusy] = useState(false);
+  const [refreshingPayouts, setRefreshingPayouts] = useState(false);
   const [checklistMode, setChecklistMode] = useChecklistMode();
   const languageDisabled = loading || settingsWrite !== null || loadError?.items.includes('settings');
 
@@ -86,6 +94,7 @@ export default function DashboardPage() {
     const loaders = {
       listings: loadListings, categories: loadCategories, reports: loadReports, conversations: loadConversations,
       profiles: loadProfiles, reviews: loadReviews, settings: loadSettings, auditLog: loadAuditLog, applications: loadVendorApplications, siteCurrency: loadSiteCurrency,
+      stripe: loadStripePlatform, stripeAccounts: loadStripeAccounts,
     } as const;
     const keys = Object.keys(loaders) as (keyof Data)[];
     const results = await Promise.allSettled(keys.map((key) => loaders[key]()));
@@ -287,6 +296,42 @@ export default function DashboardPage() {
     }
   };
 
+  /** Saves the site owner's Stripe key. False when Stripe or the app refused it (shown as a toast). */
+  const saveStripeKey = async (secretKey: string): Promise<boolean> => {
+    setStripeBusy(true);
+    try {
+      return await attempt('stripe', async () => {
+        const stripe = await connectStripe(secretKey);
+        setData((current) => ({ ...current, stripe }));
+      }, t('dash.toast.stripeConnected'), t('dash.toast.stripeConnectFailed'));
+    } finally { setStripeBusy(false); }
+  };
+
+  const removeStripe = async () => {
+    setStripeBusy(true);
+    try {
+      await run('stripe', async () => {
+        const stripe = await disconnectStripe();
+        setData((current) => ({ ...current, stripe }));
+      }, t('dash.toast.stripeDisconnected'), t('dash.toast.stripeDisconnectFailed'));
+    } finally { setStripeBusy(false); }
+  };
+
+  /** Re-reads unfinished seller accounts from Stripe, then reloads their statuses. */
+  const refreshPayouts = async () => {
+    setRefreshingPayouts(true);
+    try {
+      await syncStripeAccounts();
+      const stripeAccounts = await loadStripeAccounts();
+      setData((current) => ({ ...current, stripeAccounts }));
+      notify(t('dash.toast.payoutsRefreshed'));
+    } catch (error) {
+      notify(t('dash.toast.failure', { failure: t('dash.toast.payoutsRefreshFailed'), reason: errorMessage(error, t('dash.unexpectedError')) }), 'error');
+    } finally { setRefreshingPayouts(false); }
+  };
+
+  const payouts = useMemo(() => (data.stripe?.configured ? payoutStatuses(data.stripe, data.stripeAccounts) : null), [data.stripe, data.stripeAccounts]);
+
   function navigate(next: SectionId, filter?: ListingFilter) {
     setEditor(null);
     setSection(next);
@@ -316,6 +361,7 @@ export default function DashboardPage() {
     { id: 'categories', label: t('dash.nav.categories'), icon: TagsIcon, count: data.categories.length },
     { id: 'applications', label: t('dash.nav.applications'), icon: UserCheckIcon, count: counts.pendingApplications, attention: counts.pendingApplications > 0 },
     { id: 'sellers', label: t('dash.nav.sellers'), icon: UsersIcon, count: counts.sellers },
+    { id: 'orders', label: t('dash.nav.orders'), icon: ReceiptIcon },
     { id: 'activity', label: t('dash.nav.activity'), icon: ScrollTextIcon, count: data.auditLog.length },
     { id: 'settings', label: t('dash.nav.settings'), icon: SettingsIcon },
   ];
@@ -401,10 +447,18 @@ export default function DashboardPage() {
             onViewSellerListings={(name) => { navigate('listings', 'ALL'); setListingSearch(name); }}
             onToggleSuspended={toggleSellerSuspension}
             profiles={data.profiles} reviews={data.reviews}
+            onRefreshPayouts={() => void refreshPayouts()} payouts={payouts} refreshingPayouts={refreshingPayouts}
           />
         );
+      case 'orders':
+        return <OrdersSection stripeConnected={Boolean(data.stripe?.configured)} />;
       case 'settings':
-        return <SettingsSection languageSaving={settingsWrite === 'language'} onSave={storeSettings} saving={settingsWrite === 'preferences'} settings={data.settings} siteCurrency={data.siteCurrency} />;
+        return (
+          <SettingsSection
+            languageSaving={settingsWrite === 'language'} onSave={storeSettings} saving={settingsWrite === 'preferences'} settings={data.settings} siteCurrency={data.siteCurrency}
+            onConnectStripe={saveStripeKey} onDisconnectStripe={removeStripe} stripe={data.stripe} stripeBusy={stripeBusy}
+          />
+        );
       case 'activity':
         return <AuditLogSection />;
       case 'performance':

@@ -77,7 +77,8 @@ export const listingUrl = (listing: string | { _id: string; slug?: string }) => 
   return `${PAGES.listing}?id=${encodeURIComponent(typeof listing === 'string' ? listing : listing._id)}`;
 };
 export const sellerUrl = (id: string) => `${PAGES.seller}?id=${encodeURIComponent(id)}`;
-export const accountUrl = (tab: 'inbox' | 'selling' | 'saved', conversationId?: string) => `${PAGES.account}?tab=${tab}${conversationId ? `&c=${encodeURIComponent(conversationId)}` : ''}`;
+export type AccountTab = 'inbox' | 'selling' | 'saved' | 'cart' | 'orders' | 'notifications';
+export const accountUrl = (tab: AccountTab, conversationId?: string) => `${PAGES.account}?tab=${tab}${conversationId ? `&c=${encodeURIComponent(conversationId)}` : ''}`;
 
 export async function queryParam(name: string): Promise<string> {
   try {

@@ -5,7 +5,7 @@ import { confirmDialog } from '../../../../lib/confirm-dialog';
 import { applyWidgetEditorSettings, EDITOR_ATTRIBUTES, EDITOR_COPY_ATTRIBUTES } from '../../../../lib/widget-editor-settings';
 import {
   PAGES, type ListingSummary, api, browserAlertsEnabled, browserAlertsSupported, enableBrowserAlerts, errorMessage, escapeHtml, formatPrice, go, listingImage, listingUrl, promptSignIn,
-  queryParam, sellerUrl, timeAgo, watchUnread, ApiClientError,
+  pageUrl, queryParam, sellerUrl, timeAgo, watchUnread, ApiClientError,
 } from '../../../../lib/site-client';
 import { bindTiles, emptyState, listingTile, statusPill } from '../../../../lib/listing-tile';
 import { icon, type IconName } from '../../../../lib/icons';
@@ -13,8 +13,12 @@ import { InfiniteLoader, supportsInfiniteScroll } from '../../../../lib/infinite
 import { clickRate, formatDate, formatNumber, t, th, type MessageKey } from '../../../../lib/i18n';
 import { loadSiteLanguage } from '../../../../lib/i18n/site';
 import { isSellerUpdateKind, sellerUpdateText } from '../../../../lib/seller-notifications';
+import { CHECKOUT_PARAM, ORDER_PARAM, type CartItemView, type CartResponse, type OrderView, type ShippingAddress } from '../../../../lib/commerce';
+import type { SellerAccess } from '../../../../lib/vendor';
+import { countryName, openStripeDashboard, payoutPill, testModePill } from '../../../../lib/payouts-ui';
 
-type Tab = 'inbox' | 'selling' | 'saved' | 'notifications';
+type Tab = 'inbox' | 'selling' | 'cart' | 'orders' | 'saved' | 'notifications';
+type Me = { signedIn: boolean; cartCount?: number; seller?: SellerAccess; marketplace?: { checkout?: boolean } };
 type ConversationRow = {
   _id: string; listingId: string; listingTitle?: string; listingImage?: string; role: 'BUYER' | 'SELLER';
   otherName?: string; sellerId: string; lastMessage?: string; lastMessageAt?: string; lastSenderId?: string; unread: number;
@@ -22,7 +26,18 @@ type ConversationRow = {
 type MessageRow = { _id: string; senderId: string; message: string; createdAt: string; readAt?: string | null };
 type MyListing = ListingSummary & { views?: number; impressions?: number; clicks?: number; favoriteCount?: number; messageCount?: number; rejectionReason?: string; _createdDate?: string };
 
-const TABS: [Tab, MessageKey, IconName][] = [['inbox', 'common.inbox', 'inbox'], ['selling', 'account.tab.selling', 'tag'], ['saved', 'account.tab.saved', 'heart'], ['notifications', 'account.tab.updates', 'bell']];
+const TABS: [Tab, MessageKey, IconName][] = [
+  ['inbox', 'common.inbox', 'inbox'], ['selling', 'account.tab.selling', 'tag'], ['cart', 'account.tab.cart', 'cart'], ['orders', 'account.tab.orders', 'receipt'],
+  ['saved', 'account.tab.saved', 'heart'], ['notifications', 'account.tab.updates', 'bell'],
+];
+/** Tabs that only exist when the marketplace takes payments. */
+const CHECKOUT_TABS: Tab[] = ['cart', 'orders'];
+
+/** A shipping address as lines, the country in the marketplace language. */
+function addressLines(address: ShippingAddress): string[] {
+  return [address.name, address.line1, address.line2, [address.postalCode, address.city].filter(Boolean).join(' '), address.state, address.country ? countryName(address.country) : '', address.phone]
+    .map((line) => line?.trim()).filter(Boolean);
+}
 const REPLIES = ['account.reply.available', 'account.reply.sold', 'account.reply.pickup', 'account.reply.thanks'] as const;
 const INBOX_POLL_MS = 20000;
 const SELLING_PAGE_SIZE = 25;
@@ -79,6 +94,9 @@ class MarketplaceAccountWidget extends HTMLElement {
   private sellingLoader: InfiniteLoader | null = null;
   private sellingOffset = 0;
   private sellingRequest = 0;
+  private me: Me = { signedIn: false };
+  /** Set when Stripe Checkout sent the buyer back: the order to settle, or that they cancelled. */
+  private checkoutReturn: { result: string; orderId: string } | null = null;
 
   connectedCallback() {
     void this.start();
@@ -104,15 +122,20 @@ class MarketplaceAccountWidget extends HTMLElement {
   async start() {
     this.stopPolling();
     await loadSiteLanguage();
-    const tab = await queryParam('tab');
-    this.tab = TABS.some(([id]) => id === tab) ? tab as Tab : 'inbox';
-    this.activeConversation = await queryParam('c');
+    const [tab, conversation, checkout, orderId, me] = await Promise.all([
+      queryParam('tab'), queryParam('c'), queryParam(CHECKOUT_PARAM), queryParam(ORDER_PARAM), api<Me>('/api/me').catch((): Me => ({ signedIn: false })),
+    ]);
+    this.me = me;
+    const tabs = TABS.filter(([id]) => me.marketplace?.checkout || !CHECKOUT_TABS.includes(id));
+    this.tab = tabs.some(([id]) => id === tab) ? tab as Tab : 'inbox';
+    this.activeConversation = conversation;
+    this.checkoutReturn = checkout ? { result: checkout, orderId } : null;
     this.innerHTML = `<section class="${ui.mpRoot}" data-widget-root><div class="${ui.inner}">
       <div class="${ui.pageHead}">
         <div class="${ui.stackSm}"><span class="${ui.eyebrow}">${icon('user')} ${th('account.eyebrow')}</span><h1 class="${ui.title}" data-editor-text="heading">${th('account.heading')}</h1></div>
         <div class="${ui.row}" data-editor-section="actions"><button type="button" class="${ui.btn}" data-browse>${icon('store')}<span data-editor-text="browse">${th('common.browse')}</span></button><button type="button" class="${ui.btn} ${ui.primary}" data-sell>${icon('plus')}<span data-editor-text="create-listing">${th('common.createListing')}</span></button></div>
       </div>
-      <div class="${ui.tabs}" role="tablist">${TABS.map(([id, label, iconName]) => `<button type="button" role="tab" class="${ui.tab}" data-tab="${id}" aria-selected="${id === this.tab}">${icon(iconName)}${th(label)}<span class="${ui.tabCount}" data-tab-count="${id}"></span></button>`).join('')}</div>
+      <div class="${ui.tabs}" role="tablist">${tabs.map(([id, label, iconName]) => `<button type="button" role="tab" class="${ui.tab}" data-tab="${id}" aria-selected="${id === this.tab}">${icon(iconName)}${th(label)}<span class="${ui.tabCount}" data-tab-count="${id}"></span></button>`).join('')}</div>
       <p class="${ui.status}" data-status role="status" aria-live="polite" style="margin-bottom:10px"></p>
       <div data-panel><div class="${ui.card} ${ui.pad} ${ui.stack}" aria-busy="true"><div class="${ui.skeleton}" style="height:18px;width:35%"></div><div class="${ui.skeleton}" style="height:64px"></div><div class="${ui.skeleton}" style="height:64px"></div></div></div>
     </div></section>`;
@@ -124,6 +147,7 @@ class MarketplaceAccountWidget extends HTMLElement {
       this.querySelectorAll('[data-tab]').forEach((other) => other.setAttribute('aria-selected', String(other === button)));
       void this.showTab();
     }));
+    this.setCartCount(me.cartCount ?? 0);
     this.stopWatching?.();
     this.stopWatching = watchUnread((unread) => {
       const count = this.$('[data-tab-count="inbox"]');
@@ -141,6 +165,8 @@ class MarketplaceAccountWidget extends HTMLElement {
       if (this.tab === 'inbox') await this.showInbox();
       else if (this.tab === 'selling') await this.showSelling();
       else if (this.tab === 'notifications') await this.showNotifications();
+      else if (this.tab === 'cart') await this.showCart();
+      else if (this.tab === 'orders') await this.showOrders();
       else await this.showSaved();
     } catch (error) {
       const panel = this.$('[data-panel]');
@@ -297,19 +323,36 @@ class MarketplaceAccountWidget extends HTMLElement {
     ]);
     const panel = this.$('[data-panel]');
     if (!panel || request !== this.sellingRequest) return;
-    panel.innerHTML = `
+    panel.innerHTML = `${this.payoutsCard()}
       <div class="${ui.statsRow}" data-selling-stats>${sellingStatCards(statsData?.stats ?? null)}</div>
       ${sellingTrend(statsData?.daily ?? [])}
       ${first.listings.length ? `<div class="${ui.card}" data-selling-list></div>
         <div data-selling-sentinel aria-hidden="true"></div>
         <div class="${ui.state}" data-selling-more-wrap hidden><button type="button" class="${ui.btn}" data-selling-more>${th('common.loadMore')}</button></div>` : `<div class="${ui.card}">${emptyState(t('selling.emptyTitle'), th('selling.emptyMessage'), 'tag', `<button type="button" class="${ui.btn} ${ui.primary}" data-first-listing>${icon('plus')}${th('selling.firstListing')}</button>`)}</div>`}`;
     this.$('[data-first-listing]')?.addEventListener('click', () => go(PAGES.sell));
+    this.$('[data-payouts-setup]')?.addEventListener('click', () => go(`${PAGES.sell}?payouts=1`));
+    this.$('[data-stripe-dashboard]')?.addEventListener('click', () => openStripeDashboard().catch((error) => this.setStatus(errorMessage(error), 'error')));
     if (!first.listings.length) return;
     this.appendMyListings(first);
     this.sellingLoader?.stop();
     this.sellingLoader = new InfiniteLoader(this.$('[data-selling-sentinel]') as HTMLElement, () => this.loadMoreMyListings(request));
     this.sellingLoader.start(first.hasMore);
     this.$('[data-selling-more]')?.addEventListener('click', () => void this.sellingLoader?.next());
+  }
+
+  /** The seller's Stripe payout status, when the marketplace takes payments and they may sell. */
+  private payoutsCard(): string {
+    const seller = this.me.seller, payouts = seller?.payouts;
+    if (!payouts?.configured || !seller?.approved) return '';
+    const setup = payouts.status === 'ACTIVE' ? '' : `<button type="button" class="${ui.btn} ${ui.small} ${ui.primary}" data-payouts-setup>${th(payouts.status === 'NOT_STARTED' ? 'payouts.setUp' : payouts.status === 'IN_REVIEW' ? 'payouts.check' : 'payouts.finish')}</button>`;
+    const dashboard = payouts.canOpenDashboard ? `<button type="button" class="${ui.btn} ${ui.small}" data-stripe-dashboard>${th('payouts.dashboard')}</button>` : '';
+    return `<div class="${ui.card} ${ui.pad} ${ui.spread}" style="margin-bottom:16px" data-payouts-card>
+      <div class="${ui.stackSm}" style="flex:1;min-width:220px">
+        <div class="${ui.row}"><strong style="display:flex;align-items:center;gap:8px">${icon('wallet')} ${th('payouts.eyebrow')}</strong>${payoutPill(payouts.status)}${testModePill(payouts.livemode)}</div>
+        <span class="${ui.muted}">${th(`payouts.message.${payouts.status}`)}</span>
+      </div>
+      <div class="${ui.row}">${setup}${dashboard}</div>
+    </div>`;
   }
 
   private fetchMyListings() {
@@ -409,6 +452,141 @@ class MarketplaceAccountWidget extends HTMLElement {
       void this.refreshSellingStats();
       this.setStatus(t(action === 'DELETE' ? 'selling.deleted' : 'selling.updated'), 'success');
     } catch (error) { this.setStatus(errorMessage(error, t('error.updateListing')), 'error'); button.disabled = false; }
+  }
+
+  // ───────────────────────────── Cart ──────────────────────────────
+
+  private setCartCount(count: number) {
+    const badge = this.$('[data-tab-count="cart"]');
+    if (badge) badge.textContent = count ? formatNumber(count) : '';
+  }
+
+  private async showCart() {
+    const cart = await api<CartResponse>('/api/cart');
+    if (this.checkoutReturn?.result === 'cancel') { this.setStatus(t('cart.checkoutCancelled')); this.checkoutReturn = null; }
+    this.renderCart(cart);
+  }
+
+  private cartRow(item: CartItemView, currency: string): string {
+    const id = escapeHtml(item.listingId);
+    const delivery = item.deliveryMethod === 'BOTH' && !item.reason
+      ? `<select class="${ui.select}" style="min-height:32px;padding-block:4px;width:auto" data-cart-delivery="${id}" aria-label="${th('cart.delivery')}">${(['PICKUP', 'SHIPPING'] as const).map((value) => `<option value="${value}" ${value === item.delivery ? 'selected' : ''}>${th(`delivery.${value}`)}${value === 'SHIPPING' && item.listingShippingFee > 0 ? ` (+${escapeHtml(formatPrice(item.listingShippingFee, item.currency))})` : ''}</option>`).join('')}</select>`
+      : `<span>${icon(item.delivery === 'SHIPPING' ? 'truck' : 'pin')}${th(`delivery.${item.delivery}`)}${item.delivery === 'SHIPPING' ? ` · ${item.shippingFee > 0 ? escapeHtml(formatPrice(item.shippingFee, item.currency)) : th('cart.freeShipping')}` : ''}</span>`;
+    const note = item.reason ? `<span class="${ui.muted}" style="color:var(--mp-warning)">${th(`cart.reason.${item.reason}`, { currency: item.currency || currency })}</span>` : '';
+    return `<div class="${ui.manageRow}" data-cart-row="${id}" style="${item.reason ? 'opacity:.75' : ''}">
+      <img src="${escapeHtml(item.image)}" alt=""/>
+      <div class="${ui.manageInfo}">
+        <a class="${ui.manageTitle}" href="${escapeHtml(listingUrl(item.listingId))}" data-nav>${escapeHtml(item.title || t('listing.untitled'))}</a>
+        <div class="${ui.row}"><strong>${escapeHtml(formatPrice(item.price, item.currency))}</strong><span class="${ui.muted}">${th('cart.soldBy', { name: item.sellerName || t('common.seller') })}</span></div>
+        <div class="${ui.metaLine}" style="font-size:.85em">${delivery}</div>
+        ${note}
+      </div>
+      <div class="${ui.manageActions}"><button type="button" class="${ui.btn} ${ui.small} ${ui.ghost}" data-cart-remove="${id}">${icon('trash')}${th('cart.remove')}</button></div>
+    </div>`;
+  }
+
+  private renderCart(cart: CartResponse) {
+    const panel = this.$('[data-panel]');
+    this.setCartCount(cart.items.length);
+    if (!panel) return;
+    if (!cart.items.length) {
+      panel.innerHTML = `<div class="${ui.card}">${emptyState(t('cart.emptyTitle'), th('cart.emptyMessage'), 'cart', `<button type="button" class="${ui.btn} ${ui.primary}" data-browse-items>${icon('store')}${th('common.browse')}</button>`)}</div>`;
+      this.$('[data-browse-items]')?.addEventListener('click', () => go(PAGES.browse));
+      return;
+    }
+    const line = (label: string, value: string, strong = false) => `<div class="${ui.spread}">${strong ? `<strong>${label}</strong><strong>${value}</strong>` : `<span class="${ui.muted}">${label}</span><span>${value}</span>`}</div>`;
+    panel.innerHTML = `<div class="${ui.card}" data-cart-list>${cart.items.map((item) => this.cartRow(item, cart.currency)).join('')}</div>
+      <div class="${ui.card} ${ui.pad} ${ui.stack}" style="margin-top:16px;max-width:420px;margin-inline-start:auto">
+        ${line(th('cart.subtotal'), escapeHtml(formatPrice(cart.subtotal, cart.currency)))}
+        ${line(th('cart.shipping'), cart.shipping > 0 ? escapeHtml(formatPrice(cart.shipping, cart.currency)) : th('cart.freeShipping'))}
+        <hr class="${ui.divider}"/>
+        ${line(th('cart.total'), escapeHtml(formatPrice(cart.total, cart.currency)), true)}
+        ${cart.livemode ? '' : `<div class="${ui.row}">${testModePill(false)}<span class="${ui.hint}">${th('cart.testModeHint')}</span></div>`}
+        <button type="button" class="${ui.btn} ${ui.primary} ${ui.block} ${ui.large}" data-checkout ${cart.payable ? '' : 'disabled'}>${icon('shield')}${th('cart.checkout')}</button>
+        <span class="${ui.hint}" style="text-align:center">${th('cart.secureNote')}</span>
+      </div>`;
+    panel.querySelectorAll<HTMLAnchorElement>('[data-nav]').forEach((link) => link.addEventListener('click', (event) => { event.preventDefault(); go(link.getAttribute('href') ?? PAGES.browse); }));
+    panel.querySelectorAll<HTMLButtonElement>('[data-cart-remove]').forEach((button) => button.addEventListener('click', () => void this.updateCart(button, () =>
+      api<CartResponse>(`/api/cart?listingId=${encodeURIComponent(button.dataset.cartRemove ?? '')}`, { method: 'DELETE' }))));
+    panel.querySelectorAll<HTMLSelectElement>('[data-cart-delivery]').forEach((select) => select.addEventListener('change', () => void this.updateCart(select, () =>
+      api<CartResponse>('/api/cart', { method: 'POST', body: { listingId: select.dataset.cartDelivery, delivery: select.value } }))));
+    this.$('[data-checkout]')?.addEventListener('click', (event) => void this.checkout(event.currentTarget as HTMLButtonElement));
+  }
+
+  private async updateCart(control: HTMLButtonElement | HTMLSelectElement, change: () => Promise<CartResponse>) {
+    control.disabled = true;
+    try { this.renderCart(await change()); this.setStatus(''); }
+    catch (error) { this.setStatus(errorMessage(error), 'error'); control.disabled = false; }
+  }
+
+  /** Opens Stripe Checkout for everything in the cart that can be paid for now. */
+  private async checkout(button: HTMLButtonElement) {
+    button.disabled = true;
+    this.setStatus(t('cart.openingCheckout'));
+    try {
+      const { url } = await api<{ url: string }>('/api/checkout', { method: 'POST', body: { returnUrl: await pageUrl() } });
+      window.location.assign(url);
+    } catch (error) {
+      this.setStatus(errorMessage(error, t('cart.checkoutFailed')), 'error');
+      // Something in the cart may have changed (sold, reserved): show it as it is now.
+      void api<CartResponse>('/api/cart').then((cart) => this.renderCart(cart)).catch(() => { button.disabled = false; });
+    }
+  }
+
+  // ──────────────────────────── Orders ─────────────────────────────
+
+  private async showOrders() {
+    // Back from Stripe Checkout: settle the order now rather than wait for Stripe's webhook.
+    const sync = this.checkoutReturn?.result === 'success' ? this.checkoutReturn.orderId : '';
+    const [purchases, sales] = await Promise.all([
+      api<{ orders: OrderView[] }>(`/api/orders?role=BUYER${sync ? `&sync=${encodeURIComponent(sync)}` : ''}`),
+      this.me.seller?.approved ? api<{ orders: OrderView[] }>('/api/orders?role=SELLER').catch(() => ({ orders: [] as OrderView[] })) : Promise.resolve({ orders: [] as OrderView[] }),
+    ]);
+    if (sync) {
+      const paid = purchases.orders.some((order) => order._id === sync);
+      this.setStatus(t(paid ? 'orders.thanks' : 'orders.processing'), paid ? 'success' : '');
+      this.checkoutReturn = null;
+      if (paid) void api<Me>('/api/me').then((me) => this.setCartCount(me.cartCount ?? 0)).catch(() => undefined);
+    }
+    const panel = this.$('[data-panel]');
+    if (!panel) return;
+    if (!purchases.orders.length && !sales.orders.length) {
+      panel.innerHTML = `<div class="${ui.card}">${emptyState(t('orders.emptyTitle'), th('orders.emptyMessage'), 'receipt')}</div>`;
+      return;
+    }
+    const section = (title: string, orders: OrderView[]) => (orders.length
+      ? `<div class="${ui.sectionHead}" style="margin-top:8px"><h2 class="${ui.sectionTitle}">${title}</h2></div><div class="${ui.stack}">${orders.map((order) => this.orderCard(order)).join('')}</div>` : '');
+    panel.innerHTML = section(th('orders.purchases'), purchases.orders) + section(th('orders.sales'), sales.orders);
+    panel.querySelectorAll<HTMLAnchorElement>('[data-nav]').forEach((link) => link.addEventListener('click', (event) => { event.preventDefault(); go(link.getAttribute('href') ?? PAGES.browse); }));
+  }
+
+  private orderCard(order: OrderView): string {
+    const money = (amount: number) => escapeHtml(formatPrice(amount, order.currency));
+    const items = order.items.map((item) => `<div class="${ui.row}" style="gap:12px;flex-wrap:nowrap">
+        <img src="${escapeHtml(item.image)}" alt="" style="width:48px;height:48px;object-fit:cover;border-radius:var(--mp-radius-sm);flex:0 0 auto"/>
+        <div class="${ui.stackSm}" style="gap:2px;flex:1;min-width:0">
+          <a href="${escapeHtml(listingUrl(item.listingId))}" data-nav><strong>${escapeHtml(item.title || t('listing.untitled'))}</strong></a>
+          <span class="${ui.muted}">${order.role === 'BUYER' ? `${th('cart.soldBy', { name: item.sellerName || t('common.seller') })} · ` : ''}${th(`delivery.${item.delivery}`)}${item.delivery === 'SHIPPING' && item.shippingFee > 0 ? ` (+${money(item.shippingFee)})` : ''}</span>
+        </div>
+        ${item.refunded ? `<span class="${ui.pill} ${ui.pillRejected}">${th('orders.refunded')}</span>` : ''}
+        <strong>${money(item.price)}</strong>
+      </div>`).join('');
+    const address = order.shippingAddress ? addressLines(order.shippingAddress) : [];
+    const payout = order.payout
+      ? `<div class="${ui.spread}"><span class="${ui.muted}">${th('orders.payout')}</span>${order.payout.status === 'PAID'
+        ? `<span>${th('orders.payoutAmount', { amount: formatPrice(order.payout.amount, order.currency), commission: formatPrice(order.payout.commission, order.currency) })}</span>`
+        : `<span style="color:var(--mp-danger)">${th('orders.payoutFailed')}</span>`}</div>` : '';
+    return `<article class="${ui.card} ${ui.pad} ${ui.stack}">
+      <div class="${ui.spread}"><strong style="display:flex;align-items:center;gap:8px">${icon('receipt')} ${th('orders.number', { number: order.number })}</strong><span class="${ui.muted}">${escapeHtml(formatDate(order.paidAt ?? order.createdAt, { dateStyle: 'medium' }))}</span></div>
+      ${order.role === 'SELLER' ? `<span class="${ui.muted}">${th('orders.buyer', { name: order.buyerName || t('common.member') })}</span>` : ''}
+      ${items}
+      <hr class="${ui.divider}"/>
+      <div class="${ui.spread}"><span class="${ui.muted}">${th('cart.shipping')}</span><span>${order.shipping > 0 ? money(order.shipping) : th('cart.freeShipping')}</span></div>
+      <div class="${ui.spread}"><strong>${th('cart.total')}</strong><strong>${money(order.total)}</strong></div>
+      ${order.refunded > 0 ? `<div class="${ui.spread}"><span class="${ui.muted}">${th('orders.refunded')}</span><span>${money(order.refunded)}</span></div>` : ''}
+      ${payout}
+      ${address.length ? `<div class="${ui.dialog}"><strong>${th(order.role === 'SELLER' ? 'orders.shipTo' : 'orders.shippingTo')}</strong><span class="${ui.muted}" style="white-space:pre-line">${escapeHtml(address.join('\n'))}</span></div>` : ''}
+    </article>`;
   }
 
   // ───────────────────────────── Saved ─────────────────────────────

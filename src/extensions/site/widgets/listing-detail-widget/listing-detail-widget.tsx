@@ -11,13 +11,14 @@ import { richTextToHtml } from '../../../../lib/rich-text';
 import { location } from '@wix/site-location';
 import { formatNumber, t, th } from '../../../../lib/i18n';
 import { loadSiteLanguage } from '../../../../lib/i18n/site';
+import type { DeliveryChoice, PurchaseInfo } from '../../../../lib/commerce';
 
 type Listing = ListingSummary & {
   description?: string; categoryId?: string; subcategoryId?: string; condition?: string; deliveryMethod?: string; location?: string; country?: string;
   sellerId?: string; sellerName?: string; sellerPhoto?: string; views?: number; favoriteCount?: number; messageCount?: number;
   rejectionReason?: string; _createdDate?: string; latitude?: number; longitude?: number;
 };
-type ListingResponse = { listing: Listing; isOwner: boolean; viewerId: string | null };
+type ListingResponse = { listing: Listing; isOwner: boolean; viewerId: string | null; purchase: PurchaseInfo | null };
 type SellerResponse = { profile: { displayName: string; photo: string; ratingAverage: number | null; ratingCount: number; memberSince: string | null; soldCount: number } };
 
 const QUICK_MESSAGES = ['detail.quick.available', 'detail.quick.negotiable', 'detail.quick.pickup', 'detail.quick.interested'] as const;
@@ -28,6 +29,7 @@ class ListingDetailWidget extends HTMLElement {
   attributeChangedCallback() { applyWidgetEditorSettings(this); }
 
   private saved = new Set<string>();
+  private purchase: PurchaseInfo | null = null;
 
   connectedCallback() {
     routeLinksThroughWix(this);
@@ -59,6 +61,7 @@ class ListingDetailWidget extends HTMLElement {
       return;
     }
     const { listing, isOwner } = data;
+    this.purchase = data.purchase ?? null;
     const [categories, saved] = await Promise.all([loadCategories(), loadSavedIds()]);
     this.saved = saved;
     const category = categories.find((item) => item.slug === listing.categoryId);
@@ -131,16 +134,43 @@ class ListingDetailWidget extends HTMLElement {
     </div>`;
   }
 
+  /** Buy with the marketplace's checkout: shown when the site owner connected Stripe and the item can be bought. */
+  private buyPanel(listing: Listing): string {
+    const purchase = this.purchase;
+    if (!purchase?.enabled || listing.status !== 'ACTIVE' || (purchase.reason && purchase.reason !== 'RESERVED')) return '';
+    if (purchase.inCart) return this.inCartPanel();
+    const shipping = purchase.deliveryMethod === 'PICKUP' ? ''
+      : `<span>${icon('truck')}${purchase.shippingFee > 0 ? th('cart.shippingCost', { price: formatPrice(purchase.shippingFee, listing.currency) }) : th('cart.freeShipping')}</span>`;
+    const choice = purchase.deliveryMethod === 'BOTH'
+      ? `<label class="${ui.field}">${th('cart.delivery')}<select class="${ui.select}" data-delivery-choice>${(['PICKUP', 'SHIPPING'] as const).map((value) => `<option value="${value}">${th(`delivery.${value}`)}</option>`).join('')}</select></label>` : '';
+    return `<div class="${ui.stack}" style="gap:10px" data-buy>
+        ${shipping ? `<div class="${ui.metaLine}">${shipping}</div>` : ''}
+        ${choice}
+        ${purchase.reason === 'RESERVED' ? `<p class="${ui.muted}">${th('cart.reservedNote')}</p>` : ''}
+        <button type="button" class="${ui.btn} ${ui.primary} ${ui.block} ${ui.large}" data-add-cart>${icon('cart')}${th('cart.add')}</button>
+      </div>
+      <hr class="${ui.divider}"/>`;
+  }
+
+  private inCartPanel(): string {
+    return `<div class="${ui.stack}" style="gap:10px" data-buy>
+        <div class="${ui.dialog}"><strong style="display:flex;align-items:center;gap:8px">${icon('check')} ${th('cart.inCart')}</strong></div>
+        <button type="button" class="${ui.btn} ${ui.primary} ${ui.block} ${ui.large}" data-view-cart>${icon('cart')}${th('cart.viewCart')}</button>
+      </div>
+      <hr class="${ui.divider}"/>`;
+  }
+
   private buyerPanel(listing: Listing, available: boolean): string {
     const isSaved = this.saved.has(listing._id);
+    const buy = available ? this.buyPanel(listing) : '';
     const messageBox = available ? `
       <div class="${ui.stack}" style="gap:10px">
         <strong style="display:flex;align-items:center;gap:8px">${icon('message')} ${th('detail.messageSeller')}</strong>
         <div class="${ui.row}" style="gap:6px">${QUICK_MESSAGES.map((key) => `<button type="button" class="${ui.chip}" style="font-size:.8em;padding:6px 11px;box-shadow:none" data-quick="${th(key)}">${th(key)}</button>`).join('')}</div>
         <textarea class="${ui.textarea}" data-message maxlength="2000" style="min-height:84px" aria-label="${th('detail.messageLabel')}">${th(QUICK_MESSAGES[0])}</textarea>
-        <button type="button" class="${ui.btn} ${ui.primary} ${ui.block} ${ui.large}" data-editor-section="actions" data-send>${icon('send')}<span data-editor-text="contact-seller">${th('detail.sendMessage')}</span></button>
+        <button type="button" class="${ui.btn} ${buy ? '' : ui.primary} ${ui.block} ${ui.large}" data-editor-section="actions" data-send>${icon('send')}<span data-editor-text="contact-seller">${th('detail.sendMessage')}</span></button>
       </div>` : `<div class="${ui.dialog}"><strong>${th(listing.status === 'SOLD' ? 'detail.sold' : 'detail.notAvailable')}</strong><span class="${ui.muted}">${th('detail.browseSimilar')}</span></div>`;
-    return `${messageBox}
+    return `${buy}${messageBox}
       <div class="${ui.row}" style="gap:6px">
         <button type="button" class="${ui.btn} ${ui.small}" data-editor-section="actions" data-save aria-pressed="${isSaved}">${icon('heart')}<span data-save-label data-editor-text="save">${th(isSaved ? 'common.saved' : 'common.save')}</span></button>
         <button type="button" class="${ui.btn} ${ui.small}" data-share>${icon('share')}${th('common.share')}</button>
@@ -193,6 +223,7 @@ class ListingDetailWidget extends HTMLElement {
   }
 
   private bindBuyer(listing: Listing) {
+    this.bindBuy(listing);
     const textarea = this.$('[data-message]') as HTMLTextAreaElement | null;
     this.querySelectorAll<HTMLButtonElement>('[data-quick]').forEach((chip) => chip.addEventListener('click', () => { if (textarea) { textarea.value = chip.dataset.quick ?? ''; textarea.focus(); } }));
     this.$('[data-send]')?.addEventListener('click', async (event) => {
@@ -231,6 +262,24 @@ class ListingDetailWidget extends HTMLElement {
         reportForm.hidden = true; reportForm.reset();
         this.setStatus(t('detail.reportThanks'), 'success');
       } catch (error) { this.setStatus(errorMessage(error, t('detail.reportFailed')), 'error'); }
+    });
+  }
+
+  private bindBuy(listing: Listing) {
+    this.$('[data-view-cart]')?.addEventListener('click', () => go(accountUrl('cart')));
+    const add = this.$('[data-add-cart]') as HTMLButtonElement | null;
+    add?.addEventListener('click', async () => {
+      const delivery = ((this.$('[data-delivery-choice]') as HTMLSelectElement | null)?.value ?? 'PICKUP') as DeliveryChoice;
+      add.disabled = true;
+      try {
+        await withSignIn(() => api('/api/cart', { method: 'POST', body: { listingId: listing._id, delivery } }));
+        if (this.purchase) this.purchase.inCart = true;
+        const panel = this.$('[data-buy]');
+        // The divider after the panel stays; only the panel is swapped.
+        if (panel) panel.outerHTML = this.inCartPanel().replace(/<hr[^>]*>\s*$/, '');
+        this.$('[data-view-cart]')?.addEventListener('click', () => go(accountUrl('cart')));
+        this.setStatus(t('cart.added'), 'success');
+      } catch (error) { this.setStatus(errorMessage(error, t('cart.addFailed')), 'error'); add.disabled = false; }
     });
   }
 

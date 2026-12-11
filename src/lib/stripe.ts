@@ -43,10 +43,13 @@ export interface StripePlatformSummary {
   platformCountry: string;
   /** Stripe sends account updates to the app automatically. */
   webhookActive: boolean;
-  /** Why the webhook couldn't be set up (English, from Stripe or the app). */
+  /** Why the webhook couldn't be set up: WEBHOOK_LOCAL_ERROR, or Stripe's own (English) message. */
   webhookError: string;
   connectedAt: string | null;
 }
+
+/** webhookError when the app runs at a local or http address, which Stripe can't call (local development). */
+export const WEBHOOK_LOCAL_ERROR = 'LOCAL_ADDRESS';
 
 /** Query parameter on the Sell page URL Stripe sends sellers back to: finished (return) or link expired (refresh). */
 export const STRIPE_RETURN_PARAM = 'stripe';
