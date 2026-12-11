@@ -8,6 +8,8 @@ export interface ListingInput {
   categoryId: string; subcategoryId?: string; condition: ListingCondition;
   location: string; city: string; country: string; images: string[]; coverImage?: string;
   deliveryMethod?: DeliveryMethod;
+  /** What the seller charges to ship (listing currency). Ignored for pickup-only items. */
+  shippingFee?: number | null;
 }
 
 export interface Listing extends ListingInput {

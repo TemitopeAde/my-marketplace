@@ -181,6 +181,17 @@ export async function bumpCounter(collectionId: string, id: string, field: strin
   catch (error) { console.error(`Unable to update ${field} on ${id}`, error); }
 }
 
+/**
+ * A listing as the public API returns it: without the checkout hold, which names the buyer who is
+ * paying for it and their order.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- Wix Data items are schemaless records
+export function publicListing<T extends Record<string, any>>(listing: T): Omit<T, 'reservedBy' | 'reservedFor' | 'soldOrderId'> {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped on purpose
+  const { reservedBy, reservedFor, soldOrderId, ...rest } = listing;
+  return rest;
+}
+
 export function json(data: unknown, status = 200): Response { return Response.json(data, { status }); }
 export function handleError(error: unknown): Response {
   if (error instanceof HttpError) return apiError(error.status, error.key, error.params);

@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { COLLECTIONS, PUBLIC_STATUSES, assertMemberActive, cleanText, currentMember, currentMemberId, elevatedInsert, elevatedQuery, ensureProfile, getSettings, handleError, json, readJson, validateListing, apiError } from '../../lib/server';
+import { COLLECTIONS, PUBLIC_STATUSES, assertMemberActive, cleanText, currentMember, currentMemberId, elevatedInsert, elevatedQuery, ensureProfile, getSettings, handleError, json, publicListing, readJson, validateListing, apiError } from '../../lib/server';
 import { runInBackground } from '../../backend/run-in-background';
 import type { ListingInput } from '../../lib/types';
 import { approximate, boundingBox, distanceKm, isValidCoordinates, type Coordinates } from '../../lib/geo';
@@ -67,14 +67,14 @@ export const GET: APIRoute = async ({ url }) => {
         .filter((item) => item.distanceKm <= radiusKm);
       if (sortKey === 'nearest') nearby.sort((a, b) => a.distanceKm - b.distanceKm);
       const page = nearby.slice(offset, offset + limit);
-      return json({ listings: page, hasMore: nearby.length > offset + limit, nextOffset: offset + page.length, total: nearby.length });
+      return json({ listings: page.map(publicListing), hasMore: nearby.length > offset + limit, nextOffset: offset + page.length, total: nearby.length });
     }
 
     const result = await elevatedQuery(COLLECTIONS.listings, { filter: { $and: and }, sort: [sort], paging: { limit, offset } });
     const listings = origin
       ? result.items.map((item) => (isValidCoordinates({ latitude: item.latitude, longitude: item.longitude }) ? { ...item, distanceKm: Math.round(distanceKm(origin, { latitude: item.latitude, longitude: item.longitude }) * 10) / 10 } : item))
       : result.items;
-    return json({ listings, hasMore: result.items.length === limit, nextOffset: offset + result.items.length });
+    return json({ listings: listings.map(publicListing), hasMore: result.items.length === limit, nextOffset: offset + result.items.length });
   } catch (error) { return handleError(error); }
 };
 
@@ -90,6 +90,7 @@ export const POST: APIRoute = async ({ request }) => {
     const listing = await elevatedInsert(COLLECTIONS.listings, {
       slug, title: body.title, description: sanitizeRichText(body.description), price: body.price, currency: defaultCurrency || undefined, categoryId: body.categoryId,
       subcategoryId: body.subcategoryId, condition: body.condition, deliveryMethod: body.deliveryMethod ?? 'PICKUP',
+      shippingFee: (body.deliveryMethod ?? 'PICKUP') === 'PICKUP' ? 0 : body.shippingFee ?? 0,
       location: body.location, city: body.city, country: body.country, ...(isValidCoordinates(coordinates) ? approximate(coordinates) : {}), images: body.images, coverImage: body.coverImage ?? body.images?.[0],
       sellerId: member.id, sellerName: member.name, sellerPhoto: member.photo, status, salePending: false,
       views: 0, favoriteCount: 0, messageCount: 0, publishedAt: status === 'ACTIVE' ? now : null, createdAt: now, updatedAt: now,

@@ -17,6 +17,8 @@ export const listingDetailsSchema = z.object({
   subcategoryId: z.string().trim().max(100).optional(),
   condition: z.enum(['NEW', 'LIKE_NEW', 'GOOD', 'FAIR', 'FOR_PARTS'], { error: 'validation.chooseOption' }),
   deliveryMethod: z.enum(['PICKUP', 'SHIPPING', 'BOTH'], { error: 'validation.chooseOption' }).optional(),
+  /** What the seller charges to ship, in the listing's currency; only used when the item can be shipped. */
+  shippingFee: z.number({ error: 'validation.shippingFee' }).finite('validation.shippingFee').nonnegative('validation.shippingFee').optional().nullable(),
   location: text(200),
   city: text(100),
   country: text(100),

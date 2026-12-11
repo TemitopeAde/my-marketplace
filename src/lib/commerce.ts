@@ -104,3 +104,8 @@ export const fromMinorUnits = (minor: number, currency: string): number => minor
 /** Adds amounts without floating-point drift. */
 export const sumMoney = (amounts: number[], currency: string): number =>
   fromMinorUnits(amounts.reduce((total, amount) => total + toMinorUnits(amount, currency), 0), currency);
+
+/** Query parameters on the account page when Stripe Checkout sends the buyer back. */
+export const CHECKOUT_PARAM = 'checkout';
+export const ORDER_PARAM = 'order';
+export type CheckoutReturn = 'success' | 'cancel';

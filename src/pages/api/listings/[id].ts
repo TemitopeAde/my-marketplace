@@ -1,13 +1,14 @@
 import type { APIRoute } from 'astro';
-import { COLLECTIONS, HttpError, PUBLIC_STATUSES, assertMemberActive, bumpCounter, cleanText, currentMemberId, elevatedGet, elevatedQuery, elevatedRemove, getSettings, patchFields, handleError, json, optionalMemberId, readJson, validateListing, apiError } from '../../../lib/server';
+import { COLLECTIONS, HttpError, PUBLIC_STATUSES, assertMemberActive, bumpCounter, cleanText, currentMemberId, elevatedGet, elevatedQuery, elevatedRemove, getSettings, patchFields, handleError, json, optionalMemberId, publicListing, readJson, validateListing, apiError } from '../../../lib/server';
 import { runInBackground } from '../../../backend/run-in-background';
 import type { ListingInput } from '../../../lib/types';
 import { approximate, isValidCoordinates } from '../../../lib/geo';
 import { createListingSlug } from '../../../lib/listing-slug-server';
 import { sanitizeRichText } from '../../../lib/rich-text';
 import { assertPayoutsReady } from '../../../lib/stripe-server';
+import { purchaseInfo } from '../../../lib/commerce-server';
 
-const EDITABLE_FIELDS: (keyof ListingInput)[] = ['title', 'description', 'price', 'categoryId', 'subcategoryId', 'condition', 'deliveryMethod', 'location', 'city', 'country', 'images', 'coverImage'];
+const EDITABLE_FIELDS: (keyof ListingInput)[] = ['title', 'description', 'price', 'categoryId', 'subcategoryId', 'condition', 'deliveryMethod', 'shippingFee', 'location', 'city', 'country', 'images', 'coverImage'];
 type SellerAction = 'MARK_SOLD' | 'MARK_AVAILABLE' | 'MARK_SALE_PENDING' | 'ARCHIVE';
 type PatchBody = Partial<ListingInput> & { action?: SellerAction; latitude?: number | null; longitude?: number | null };
 
@@ -38,7 +39,8 @@ export const GET: APIRoute = async ({ params }) => {
       // Listings created before slugs existed (or outside the API) get one on first view.
       runInBackground('Add listing slug', async () => { await patchFields(COLLECTIONS.listings, id, { slug: await createListingSlug(String(listing.title ?? '')) }); });
     }
-    return json({ listing, isOwner, viewerId });
+    const purchase = await purchaseInfo(listing, viewerId).catch((error) => { console.error('[cart] Unable to check if the listing can be bought', error); return null; });
+    return json({ listing: publicListing(listing), isOwner, viewerId, purchase });
   } catch (error) { return handleError(error); }
 };
 
@@ -51,7 +53,7 @@ export const PATCH: APIRoute = async ({ params, request }) => {
     if (body.action) {
       const changes: Record<SellerAction, Record<string, unknown>> = {
         MARK_SOLD: { status: 'SOLD', salePending: false, soldAt: now },
-        MARK_AVAILABLE: { status: 'ACTIVE', salePending: false, soldAt: null },
+        MARK_AVAILABLE: { status: 'ACTIVE', salePending: false, soldAt: null, soldOrderId: '' },
         MARK_SALE_PENDING: { salePending: true },
         ARCHIVE: { status: 'ARCHIVED', salePending: false },
       };
@@ -68,12 +70,15 @@ export const PATCH: APIRoute = async ({ params, request }) => {
       // Relisting puts the item back in front of buyers: the seller needs finished payouts if the marketplace requires them.
       if (body.action === 'MARK_AVAILABLE' && existing.status !== 'ACTIVE') await assertPayoutsReady(memberId);
       if (body.action === 'MARK_AVAILABLE' && existing.status === 'ARCHIVED' && (await getSettings()).requireApproval) change.status = 'PENDING';
-      return json({ listing: await patchFields(COLLECTIONS.listings, id, { ...change, updatedAt: now }) });
+      return json({ listing: publicListing(await patchFields(COLLECTIONS.listings, id, { ...change, updatedAt: now })) });
     }
 
     const edits: Record<string, unknown> = {};
     for (const key of EDITABLE_FIELDS) if (body[key] !== undefined) edits[key] = body[key];
     if (edits.description !== undefined) edits.description = sanitizeRichText(edits.description);
+    // Pickup-only items have no shipping fee.
+    if ((edits.deliveryMethod ?? existing.deliveryMethod ?? 'PICKUP') === 'PICKUP') edits.shippingFee = 0;
+    else if (edits.shippingFee === null) edits.shippingFee = 0;
     // Prices are always in the marketplace currency; sellers don't pick one.
     const { defaultCurrency } = await getSettings();
     if (defaultCurrency) edits.currency = defaultCurrency;
@@ -86,7 +91,7 @@ export const PATCH: APIRoute = async ({ params, request }) => {
     // A rejected listing goes back through review once the seller fixes it.
     if (existing.status === 'REJECTED') await assertPayoutsReady(memberId);
     const resubmit = existing.status === 'REJECTED' ? { status: (await getSettings()).requireApproval ? 'PENDING' : 'ACTIVE', rejectionReason: '' } : {};
-    return json({ listing: await patchFields(COLLECTIONS.listings, id, { ...edits, ...resubmit, updatedAt: now }) });
+    return json({ listing: publicListing(await patchFields(COLLECTIONS.listings, id, { ...edits, ...resubmit, updatedAt: now })) });
   } catch (error) { return handleError(error); }
 };
 

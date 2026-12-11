@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { COLLECTIONS, PUBLIC_STATUSES, bumpCounter, cleanText, currentMemberId, elevatedGet, elevatedInsert, elevatedQuery, elevatedRemove, handleError, json, readJson, apiError } from '../../lib/server';
+import { COLLECTIONS, PUBLIC_STATUSES, bumpCounter, cleanText, currentMemberId, elevatedGet, elevatedInsert, elevatedQuery, elevatedRemove, handleError, json, publicListing, readJson, apiError } from '../../lib/server';
 
 /** ?expand=1 also returns the saved listings that are still visible. */
 export const GET: APIRoute = async ({ url }) => {
@@ -11,7 +11,7 @@ export const GET: APIRoute = async ({ url }) => {
     const listings = ids.length ? (await elevatedQuery(COLLECTIONS.listings, { filter: { _id: { $in: ids }, status: { $in: PUBLIC_STATUSES } }, paging: { limit: 100 } })).items : [];
     const order = new Map(ids.map((id, index) => [id, index]));
     listings.sort((a, b) => (order.get(a._id) ?? 0) - (order.get(b._id) ?? 0));
-    return json({ favorites: result.items, listings });
+    return json({ favorites: result.items, listings: listings.map(publicListing) });
   } catch (error) { return handleError(error); }
 };
 
