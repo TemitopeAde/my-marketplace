@@ -1,0 +1,493 @@
+/**
+ * Stripe Connect for sellers. Each site owner connects their own Stripe platform account (their
+ * secret key, encrypted at rest); sellers onboard as Express connected accounts under it.
+ *
+ * Seller status reaches the app two ways: the Connect webhook Stripe calls at
+ * /api/stripe/webhook/<instanceId> (registered automatically when the owner saves their key), and
+ * on-demand syncs when a seller returns from Stripe, opens the Sell page or is about to be refused.
+ */
+import Stripe from 'stripe';
+import { getSecret, WIX_CLIENT_SECRET } from 'astro:env/server';
+import { WIX_CLIENT_ID } from 'astro:env/client';
+import { AppStrategy, createClient } from '@wix/sdk';
+import { auth } from '@wix/essentials';
+import { items } from '@wix/data';
+import { appInstances } from '@wix/app-management';
+import { COLLECTIONS, HttpError, elevatedInsert, elevatedPatch, elevatedQuery, elevatedRemove, getSettings, setField, type MarketplaceSettings } from './server';
+import { isPayoutStatus, type PayoutAccess, type PayoutStatus, type StripePlatformSummary } from './stripe';
+
+/* eslint-disable @typescript-eslint/no-explicit-any -- Wix Data items are schemaless records */
+type DataItem = Record<string, any> & { _id: string };
+
+// ---------------------------------------------------------------------------------------------
+// Data access
+
+/**
+ * The Wix Data calls the Stripe code makes. `contextDb` runs as the app on the site of the current
+ * request (the caller's Wix token decides which). Stripe's webhook calls carry no Wix token, so the
+ * webhook route uses `instanceDb` for the site named in its URL.
+ */
+export interface PaymentsDb {
+  find(collectionId: string, filter?: Record<string, unknown>, limit?: number): Promise<DataItem[]>;
+  insert(collectionId: string, item: Record<string, unknown>): Promise<DataItem>;
+  set(collectionId: string, id: string, fields: Record<string, unknown>): Promise<DataItem>;
+  remove(collectionId: string, id: string): Promise<void>;
+}
+
+type ItemsApi = { query: typeof items.query; insert: typeof items.insert; patch: typeof items.patch; remove: typeof items.remove };
+
+function paymentsDb(api: ItemsApi): PaymentsDb {
+  return {
+    find: async (collectionId, filter, limit = 1) => (await api.query(collectionId, { ...(filter ? { filter } : {}), paging: { limit } })).items as DataItem[],
+    insert: async (collectionId, item) => (await api.insert(collectionId, item as never)) as DataItem,
+    set: async (collectionId, id, fields) => (await api.patch(collectionId, id, Object.entries(fields).map(([key, value]) => setField(key, value)) as never)) as DataItem,
+    remove: async (collectionId, id) => { await api.remove(collectionId, id); },
+  };
+}
+
+export const contextDb: PaymentsDb = paymentsDb({ query: elevatedQuery, insert: elevatedInsert, patch: elevatedPatch, remove: elevatedRemove });
+const elevatedGetAppInstance = auth.elevate(appInstances.getAppInstance);
+
+/** Data access as the app on one installed site, by its app instance ID. */
+export function instanceDb(instanceId: string): PaymentsDb {
+  const client = createClient({ auth: AppStrategy({ appId: WIX_CLIENT_ID, appSecret: WIX_CLIENT_SECRET, instanceId }), modules: { items } });
+  return paymentsDb(client.items as unknown as ItemsApi);
+}
+
+/** The app instance ID of the calling site (from the caller's Wix token, else the app instance). */
+export async function currentInstanceId(): Promise<string> {
+  const token = await auth.getTokenInfo().catch(() => null);
+  if (token?.instanceId) return token.instanceId;
+  const { instance } = await elevatedGetAppInstance();
+  return instance?.instanceId ?? '';
+}
+
+/**
+ * The address Stripe calls for this site's events, on the server the request reached. Null when
+ * that server isn't public https (local development), since Stripe can't call it.
+ */
+export function webhookUrlFor(requestUrl: URL, instanceId: string): string | null {
+  const local = /^(localhost|127\.|0\.0\.0\.0|\[::1\]|.*\.local$)/.test(requestUrl.hostname);
+  if (requestUrl.protocol !== 'https:' || local || !/^[0-9a-f-]{36}$/i.test(instanceId)) return null;
+  return new URL(`/api/stripe/webhook/${instanceId}`, requestUrl.origin).href;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Encryption of the owner's Stripe secrets (AES-GCM, key from the STRIPE_KEY_ENCRYPTION_KEY env secret)
+
+const base64 = {
+  encode: (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)),
+  decode: (text: string) => Uint8Array.from(atob(text), (char) => char.charCodeAt(0)),
+};
+
+let encryptionKeyCache: { raw: string; key: Promise<CryptoKey> } | null = null;
+
+function encryptionKey(): Promise<CryptoKey> {
+  const raw = getSecret('STRIPE_KEY_ENCRYPTION_KEY')?.trim() ?? '';
+  if (encryptionKeyCache?.raw === raw) return encryptionKeyCache.key;
+  let bytes: Uint8Array<ArrayBuffer> | null = null;
+  try { bytes = raw ? base64.decode(raw) : null; } catch { bytes = null; }
+  if (bytes?.length !== 32) {
+    console.error('[stripe] STRIPE_KEY_ENCRYPTION_KEY must be 32 random bytes, base64-encoded (set it with `wix env set`).');
+    throw new HttpError(500, 'api.stripeUnavailable');
+  }
+  encryptionKeyCache = { raw, key: crypto.subtle.importKey('raw', bytes, 'AES-GCM', false, ['encrypt', 'decrypt']) };
+  return encryptionKeyCache.key;
+}
+
+async function encryptSecret(plain: string): Promise<string> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await encryptionKey(), new TextEncoder().encode(plain));
+  return `v1:${base64.encode(iv)}:${base64.encode(new Uint8Array(data))}`;
+}
+
+async function decryptSecret(stored: string): Promise<string> {
+  const [version, iv, data] = stored.split(':');
+  if (version !== 'v1' || !iv || !data) throw new Error('Unreadable encrypted Stripe secret');
+  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: base64.decode(iv) }, await encryptionKey(), base64.decode(data));
+  return new TextDecoder().decode(plain);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The site owner's Stripe platform
+
+/** The app runs on Cloudflare Workers: Stripe must use fetch, and Web Crypto for webhook signatures. */
+function stripeClient(secretKey: string): Stripe {
+  return new Stripe(secretKey, { httpClient: Stripe.createFetchHttpClient(), maxNetworkRetries: 2, timeout: 20_000 });
+}
+const cryptoProvider = Stripe.createSubtleCryptoProvider();
+
+export interface StripePlatform { row: DataItem; summary: StripePlatformSummary; stripe: Stripe }
+
+/** Events the Connect webhook subscribes to: anything that can change a seller's onboarding status. */
+const WEBHOOK_EVENTS = ['account.updated', 'capability.updated', 'account.application.deauthorized'] as const;
+const KEY_PATTERN = /^(sk|rk)_(test|live)_[A-Za-z0-9]{10,}$/;
+
+async function platformRow(db: PaymentsDb): Promise<DataItem | null> {
+  return (await db.find(COLLECTIONS.paymentSettings))[0] ?? null;
+}
+
+const toIso = (value: unknown): string | null => {
+  const date = value instanceof Date ? value : typeof value === 'string' ? new Date(value) : null;
+  return date && !Number.isNaN(date.getTime()) ? date.toISOString() : null;
+};
+
+function summarize(row: DataItem | null): StripePlatformSummary {
+  if (!row?.encryptedSecretKey) {
+    return { configured: false, livemode: false, keyLast4: '', platformAccountId: '', platformName: '', platformCountry: '', webhookActive: false, webhookError: '', connectedAt: null };
+  }
+  return {
+    configured: true,
+    livemode: row.livemode === true,
+    keyLast4: String(row.keyLast4 ?? ''),
+    platformAccountId: String(row.platformAccountId ?? ''),
+    platformName: String(row.platformName ?? ''),
+    platformCountry: String(row.platformCountry ?? ''),
+    webhookActive: Boolean(row.webhookEndpointId && row.encryptedWebhookSecret),
+    webhookError: String(row.webhookError ?? ''),
+    connectedAt: toIso(row.connectedAt),
+  };
+}
+
+async function platformFrom(row: DataItem): Promise<StripePlatform> {
+  return { row, summary: summarize(row), stripe: stripeClient(await decryptSecret(row.encryptedSecretKey)) };
+}
+
+/** What the dashboard may see of the connection: no keys. */
+export async function getPlatformSummary(db: PaymentsDb = contextDb): Promise<StripePlatformSummary> {
+  return summarize(await platformRow(db));
+}
+
+/** The connected platform with a ready Stripe client, or a 409 when the owner hasn't connected Stripe. */
+export async function requirePlatform(db: PaymentsDb = contextDb): Promise<StripePlatform> {
+  const row = await platformRow(db);
+  if (!row?.encryptedSecretKey) throw new HttpError(409, 'api.stripeNotConfigured');
+  return platformFrom(row);
+}
+
+const stripeMessage = (error: unknown) => (error instanceof Error ? error.message : String(error)).slice(0, 300);
+
+/** Maps a Stripe failure to an error the dashboard or widget can show. */
+function stripeError(error: unknown, fallback: 'api.stripeError' | 'api.stripeOnboardingFailed' = 'api.stripeError'): HttpError {
+  if (error instanceof HttpError) return error;
+  console.error('[stripe]', error);
+  if (error instanceof Stripe.errors.StripeAuthenticationError) return new HttpError(400, 'api.stripeInvalidKey');
+  if (error instanceof Stripe.errors.StripePermissionError) return new HttpError(400, 'api.stripeKeyPermissions');
+  return new HttpError(502, fallback, { message: stripeMessage(error) });
+}
+
+/**
+ * Registers the Connect webhook on the owner's Stripe account. Stripe only reveals a signing
+ * secret when an endpoint is created, so older endpoints for the same URL are replaced.
+ * A failure is reported, not thrown: on-demand syncs still keep statuses current.
+ */
+async function setUpWebhook(stripe: Stripe, url: string | null, instanceId: string): Promise<{ id: string; url: string; secret: string; error: string }> {
+  if (!url) return { id: '', url: '', secret: '', error: 'Stripe can only call a public https address, so automatic updates are off in local development.' };
+  try {
+    for await (const endpoint of stripe.webhookEndpoints.list({ limit: 100 })) {
+      if (endpoint.url === url) await stripe.webhookEndpoints.del(endpoint.id);
+    }
+    const endpoint = await stripe.webhookEndpoints.create({
+      url, connect: true, enabled_events: [...WEBHOOK_EVENTS], api_version: Stripe.API_VERSION,
+      description: 'Wix marketplace: seller payout account updates', metadata: { wixInstanceId: instanceId },
+    });
+    if (!endpoint.secret) throw new Error('Stripe returned no signing secret for the webhook');
+    return { id: endpoint.id, url, secret: endpoint.secret, error: '' };
+  } catch (error) {
+    console.error('[stripe] Unable to register the Connect webhook', error);
+    return { id: '', url, secret: '', error: stripeMessage(error) };
+  }
+}
+
+/** Best effort: removes the webhook a previous connection registered, using that connection's key. */
+async function removeWebhook(row: DataItem): Promise<void> {
+  if (!row.webhookEndpointId || !row.encryptedSecretKey) return;
+  try { await (await platformFrom(row)).stripe.webhookEndpoints.del(row.webhookEndpointId); }
+  catch (error) { console.warn('[stripe] Unable to remove the previous webhook endpoint', error); }
+}
+
+/**
+ * Checks the owner's key, registers the webhook and stores the key encrypted. Replacing a key
+ * keeps sellers' accounts when it belongs to the same Stripe platform and mode.
+ * `webhookUrl` is null when the app isn't reachable from the internet (local development).
+ */
+export async function connectPlatform(secretKey: string, webhookUrl: string | null, instanceId: string, db: PaymentsDb = contextDb): Promise<StripePlatformSummary> {
+  if (!KEY_PATTERN.test(secretKey)) throw new HttpError(400, 'api.stripeInvalidKey');
+  // Fail before calling Stripe if the app can't store the key.
+  await encryptionKey();
+  const stripe = stripeClient(secretKey);
+  let platform: Stripe.Account;
+  try { platform = await stripe.accounts.retrieveCurrent(); } catch (error) { throw stripeError(error); }
+  try { await stripe.accounts.list({ limit: 1 }); } catch (error) {
+    // Listing connected accounts fails until the owner has signed up for Connect.
+    if (error instanceof Stripe.errors.StripeInvalidRequestError) { console.error('[stripe]', error); throw new HttpError(400, 'api.stripeConnectDisabled'); }
+    throw stripeError(error);
+  }
+
+  const previous = await platformRow(db);
+  if (previous) await removeWebhook(previous);
+  const hook = await setUpWebhook(stripe, webhookUrl, instanceId);
+  const fields = {
+    encryptedSecretKey: await encryptSecret(secretKey),
+    keyLast4: secretKey.slice(-4),
+    livemode: secretKey.includes('_live_'),
+    platformAccountId: platform.id,
+    platformName: platform.settings?.dashboard?.display_name || platform.business_profile?.name || platform.email || platform.id,
+    platformCountry: platform.country ?? '',
+    webhookEndpointId: hook.id,
+    webhookUrl: hook.url,
+    encryptedWebhookSecret: hook.secret ? await encryptSecret(hook.secret) : '',
+    webhookError: hook.error,
+    connectedAt: new Date(),
+  };
+  const row = previous ? await db.set(COLLECTIONS.paymentSettings, previous._id, fields) : await db.insert(COLLECTIONS.paymentSettings, fields);
+  return summarize(row);
+}
+
+/**
+ * Keeps the registered webhook pointing at this app. The URL comes from the address the request
+ * reached, which can change when a new app version is released, so routes the owner or sellers
+ * use call this and the endpoint is re-registered on the first visit after a change.
+ */
+export async function ensureWebhook(webhookUrl: string | null, instanceId: string, db: PaymentsDb = contextDb): Promise<void> {
+  if (!webhookUrl) return;
+  const row = await platformRow(db);
+  if (!row?.encryptedSecretKey || row.webhookUrl === webhookUrl) return;
+  console.info('[stripe] Registering the Connect webhook at', webhookUrl);
+  const platform = await platformFrom(row);
+  await removeWebhook(row);
+  const hook = await setUpWebhook(platform.stripe, webhookUrl, instanceId);
+  await db.set(COLLECTIONS.paymentSettings, row._id, {
+    webhookEndpointId: hook.id, webhookUrl: hook.url, webhookError: hook.error,
+    encryptedWebhookSecret: hook.secret ? await encryptSecret(hook.secret) : '',
+  });
+}
+
+/** Forgets the owner's key and removes the webhook. Sellers' account records stay for a reconnect. */
+export async function disconnectPlatform(db: PaymentsDb = contextDb): Promise<StripePlatformSummary> {
+  const row = await platformRow(db);
+  if (row) {
+    await removeWebhook(row);
+    await db.remove(COLLECTIONS.paymentSettings, row._id);
+  }
+  return summarize(null);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Sellers' connected accounts
+
+/** How Stripe's view of a connected account maps to what the marketplace shows. */
+function deriveStatus(account: Stripe.Account): PayoutStatus {
+  if (!account.details_submitted) return 'ONBOARDING';
+  if (account.charges_enabled) return 'ACTIVE';
+  const requirements = account.requirements;
+  const due = (requirements?.currently_due?.length ?? 0) + (requirements?.past_due?.length ?? 0);
+  const reason = requirements?.disabled_reason ?? '';
+  // Stripe is still checking what the seller sent: nothing for them to do yet.
+  const verifying = reason === 'requirements.pending_verification' || reason === 'under_review';
+  return due > 0 || (reason && !verifying) ? 'ACTION_REQUIRED' : 'IN_REVIEW';
+}
+
+function accountFields(account: Stripe.Account): Record<string, unknown> {
+  const requirements = account.requirements;
+  return {
+    country: account.country ?? '',
+    detailsSubmitted: account.details_submitted === true,
+    chargesEnabled: account.charges_enabled === true,
+    payoutsEnabled: account.payouts_enabled === true,
+    requirementsDue: (requirements?.currently_due?.length ?? 0) + (requirements?.past_due?.length ?? 0),
+    disabledReason: requirements?.disabled_reason ?? '',
+    status: deriveStatus(account),
+    lastSyncedAt: new Date(),
+  };
+}
+
+/** Accounts made under another Stripe platform, or in the other mode (test/live), don't count. */
+const belongsTo = (row: DataItem, summary: StripePlatformSummary) =>
+  Boolean(row.accountId) && row.platformAccountId === summary.platformAccountId && (row.livemode === true) === summary.livemode;
+
+async function findSellerRow(memberId: string, summary: StripePlatformSummary, db: PaymentsDb): Promise<DataItem | null> {
+  const rows = await db.find(COLLECTIONS.stripeAccounts, { memberId }, 20);
+  return rows.find((row) => belongsTo(row, summary)) ?? null;
+}
+
+const SYNC_MAX_AGE_MS = 60 * 60 * 1000;
+const SYNC_MIN_INTERVAL_MS = 5_000;
+
+/** Statuses that aren't ACTIVE may change any minute; ACTIVE ones are re-checked hourly. */
+function needsSync(row: DataItem): boolean {
+  const syncedAt = toIso(row.lastSyncedAt), age = syncedAt ? Date.now() - Date.parse(syncedAt) : Infinity;
+  if (age < SYNC_MIN_INTERVAL_MS) return false;
+  return row.status !== 'ACTIVE' || age > SYNC_MAX_AGE_MS;
+}
+
+/** Reads the account from Stripe and stores what changed. Keeps the stored row if Stripe can't be reached. */
+async function syncSellerRow(platform: StripePlatform, row: DataItem, db: PaymentsDb): Promise<DataItem> {
+  try {
+    const account = await platform.stripe.accounts.retrieve(row.accountId);
+    return await db.set(COLLECTIONS.stripeAccounts, row._id, accountFields(account));
+  } catch (error) {
+    console.error('[stripe] Unable to sync connected account', row.accountId, error);
+    return row;
+  }
+}
+
+function toAccess(summary: StripePlatformSummary, settings: MarketplaceSettings, row: DataItem | null): PayoutAccess {
+  return {
+    configured: summary.configured,
+    required: summary.configured && settings.requireStripeOnboarding,
+    status: row && isPayoutStatus(row.status) ? row.status : 'NOT_STARTED',
+    livemode: summary.livemode,
+    canOpenDashboard: row?.detailsSubmitted === true,
+  };
+}
+
+/**
+ * A member's payout setup. Reads stored data only unless `sync` is set; then a status that may
+ * have changed is refreshed from Stripe first.
+ */
+export async function getPayoutAccess(memberId: string, options: { settings?: MarketplaceSettings; sync?: boolean } = {}): Promise<PayoutAccess> {
+  const [settings, row] = await Promise.all([options.settings ?? getSettings(), platformRow(contextDb)]);
+  const summary = summarize(row);
+  if (!summary.configured) return toAccess(summary, settings, null);
+  let seller = await findSellerRow(memberId, summary, contextDb);
+  if (seller && options.sync && needsSync(seller)) {
+    try { seller = await syncSellerRow(await platformFrom(row!), seller, contextDb); }
+    catch (error) { console.error('[stripe] Unable to read the platform key', error); }
+  }
+  return toAccess(summary, settings, seller);
+}
+
+/** Throws 403 when the marketplace requires Stripe and the member hasn't finished onboarding. */
+export async function assertPayoutsReady(memberId: string, settings?: MarketplaceSettings): Promise<void> {
+  const access = await getPayoutAccess(memberId, { settings, sync: true });
+  if (access.required && access.status !== 'ACTIVE') throw new HttpError(403, 'api.connectStripe');
+}
+
+/** The seller's Stripe account country, once they have one. */
+export async function getSellerCountry(memberId: string, platform: StripePlatform): Promise<string> {
+  return String((await findSellerRow(memberId, platform.summary, contextDb))?.country ?? '');
+}
+
+const countryCache = new Map<string, Promise<string[]>>();
+
+/** Countries Stripe supports for the owner's platform, cached per worker. Empty if Stripe can't say. */
+export function supportedCountries(platform: StripePlatform): Promise<string[]> {
+  const key = `${platform.summary.platformAccountId}:${platform.summary.livemode}`;
+  let countries = countryCache.get(key);
+  if (!countries) {
+    countries = (async () => {
+      const codes: string[] = [];
+      for await (const spec of platform.stripe.countrySpecs.list({ limit: 100 })) codes.push(spec.id);
+      return codes.sort();
+    })().catch((error) => { console.error('[stripe] Unable to list supported countries', error); countryCache.delete(key); return []; });
+    countryCache.set(key, countries);
+  }
+  return countries;
+}
+
+export interface OnboardingRequest {
+  memberId: string; email: string; businessName: string; country: string;
+  /** Where Stripe sends the seller when they finish, and when the link has expired. */
+  returnUrl: string; refreshUrl: string;
+}
+
+/** Creates the seller's Express account on first use, then a single-use Stripe onboarding link. */
+export async function startOnboarding(request: OnboardingRequest): Promise<string> {
+  const platform = await requirePlatform();
+  const { summary, stripe } = platform;
+  let row = await findSellerRow(request.memberId, summary, contextDb);
+  try {
+    if (!row) {
+      const country = request.country.toUpperCase();
+      const supported = await supportedCountries(platform);
+      if (!/^[A-Z]{2}$/.test(country) || (supported.length && !supported.includes(country))) throw new HttpError(400, 'api.stripeCountry');
+      const account = await stripe.accounts.create({
+        country,
+        ...(request.email ? { email: request.email } : {}),
+        // Express: Stripe hosts onboarding and the seller's dashboard; the platform covers fees and losses.
+        controller: {
+          stripe_dashboard: { type: 'express' },
+          fees: { payer: 'application' },
+          losses: { payments: 'application' },
+          requirement_collection: 'stripe',
+        },
+        capabilities: { card_payments: { requested: true }, transfers: { requested: true } },
+        ...(request.businessName ? { business_profile: { name: request.businessName } } : {}),
+        metadata: { wixMemberId: request.memberId },
+      }, { idempotencyKey: `wix-mkt-acct-${request.memberId}-${country}` });
+      row = await contextDb.insert(COLLECTIONS.stripeAccounts, {
+        memberId: request.memberId, accountId: account.id, platformAccountId: summary.platformAccountId, livemode: summary.livemode, createdAt: new Date(), ...accountFields(account),
+      });
+    }
+    const link = await stripe.accountLinks.create({
+      account: row.accountId, type: 'account_onboarding', return_url: request.returnUrl, refresh_url: request.refreshUrl,
+      // Ask for everything Stripe will eventually need now, so sellers aren't interrupted later.
+      collection_options: { fields: 'eventually_due' },
+    });
+    return link.url;
+  } catch (error) { throw stripeError(error, 'api.stripeOnboardingFailed'); }
+}
+
+/** A single-use link to the seller's Stripe Express dashboard. */
+export async function createDashboardLink(memberId: string): Promise<string> {
+  const platform = await requirePlatform();
+  const row = await findSellerRow(memberId, platform.summary, contextDb);
+  if (!row?.detailsSubmitted) throw new HttpError(409, 'api.stripeNotOnboarded');
+  try { return (await platform.stripe.accounts.createLoginLink(row.accountId)).url; }
+  catch (error) { throw stripeError(error); }
+}
+
+const SYNC_ALL_LIMIT = 200;
+
+/** Refreshes every seller's status from Stripe (dashboard "Refresh"). Returns how many were checked. */
+export async function syncAllSellers(): Promise<number> {
+  const platform = await requirePlatform();
+  const rows = (await contextDb.find(COLLECTIONS.stripeAccounts, { platformAccountId: platform.summary.platformAccountId }, SYNC_ALL_LIMIT))
+    .filter((row) => belongsTo(row, platform.summary));
+  for (let index = 0; index < rows.length; index += 5) {
+    await Promise.all(rows.slice(index, index + 5).map((row) => syncSellerRow(platform, row, contextDb)));
+  }
+  return rows.length;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Webhook
+
+/**
+ * Verifies a Stripe webhook call against the signing secret stored for the site. Returns null when
+ * the site has no webhook set up; throws when the signature doesn't match.
+ */
+export async function verifyWebhook(db: PaymentsDb, payload: string, signature: string): Promise<{ platform: StripePlatform; event: Stripe.Event } | null> {
+  const row = await platformRow(db);
+  if (!row?.encryptedSecretKey || !row.encryptedWebhookSecret) return null;
+  const secret = await decryptSecret(row.encryptedWebhookSecret);
+  const event = await Stripe.webhooks.constructEventAsync(payload, signature, secret, undefined, cryptoProvider);
+  return { platform: await platformFrom(row), event };
+}
+
+/** Brings stored seller accounts in line with a Connect event. Other events are ignored. */
+export async function applyWebhookEvent(platform: StripePlatform, event: Stripe.Event, db: PaymentsDb): Promise<void> {
+  if (event.livemode !== platform.summary.livemode) return;
+  const rowsFor = async (accountId: string) => (await db.find(COLLECTIONS.stripeAccounts, { accountId }, 20)).filter((row) => belongsTo(row, platform.summary));
+
+  if (event.type === 'account.application.deauthorized') {
+    // The seller disconnected their account from the marketplace: they'll need to onboard again.
+    if (!event.account) return;
+    for (const row of await rowsFor(event.account)) await db.remove(COLLECTIONS.stripeAccounts, row._id);
+    return;
+  }
+
+  let accountId = '';
+  if (event.type === 'account.updated') accountId = event.data.object.id;
+  else if (event.type === 'capability.updated') {
+    const owner = event.data.object.account;
+    accountId = typeof owner === 'string' ? owner : owner.id;
+  } else return;
+
+  const rows = await rowsFor(accountId);
+  if (!rows.length) return;
+  // Events can arrive out of order, so store Stripe's current view rather than the event's snapshot.
+  const fields = accountFields(await platform.stripe.accounts.retrieve(accountId));
+  for (const row of rows) await db.set(COLLECTIONS.stripeAccounts, row._id, fields);
+}

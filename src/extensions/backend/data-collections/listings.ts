@@ -29,6 +29,13 @@ export default {
     { type: 'TEXT', key: 'suspendedPreviousStatus' },
     { type: 'BOOLEAN', key: 'salePending' },
     { type: 'TEXT', key: 'deliveryMethod' },
+    // Seller's shipping price for shipped items, in the listing currency (0 or empty: free shipping).
+    { type: 'NUMBER', displayName: 'Shipping fee', key: 'shippingFee' },
+    // Checkout holds: the order paying for this item and until when (Stripe Checkout sessions last 30 minutes).
+    { type: 'TEXT', displayName: 'Reserved by order', key: 'reservedBy' },
+    { type: 'TEXT', displayName: 'Reserved for member', key: 'reservedFor' },
+    { type: 'DATETIME', displayName: 'Reserved until', key: 'reservedUntil' },
+    { type: 'TEXT', displayName: 'Sold in order', key: 'soldOrderId' },
     { type: 'TEXT', key: 'rejectionReason' },
     { type: 'DATETIME', key: 'soldAt' },
     { type: 'NUMBER', key: 'views' },

@@ -8,4 +8,8 @@ export const COLLECTIONS = {
   auditLog: '@admin14744/my-marketplace/audit-log', notifications: '@admin14744/my-marketplace/notifications',
   listingStatsDaily: '@admin14744/my-marketplace/listing-stats-daily',
   vendorApplications: '@admin14744/my-marketplace/vendor-applications',
+  paymentSettings: '@admin14744/my-marketplace/payment-settings',
+  stripeAccounts: '@admin14744/my-marketplace/stripe-accounts',
+  cartItems: '@admin14744/my-marketplace/cart-items',
+  orders: '@admin14744/my-marketplace/orders',
 } as const;

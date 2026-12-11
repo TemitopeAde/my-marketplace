@@ -1,5 +1,6 @@
 /** Seller (vendor) applications: shared by the site widgets, the API routes and the dashboard. */
 import type { SiteKey } from './i18n/types';
+import type { PayoutAccess } from './stripe';
 
 export type VendorStatus = 'NONE' | 'PENDING' | 'APPROVED' | 'REJECTED';
 
@@ -8,6 +9,10 @@ export interface SellerAccess {
   /** Whether the marketplace makes members apply before posting. */
   required: boolean;
   status: VendorStatus;
+  /** Passed the application step: approved, or the marketplace doesn't require applications. */
+  approved: boolean;
+  /** Stripe Connect payout setup. Once approved, sellers must finish it when `payouts.required`. */
+  payouts: PayoutAccess;
   /** True when the member may create listings now. */
   canSell: boolean;
   /** The admin's message from the last review, shown to the applicant. */

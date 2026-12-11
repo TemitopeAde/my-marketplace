@@ -54,6 +54,15 @@ export async function assertMemberActive(memberId: string): Promise<void> {
   if (profile.items[0]?.suspended === true) throw new HttpError(403, 'api.sellerSuspended');
 }
 
+/**
+ * Throws 403 unless the caller is a Wix user (a site collaborator in the dashboard). Use before
+ * elevated, owner-only work: site members and visitors never get a USER token.
+ */
+export async function assertSiteAdmin(): Promise<void> {
+  const caller = await auth.getTokenInfo();
+  if (!caller.active || caller.subjectType !== 'USER') throw new HttpError(403, 'api.adminsOnly');
+}
+
 /** Visitors who are not signed in get null instead of an error. */
 export async function optionalMemberId(): Promise<string | null> {
   try { return await currentMemberId(); } catch { return null; }
@@ -86,6 +95,8 @@ export function patchFields(collectionId: string, id: string, fields: Record<str
 
 export interface MarketplaceSettings {
   requireApproval: boolean; requireSellerApproval: boolean;
+  /** Sellers must finish Stripe onboarding before publishing; only enforced while Stripe is connected. */
+  requireStripeOnboarding: boolean;
   /** Currency new listings start with: the admin's choice, else the site's currency. Empty if neither is known. */
   defaultCurrency: string;
   /** The site's own payment currency in Wix (Settings → Language & region). */
@@ -144,6 +155,8 @@ export async function getSettings(): Promise<MarketplaceSettings> {
     requireApproval: row.requireApproval === true,
     // On unless the site admin turned it off; also on for sites created before the setting existed.
     requireSellerApproval: row.requireSellerApproval !== false,
+    // On unless turned off: connecting Stripe means sellers must onboard.
+    requireStripeOnboarding: row.requireStripeOnboarding !== false,
     defaultCurrency: isCurrencyCode(row.defaultCurrency) ? row.defaultCurrency : site,
     siteCurrency: site,
     language,

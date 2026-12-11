@@ -13,6 +13,8 @@ export default defineConfig({
     schema: {
       LIFECYCLE_SHEETS_WEBHOOK_URL: envField.string({ context: 'server', access: 'secret', optional: true }),
       LIFECYCLE_SHEETS_WEBHOOK_SECRET: envField.string({ context: 'server', access: 'secret', optional: true }),
+      // 32 random bytes, base64. Encrypts each site owner's Stripe keys at rest (src/lib/stripe-server.ts).
+      STRIPE_KEY_ENCRYPTION_KEY: envField.string({ context: 'server', access: 'secret', optional: true }),
     },
   },
   image: { domains: ["static.wixstatic.com"] },

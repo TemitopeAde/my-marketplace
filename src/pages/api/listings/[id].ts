@@ -5,6 +5,7 @@ import type { ListingInput } from '../../../lib/types';
 import { approximate, isValidCoordinates } from '../../../lib/geo';
 import { createListingSlug } from '../../../lib/listing-slug-server';
 import { sanitizeRichText } from '../../../lib/rich-text';
+import { assertPayoutsReady } from '../../../lib/stripe-server';
 
 const EDITABLE_FIELDS: (keyof ListingInput)[] = ['title', 'description', 'price', 'categoryId', 'subcategoryId', 'condition', 'deliveryMethod', 'location', 'city', 'country', 'images', 'coverImage'];
 type SellerAction = 'MARK_SOLD' | 'MARK_AVAILABLE' | 'MARK_SALE_PENDING' | 'ARCHIVE';
@@ -64,6 +65,8 @@ export const PATCH: APIRoute = async ({ params, request }) => {
       if (!allowedFrom[body.action].includes(existing.status)) {
         return apiError(409, existing.status === 'PENDING' || existing.status === 'REJECTED' ? 'api.listingInReview' : 'api.changeNotAvailable');
       }
+      // Relisting puts the item back in front of buyers: the seller needs finished payouts if the marketplace requires them.
+      if (body.action === 'MARK_AVAILABLE' && existing.status !== 'ACTIVE') await assertPayoutsReady(memberId);
       if (body.action === 'MARK_AVAILABLE' && existing.status === 'ARCHIVED' && (await getSettings()).requireApproval) change.status = 'PENDING';
       return json({ listing: await patchFields(COLLECTIONS.listings, id, { ...change, updatedAt: now }) });
     }
@@ -81,6 +84,7 @@ export const PATCH: APIRoute = async ({ params, request }) => {
     if (isValidCoordinates(coordinates)) Object.assign(edits, approximate(coordinates));
     else if (body.latitude === null || body.longitude === null) Object.assign(edits, { latitude: null, longitude: null });
     // A rejected listing goes back through review once the seller fixes it.
+    if (existing.status === 'REJECTED') await assertPayoutsReady(memberId);
     const resubmit = existing.status === 'REJECTED' ? { status: (await getSettings()).requireApproval ? 'PENDING' : 'ACTIVE', rejectionReason: '' } : {};
     return json({ listing: await patchFields(COLLECTIONS.listings, id, { ...edits, ...resubmit, updatedAt: now }) });
   } catch (error) { return handleError(error); }

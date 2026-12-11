@@ -23,6 +23,10 @@ import auditLogCollection from './audit-log';
 import notificationsCollection from './notifications';
 import listingStatsDailyCollection from './listing-stats-daily';
 import vendorApplicationsCollection from './vendor-applications';
+import paymentSettingsCollection from './payment-settings';
+import stripeAccountsCollection from './stripe-accounts';
+import cartItemsCollection from './cart-items';
+import ordersCollection from './orders';
 
 export default extensions.dataCollections({
   id: 'aab01451-1812-4fee-accf-f57aa3a124b1',
@@ -41,6 +45,10 @@ export default extensions.dataCollections({
     auditLogCollection,
     notificationsCollection,
     listingStatsDailyCollection,
-    vendorApplicationsCollection
+    vendorApplicationsCollection,
+    paymentSettingsCollection,
+    stripeAccountsCollection,
+    cartItemsCollection,
+    ordersCollection
   ],
 });

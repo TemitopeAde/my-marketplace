@@ -4,8 +4,9 @@
  * (and their theme and copy edits) while designing the page. All text, sample content included,
  * is shown in the marketplace language chosen in the dashboard.
  */
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import type { CSSProperties, FC, ReactNode } from 'react';
+import { httpClient } from '@wix/essentials';
 import ui from '../../../lib/marketplace-ui.module.css';
 import { iconPaths, type IconName } from '../../../lib/icons';
 import { formatDate, formatNumber, formatPrice, t, timeAgo, type MessageKey } from '../../../lib/i18n';
@@ -49,7 +50,24 @@ const SAMPLE_ITEMS: { title: MessageKey; price: number; city: string; colors: [s
   { title: 'preview.sample.desk', price: 240, city: 'Brooklyn', colors: ['#a5f3fc', '#06b6d4'], icon: 'chart' },
   { title: 'preview.sample.scooter', price: 35, city: 'Queens', colors: ['#fecaca', '#ef4444'], icon: 'tag' },
 ];
-const SAMPLE_CURRENCY = 'USD';
+
+let currencyRequest: Promise<string> | null = null;
+
+/** The marketplace currency (the admin's choice, else the site's), so sample prices match the live site. */
+function loadMarketplaceCurrency(): Promise<string> {
+  currencyRequest ??= httpClient.fetchWithAuth(new URL('/api/me', import.meta.url).href)
+    .then(async (response) => (response.ok ? ((await response.json()) as { marketplace?: { defaultCurrency?: string } }).marketplace?.defaultCurrency ?? '' : ''))
+    .catch(() => '')
+    .then((code) => { if (!code) currencyRequest = null; return code; });
+  return currencyRequest;
+}
+
+/** Empty until the currency loads (and if the site has none): prices then show as plain amounts. */
+function useMarketplaceCurrency(): string {
+  const [currency, setCurrency] = useState('');
+  useEffect(() => { let live = true; void loadMarketplaceCurrency().then((code) => { if (live) setCurrency(code); }); return () => { live = false; }; }, []);
+  return currency;
+}
 
 const Photo: FC<{ index: number; style?: CSSProperties; className?: string }> = ({ index, style, className }) => {
   const item = SAMPLE_ITEMS[index % SAMPLE_ITEMS.length];
@@ -60,6 +78,9 @@ const Photo: FC<{ index: number; style?: CSSProperties; className?: string }> = 
   );
 };
 
+/** A sample price in the marketplace currency. */
+const SamplePrice: FC<{ price: number }> = ({ price }) => <>{formatPrice(price, useMarketplaceCurrency())}</>;
+
 const Tile: FC<{ index: number; saved?: boolean; badge?: ReactNode }> = ({ index, saved, badge }) => {
   const item = SAMPLE_ITEMS[index % SAMPLE_ITEMS.length];
   return (
@@ -67,7 +88,7 @@ const Tile: FC<{ index: number; saved?: boolean; badge?: ReactNode }> = ({ index
       <span className={ui.tileLink}>
         <span className={ui.tileMedia}><Photo index={index} className={ui.tileImage} />{badge ? <span className={ui.tileBadge}>{badge}</span> : null}</span>
         <span className={ui.tileBody}>
-          <span className={ui.tilePrice}>{formatPrice(item.price, SAMPLE_CURRENCY)}</span>
+          <span className={ui.tilePrice}><SamplePrice price={item.price} /></span>
           <span className={ui.tileTitle}>{t(item.title)}</span>
           <span className={ui.tileMeta}><Icon name="pin" /><span>{item.city} · {t('distance.km', { distance: 2 + index })}</span></span>
         </span>
@@ -145,7 +166,7 @@ export const ListingDetailMock: FC<ThemeProps & { backButton?: string; contactBu
         <div className={`${ui.card} ${ui.padLg} ${ui.stack}`}>
           <div className={ui.stackSm}>
             <h1 className={ui.title}>{t('preview.sample.armchair')}</h1>
-            <p className={ui.price}>{formatPrice(180, SAMPLE_CURRENCY)}</p>
+            <p className={ui.price}><SamplePrice price={180} /></p>
           </div>
           <div className={ui.metaLine}><span><Icon name="clock" />{t('detail.listed', { time: ago(2 * 24 * 60) })}</span><span><Icon name="pin" />Brooklyn, NY</span></div>
           <hr className={ui.divider} />
@@ -213,6 +234,11 @@ const MockField: FC<{ label: string; value: string; muted?: boolean; select?: bo
   <span className={ui.field}>{label}<span className={select ? ui.select : tall ? ui.textarea : ui.input} style={{ display: 'flex', alignItems: tall ? 'flex-start' : 'center', fontWeight: 400, color: muted ? 'var(--mp-muted)' : undefined }}>{value}</span></span>
 );
 
+const SamplePriceField: FC = () => {
+  const currency = useMarketplaceCurrency();
+  return <MockField label={currency ? t('sell.priceWithCurrency', { currency }) : t('sell.price')} value={formatNumber(180)} />;
+};
+
 export const AddListingMock: FC<ThemeProps & { heading?: string; submitButton?: string; cancelButton?: string }> = (props) => (
   <Root theme={props}>
     <div className={ui.narrow}>
@@ -227,7 +253,7 @@ export const AddListingMock: FC<ThemeProps & { heading?: string; submitButton?: 
         <section className={ui.formSection}>
           <div className={ui.formSectionHead}><h2>{t('detail.details')}</h2><span className={ui.hint}>{t('sell.detailsHint')}</span></div>
           <MockField label={t('sell.itemName')} value={t('preview.sample.armchair')} />
-          <div className={ui.formGrid}><MockField label={t('sell.priceWithCurrency', { currency: SAMPLE_CURRENCY })} value={formatNumber(180)} /></div>
+          <div className={ui.formGrid}><SamplePriceField /></div>
           <div className={ui.formGrid}><MockField label={t('sell.category')} value={t('category.home-garden-furniture')} select /><MockField label={t('sell.condition')} value={t('condition.LIKE_NEW')} select /></div>
           <MockField label={t('sell.description')} value={t('sell.descriptionPlaceholder')} muted tall />
         </section>
