@@ -488,6 +488,11 @@ const messages = {
   'dash.toast.stripeDisconnectFailed': "无法断开 Stripe",
   'dash.toast.payoutsRefreshed': "收款状态已更新",
   'dash.toast.payoutsRefreshFailed': "无法刷新收款状态",
+
+  // Refunds and reversed seller payouts
+  'dash.orders.status.REFUNDED': "已退款",
+  'dash.orders.payoutReversed': "已撤回：{amount}",
+  'dash.orders.refundNote': "已在 Stripe 中退款，但卖家仍持有其结算款。如需收回，请在 Stripe 控制台中撤回给该卖家的转账。",
 } satisfies Required<DashboardCatalog>;
 
 export default messages;

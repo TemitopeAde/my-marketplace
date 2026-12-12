@@ -802,6 +802,9 @@ const messages = {
   'orders.payoutFailed': "The payout didn’t go through. Contact the marketplace.",
   'orders.shipTo': "Ship to",
   'orders.shippingTo': "Shipping to",
+
+  // Refunds and reversed seller payouts
+  'orders.payoutReversed': "{amount} was taken back after a refund",
 } satisfies Catalog;
 
 export default messages;

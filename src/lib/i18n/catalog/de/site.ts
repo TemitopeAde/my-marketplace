@@ -795,6 +795,9 @@ const messages: SiteCatalog = {
   'orders.payoutFailed': "Die Auszahlung ist fehlgeschlagen. Wende dich an den Marktplatz.",
   'orders.shipTo': "Versenden an",
   'orders.shippingTo': "Lieferung an",
+
+  // Refunds and reversed seller payouts
+  'orders.payoutReversed': "{amount} wurden nach einer Erstattung zurückgebucht",
 };
 
 export default messages;

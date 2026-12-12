@@ -305,6 +305,9 @@ const messages = {
   'orders.payoutFailed': "பணம் அனுப்புதல் முடியவில்லை. மார்க்கெட்பிளேஸைத் தொடர்புகொள்ளவும்.",
   'orders.shipTo': "அனுப்ப வேண்டிய முகவரி",
   'orders.shippingTo': "டெலிவரி முகவரி",
+
+  // Refunds and reversed seller payouts
+  'orders.payoutReversed': "பணத்தைத் திருப்பியளித்த பின் {amount} திரும்ப எடுக்கப்பட்டது",
 } satisfies SiteCatalog;
 
 export default messages;

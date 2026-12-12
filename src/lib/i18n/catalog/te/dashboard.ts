@@ -488,6 +488,11 @@ const messages = {
   'dash.toast.stripeDisconnectFailed': "Stripe‌ను డిస్‌కనెక్ట్ చేయలేకపోయాం",
   'dash.toast.payoutsRefreshed': "పేఅవుట్ స్థితి అప్‌డేట్ అయింది",
   'dash.toast.payoutsRefreshFailed': "పేఅవుట్ స్థితిని రిఫ్రెష్ చేయలేకపోయాం",
+
+  // Refunds and reversed seller payouts
+  'dash.orders.status.REFUNDED': "రీఫండ్ చేయబడింది",
+  'dash.orders.payoutReversed': "వెనక్కి తీసుకున్నది: {amount}",
+  'dash.orders.refundNote': "Stripe‌లో రీఫండ్ అయింది, కానీ విక్రేతల వద్ద ఇంకా వారి పేఅవుట్‌లు ఉన్నాయి. ఒకదాన్ని వెనక్కి తీసుకోవడానికి, మీ Stripe డాష్‌బోర్డ్‌లో ఆ విక్రేత బదిలీని రివర్స్ చేయండి.",
 } satisfies Required<DashboardCatalog>;
 
 export default messages;

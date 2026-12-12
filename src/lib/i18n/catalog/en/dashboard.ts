@@ -524,6 +524,11 @@ const messages = {
   'dash.toast.stripeDisconnectFailed': "Unable to disconnect Stripe",
   'dash.toast.payoutsRefreshed': "Payout statuses updated",
   'dash.toast.payoutsRefreshFailed': "Unable to refresh payout statuses",
+
+  // Refunds and reversed seller payouts
+  'dash.orders.status.REFUNDED': "Refunded",
+  'dash.orders.payoutReversed': "Reversed: {amount}",
+  'dash.orders.refundNote': "Refunded in Stripe, but sellers still have their payouts. To take one back, reverse that seller’s transfer in your Stripe dashboard.",
 } satisfies Catalog;
 
 export default messages;

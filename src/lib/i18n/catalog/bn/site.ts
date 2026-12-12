@@ -305,6 +305,9 @@ const messages = {
   'orders.payoutFailed': "পেআউট সম্পন্ন হয়নি। মার্কেটপ্লেসের সঙ্গে যোগাযোগ করুন।",
   'orders.shipTo': "যেখানে পাঠাতে হবে",
   'orders.shippingTo': "ডেলিভারির ঠিকানা",
+
+  // Refunds and reversed seller payouts
+  'orders.payoutReversed': "রিফান্ডের পরে {amount} ফেরত নেওয়া হয়েছে",
 } satisfies SiteCatalog;
 
 export default messages;

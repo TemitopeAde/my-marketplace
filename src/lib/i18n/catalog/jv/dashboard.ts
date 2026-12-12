@@ -488,6 +488,11 @@ const messages = {
   'dash.toast.stripeDisconnectFailed': "Ora bisa medhot Stripe",
   'dash.toast.payoutsRefreshed': "Status pambayaran wis dianyari",
   'dash.toast.payoutsRefreshFailed': "Ora bisa nganyari status pambayaran",
+
+  // Refunds and reversed seller payouts
+  'dash.orders.status.REFUNDED': "Dibalekake",
+  'dash.orders.payoutReversed': "Dibatalake: {amount}",
+  'dash.orders.refundNote': "Wis dibalekake ing Stripe, nanging para penjual isih nyekel pembayarane. Kanggo njupuk maneh, batalake transfer menyang penjual kuwi ing dasbor Stripe sampeyan.",
 } satisfies DashboardCatalog;
 
 export default messages;

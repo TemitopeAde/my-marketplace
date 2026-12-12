@@ -488,6 +488,11 @@ const messages = {
   'dash.toast.stripeDisconnectFailed': "Stripe-ஐத் துண்டிக்க முடியவில்லை",
   'dash.toast.payoutsRefreshed': "பணம் பெறும் நிலை புதுப்பிக்கப்பட்டது",
   'dash.toast.payoutsRefreshFailed': "பணம் பெறும் நிலையைப் புதுப்பிக்க முடியவில்லை",
+
+  // Refunds and reversed seller payouts
+  'dash.orders.status.REFUNDED': "பணம் திருப்பித் தரப்பட்டது",
+  'dash.orders.payoutReversed': "திரும்ப எடுக்கப்பட்டது: {amount}",
+  'dash.orders.refundNote': "Stripe-இல் பணம் திருப்பித் தரப்பட்டது, ஆனால் விற்பனையாளர்களிடம் அவர்களின் தொகை இன்னும் உள்ளது. ஒன்றைத் திரும்பப் பெற, உங்கள் Stripe டாஷ்போர்டில் அந்த விற்பனையாளருக்கான பரிமாற்றத்தை ரத்து செய்யவும்.",
 } satisfies Required<DashboardCatalog>;
 
 export default messages;

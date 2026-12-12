@@ -488,6 +488,11 @@ const messages = {
   'dash.toast.stripeDisconnectFailed': "Stripe の接続を解除できませんでした",
   'dash.toast.payoutsRefreshed': "受け取り状況を更新しました",
   'dash.toast.payoutsRefreshFailed': "受け取り状況を更新できませんでした",
+
+  // Refunds and reversed seller payouts
+  'dash.orders.status.REFUNDED': "返金済み",
+  'dash.orders.payoutReversed': "取り消し済み: {amount}",
+  'dash.orders.refundNote': "Stripe で返金されましたが、出品者への支払いはそのままです。取り戻すには、Stripe ダッシュボードでその出品者への送金を取り消してください。",
 } satisfies Required<DashboardCatalog>;
 
 export default messages;

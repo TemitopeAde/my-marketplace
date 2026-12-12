@@ -305,6 +305,9 @@ const messages = {
   'orders.payoutFailed': "पेआउट पूरा नहीं हुआ। मार्केटप्लेस से संपर्क करें।",
   'orders.shipTo': "इस पते पर भेजें",
   'orders.shippingTo': "डिलीवरी का पता",
+
+  // Refunds and reversed seller payouts
+  'orders.payoutReversed': "रिफ़ंड के बाद {amount} वापस ले लिए गए",
 } satisfies SiteCatalog;
 
 export default messages;

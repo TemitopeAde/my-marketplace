@@ -305,6 +305,9 @@ const messages = {
   'orders.payoutFailed': "付款未成功，请联系市场。",
   'orders.shipTo': "寄送至",
   'orders.shippingTo': "收货地址",
+
+  // Refunds and reversed seller payouts
+  'orders.payoutReversed': "因退款已收回 {amount}",
 } satisfies SiteCatalog;
 
 export default messages;

@@ -1,14 +1,14 @@
 import type { APIRoute } from 'astro';
 import Stripe from 'stripe';
 import { applyWebhookEvent, instanceOps, verifyWebhook } from '../../../../lib/stripe-server';
-import { handleCheckoutEvent } from '../../../../lib/commerce-server';
+import { handlePaymentEvent } from '../../../../lib/commerce-server';
 
 const plain = (status: number, text: string) => new Response(text, { status, headers: { 'Content-Type': 'text/plain' } });
 
 /**
  * Stripe webhook for one site, registered automatically when the site owner connects Stripe (see
  * connectPlatform): one endpoint for seller account changes (Connect) and one for Checkout
- * payments, both at this URL. Stripe sends no Wix token, so the site comes from the URL and the
+ * payments (and their refunds), both at this URL. Stripe sends no Wix token, so the site comes from the URL and the
  * app acts on it with its own credentials. The per-site signing secrets are what authenticate the
  * call: anything that doesn't verify is rejected before it changes data.
  */
@@ -35,7 +35,7 @@ export const POST: APIRoute = async ({ params, request }) => {
 
   const { platform, event } = verified;
   try {
-    if (!await handleCheckoutEvent(platform, event, ops)) await applyWebhookEvent(platform, event, ops.db);
+    if (!await handlePaymentEvent(platform, event, ops)) await applyWebhookEvent(platform, event, ops.db);
     return Response.json({ received: true });
   } catch (error) {
     // A non-2xx makes Stripe retry later with backoff. Fulfilment is idempotent, so a retry is safe.

@@ -575,7 +575,8 @@ class MarketplaceAccountWidget extends HTMLElement {
     const payout = order.payout
       ? `<div class="${ui.spread}"><span class="${ui.muted}">${th('orders.payout')}</span>${order.payout.status === 'PAID'
         ? `<span>${th('orders.payoutAmount', { amount: formatPrice(order.payout.amount, order.currency), commission: formatPrice(order.payout.commission, order.currency) })}</span>`
-        : `<span style="color:var(--mp-danger)">${th('orders.payoutFailed')}</span>`}</div>` : '';
+        : `<span style="color:var(--mp-danger)">${th('orders.payoutFailed')}</span>`}</div>${(order.payout.reversed ?? 0) > 0
+        ? `<span style="color:var(--mp-danger);text-align:end">${th('orders.payoutReversed', { amount: formatPrice(order.payout.reversed ?? 0, order.currency) })}</span>` : ''}` : '';
     return `<article class="${ui.card} ${ui.pad} ${ui.stack}">
       <div class="${ui.spread}"><strong style="display:flex;align-items:center;gap:8px">${icon('receipt')} ${th('orders.number', { number: order.number })}</strong><span class="${ui.muted}">${escapeHtml(formatDate(order.paidAt ?? order.createdAt, { dateStyle: 'medium' }))}</span></div>
       ${order.role === 'SELLER' ? `<span class="${ui.muted}">${th('orders.buyer', { name: order.buyerName || t('common.member') })}</span>` : ''}

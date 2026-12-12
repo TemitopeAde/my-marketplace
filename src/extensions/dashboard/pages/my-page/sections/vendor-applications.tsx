@@ -3,8 +3,9 @@ import { CheckIcon, StoreIcon, XIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { formatDate, type AdminVendorApplication, type VendorApplicationStatus } from '../data';
-import { DataTable, Empty, Field, FilterTabs, Panel, Section, StatusBadge, TextArea, TextInput, Toolbar, cellClass, rowClass } from '../ui';
+import { DataTable, Empty, Field, FilterTabs, Panel, PayoutBadge, RefreshPayoutsButton, Section, StatusBadge, TextArea, TextInput, Toolbar, cellClass, rowClass } from '../ui';
 import { t } from '@/lib/i18n';
+import type { PayoutStatus } from '@/lib/stripe';
 
 type Filter = 'ALL' | VendorApplicationStatus;
 type Decision = { application: AdminVendorApplication; status: 'APPROVED' | 'REJECTED'; feedback: string };
@@ -15,11 +16,15 @@ type Props = {
   requireSellerApproval: boolean;
   onReview: (application: AdminVendorApplication, status: 'APPROVED' | 'REJECTED', feedback: string) => Promise<boolean>;
   onOpenSettings: () => void;
+  /** Members' Stripe payout status; null when the marketplace hasn't connected Stripe. */
+  payouts: Map<string, PayoutStatus> | null;
+  refreshingPayouts: boolean;
+  onRefreshPayouts: () => void;
 };
 
 const submitted = (application: AdminVendorApplication) => application.submittedAt ?? application._createdDate;
 
-export function VendorApplicationsSection({ applications, busyId, requireSellerApproval, onReview, onOpenSettings }: Props) {
+export function VendorApplicationsSection({ applications, busyId, requireSellerApproval, onReview, onOpenSettings, payouts, refreshingPayouts, onRefreshPayouts }: Props) {
   const [filter, setFilter] = useState<Filter>('PENDING');
   const [search, setSearch] = useState('');
   const [decision, setDecision] = useState<Decision | null>(null);
@@ -49,7 +54,8 @@ export function VendorApplicationsSection({ applications, busyId, requireSellerA
   }
 
   return (
-    <Section description={t('dash.applications.description')} title={t('dash.nav.applications')}>
+    <Section description={t('dash.applications.description')} title={t('dash.nav.applications')}
+      actions={payouts && counts.APPROVED > 0 ? <RefreshPayoutsButton onRefresh={onRefreshPayouts} refreshing={refreshingPayouts} /> : null}>
       {!requireSellerApproval ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
           <span>{t('dash.applications.approvalOff')}</span>
@@ -71,7 +77,7 @@ export function VendorApplicationsSection({ applications, busyId, requireSellerA
         {visible.length === 0 ? (
           <Empty icon={StoreIcon}>{filter === 'PENDING' ? t('dash.applications.emptyPending') : t('dash.applications.empty')}</Empty>
         ) : (
-          <DataTable headings={[t('dash.applications.applicant'), t('dash.applications.whatTheySell'), t('dash.applications.contact'), t('dash.applications.submitted'), t('dash.field.status'), t('dash.actions')]} minWidth={900}>
+          <DataTable headings={[t('dash.applications.applicant'), t('dash.applications.whatTheySell'), t('dash.applications.contact'), t('dash.applications.submitted'), t('dash.field.status'), ...(payouts ? [t('dash.sellers.payouts')] : []), t('dash.actions')]} minWidth={payouts ? 1020 : 900}>
             {visible.map((application) => {
               const busy = busyId === application._id;
               return (
@@ -94,6 +100,12 @@ export function VendorApplicationsSection({ applications, busyId, requireSellerA
                     <StatusBadge status={application.status} />
                     {application.feedback ? <p className="mt-1 max-w-56 text-xs text-muted-foreground" title={application.feedback}>{t('dash.quoted', { text: application.feedback })}</p> : null}
                   </td>
+                  {payouts ? (
+                    <td className={cellClass}>
+                      {/* Payout setup only opens once a seller is approved. */}
+                      {application.status === 'APPROVED' ? <PayoutBadge status={payouts.get(application.memberId ?? '')} /> : <span className="text-muted-foreground">—</span>}
+                    </td>
+                  ) : null}
                   <td className={cellClass}>
                     <div className="flex gap-1">
                       {application.status !== 'APPROVED' ? <Button disabled={busy} onClick={() => setDecision({ application, status: 'APPROVED', feedback: '' })} size="sm" type="button"><CheckIcon />{t('dash.approve')}</Button> : null}

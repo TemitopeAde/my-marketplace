@@ -488,6 +488,11 @@ const messages = {
   'dash.toast.stripeDisconnectFailed': "Stripe konnte nicht getrennt werden",
   'dash.toast.payoutsRefreshed': "Auszahlungsstatus aktualisiert",
   'dash.toast.payoutsRefreshFailed': "Auszahlungsstatus konnte nicht aktualisiert werden",
+
+  // Refunds and reversed seller payouts
+  'dash.orders.status.REFUNDED': "Erstattet",
+  'dash.orders.payoutReversed': "Zurückgebucht: {amount}",
+  'dash.orders.refundNote': "In Stripe erstattet, aber die Verkäufer haben ihre Auszahlungen noch. Um eine zurückzuholen, buche die Überweisung an diesen Verkäufer in deinem Stripe-Dashboard zurück.",
 } satisfies Required<DashboardCatalog>;
 
 export default messages;

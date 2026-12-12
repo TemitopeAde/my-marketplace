@@ -488,6 +488,11 @@ const messages = {
   'dash.toast.stripeDisconnectFailed': "Не удалось отключить Stripe",
   'dash.toast.payoutsRefreshed': "Статусы выплат обновлены",
   'dash.toast.payoutsRefreshFailed': "Не удалось обновить статусы выплат",
+
+  // Refunds and reversed seller payouts
+  'dash.orders.status.REFUNDED': "Возвращено",
+  'dash.orders.payoutReversed': "Отозвано: {amount}",
+  'dash.orders.refundNote': "Возврат оформлен в Stripe, но выплаты продавцам остались у них. Чтобы вернуть выплату, отмените перевод этому продавцу в панели Stripe.",
 } satisfies Required<DashboardCatalog>;
 
 export default messages;

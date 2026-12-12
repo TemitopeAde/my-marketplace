@@ -795,6 +795,9 @@ const messages: SiteCatalog = {
   'orders.payoutFailed': "ادائیگی مکمل نہیں ہو سکی۔ مارکیٹ پلیس سے رابطہ کریں۔",
   'orders.shipTo': "اس پتے پر بھیجیں",
   'orders.shippingTo': "ترسیل کا پتہ",
+
+  // Refunds and reversed seller payouts
+  'orders.payoutReversed': "رقم واپسی کے بعد {amount} واپس لے لیے گئے",
 };
 
 export default messages;

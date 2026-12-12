@@ -305,6 +305,9 @@ const messages = {
   'orders.payoutFailed': "정산이 완료되지 않았습니다. 마켓플레이스에 문의하세요.",
   'orders.shipTo': "배송지",
   'orders.shippingTo': "배송 주소",
+
+  // Refunds and reversed seller payouts
+  'orders.payoutReversed': "환불로 인해 {amount}이(가) 회수되었습니다",
 } satisfies SiteCatalog;
 
 export default messages;

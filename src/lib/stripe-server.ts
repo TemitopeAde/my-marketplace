@@ -162,8 +162,10 @@ export interface StripePlatform { row: DataItem; summary: StripePlatformSummary;
 
 /** Events from sellers' connected accounts: anything that can change their onboarding status. */
 const CONNECT_EVENTS = ['account.updated', 'capability.updated', 'account.application.deauthorized'] as const;
-/** Events from the owner's own account: Checkout payments (see commerce-server.ts). */
-const PAYMENT_EVENTS = ['checkout.session.completed', 'checkout.session.async_payment_succeeded', 'checkout.session.async_payment_failed', 'checkout.session.expired'] as const;
+/** Events from the owner's own account: Checkout payments, refunds and reversed seller transfers (see commerce-server.ts). */
+const PAYMENT_EVENTS = ['checkout.session.completed', 'checkout.session.async_payment_succeeded', 'checkout.session.async_payment_failed', 'checkout.session.expired', 'charge.refunded', 'charge.refund.updated', 'transfer.reversed'] as const;
+/** Stored with the webhook, so sites registered before an event was added are registered again. */
+const WEBHOOK_EVENTS = [...CONNECT_EVENTS, '|', ...PAYMENT_EVENTS].join(',');
 const KEY_PATTERN = /^(sk|rk)_(test|live)_[A-Za-z0-9]{10,}$/;
 
 export async function platformRow(db: PaymentsDb): Promise<DataItem | null> {
@@ -250,7 +252,7 @@ async function setUpWebhook(stripe: Stripe, url: string | null, instanceId: stri
 /** The payment-settings fields for a webhook setup. */
 async function webhookFields(hook: WebhookSetup): Promise<Record<string, unknown>> {
   return {
-    webhookUrl: hook.url, webhookError: hook.error,
+    webhookUrl: hook.url, webhookEvents: WEBHOOK_EVENTS, webhookError: hook.error,
     webhookEndpointId: hook.connectId, encryptedWebhookSecret: hook.connectSecret ? await encryptSecret(hook.connectSecret) : '',
     paymentsWebhookEndpointId: hook.paymentsId, encryptedPaymentsWebhookSecret: hook.paymentsSecret ? await encryptSecret(hook.paymentsSecret) : '',
   };
@@ -303,15 +305,16 @@ export async function connectPlatform(secretKey: string, webhookUrl: string | nu
 }
 
 /**
- * Keeps the registered webhook pointing at this app. The URL comes from the address the request
- * reached, which can change when a new app version is released, so routes the owner or sellers
- * use call this and the endpoint is re-registered on the first visit after a change.
+ * Keeps the registered webhook pointing at this app and listening for the events it handles. The
+ * URL comes from the address the request reached, which can change when a new app version is
+ * released, and a new version can handle more events, so routes the owner or sellers use call this
+ * and the endpoints are re-registered on the first visit after a change.
  */
 export async function ensureWebhook(webhookUrl: string | null, instanceId: string, db: PaymentsDb = contextDb): Promise<void> {
   if (!webhookUrl) return;
   const row = await platformRow(db);
-  if (!row?.encryptedSecretKey || row.webhookUrl === webhookUrl) return;
-  console.info('[stripe] Registering the Connect webhook at', webhookUrl);
+  if (!row?.encryptedSecretKey || (row.webhookUrl === webhookUrl && row.webhookEvents === WEBHOOK_EVENTS)) return;
+  console.info('[stripe] Registering the Stripe webhooks at', webhookUrl);
   const platform = await platformFrom(row);
   await removeWebhook(row);
   const hook = await setUpWebhook(platform.stripe, webhookUrl, instanceId);

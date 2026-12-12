@@ -438,6 +438,7 @@ export default function DashboardPage() {
           <VendorApplicationsSection
             applications={data.applications} busyId={busyId} onOpenSettings={() => navigate('settings')}
             onReview={reviewApplication} requireSellerApproval={data.settings?.requireSellerApproval !== false}
+            onRefreshPayouts={() => void refreshPayouts()} payouts={payouts} refreshingPayouts={refreshingPayouts}
           />
         );
       case 'sellers':

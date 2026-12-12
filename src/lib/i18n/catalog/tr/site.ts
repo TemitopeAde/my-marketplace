@@ -795,6 +795,9 @@ const messages: SiteCatalog = {
   'orders.payoutFailed': "Ödeme gerçekleşmedi. Pazar yeriyle iletişime geçin.",
   'orders.shipTo': "Gönderim adresi",
   'orders.shippingTo': "Teslimat adresi",
+
+  // Refunds and reversed seller payouts
+  'orders.payoutReversed': "İade sonrasında {amount} geri alındı",
 };
 
 export default messages;

@@ -1,11 +1,9 @@
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { COLLECTIONS, formatDate, type AdminListing, type AdminProfile, type AdminReview } from '../data';
-import { ConfirmButton, Select, SortOrderButton, TableSkeleton, Toolbar, DataTable, Empty, FilterTabs, Panel, Section, StatusBadge, TablePager, TextInput, cellClass, rowClass, useServerTable } from '../ui';
+import { ConfirmButton, Select, SortOrderButton, TableSkeleton, Toolbar, DataTable, Empty, FilterTabs, Panel, PayoutBadge, RefreshPayoutsButton, Section, TablePager, TextInput, cellClass, rowClass, useServerTable } from '../ui';
 import { formatNumber, t } from '@/lib/i18n';
 import type { PayoutStatus } from '@/lib/stripe';
-import { RefreshCwIcon } from 'lucide-react';
-import { cn } from '@/lib/utils';
 
 type Tab = 'sellers' | 'reviews';
 
@@ -77,7 +75,7 @@ export function SellersSection({ profiles, reviews, listings, busyId, onDeleteRe
 
   return (
     <Section description={t('dash.sellers.description')} title={t('dash.nav.sellers')}
-      actions={payouts && tab === 'sellers' ? <Button disabled={refreshingPayouts} onClick={onRefreshPayouts} type="button" variant="outline"><RefreshCwIcon className={cn(refreshingPayouts && 'animate-spin')} />{t('dash.sellers.refreshPayouts')}</Button> : null}>
+      actions={payouts && tab === 'sellers' ? <RefreshPayoutsButton onRefresh={onRefreshPayouts} refreshing={refreshingPayouts} /> : null}>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <FilterTabs onChange={(next) => { setTab(next); setSearchField(next === 'sellers' ? 'displayName' : 'reviewerName'); setSortBy('_createdDate'); setPage(0); }} options={[{ value: 'sellers' as Tab, label: t('dash.overview.sellers'), count: sellers.length }, { value: 'reviews' as Tab, label: t('seller.reviews'), count: reviews.length }]} value={tab} />
         <Toolbar><TextInput aria-label={t('common.search')} className="sm:w-64" onChange={(event) => { setSearch(event.target.value); setPage(0); }} placeholder={tab === 'sellers' ? t('dash.sellers.search') : t('dash.sellers.searchReviews')} type="search" value={search} /><Select aria-label={t('dash.searchField')} className="w-auto" onValueChange={(value) => { setSearchField(value); setPage(0); }} options={tab === 'sellers' ? [{ value: 'displayName', label: t('dash.categories.name') }, { value: 'city', label: t('dash.field.city') }] : [{ value: 'reviewerName', label: t('dash.sellers.reviewer') }, { value: 'comment', label: t('dash.sellers.comment') }]} value={searchField} /><Select aria-label={t('dash.sortResultsBy')} className="w-auto" onValueChange={(value) => { setSortBy(value); setPage(0); }} options={tab === 'sellers' ? [{ value: '_createdDate', label: t('seller.memberSince') }, { value: 'displayName', label: t('dash.categories.name') }, { value: 'city', label: t('dash.field.city') }] : [{ value: '_createdDate', label: t('dash.field.date') }, { value: 'rating', label: t('seller.rating') }]} value={sortBy} /><SortOrderButton ascLabel={t('dash.filters.ascending')} descLabel={t('dash.filters.descending')} onToggle={() => { setSortOrder(sortOrder === 'ASC' ? 'DESC' : 'ASC'); setPage(0); }} order={sortOrder} /></Toolbar>
@@ -96,7 +94,7 @@ export function SellersSection({ profiles, reviews, listings, busyId, onDeleteRe
                   <td className={cellClass}>{formatNumber(seller.sold)}</td>
                   <td className={cellClass}>{seller.rating === null ? <span className="text-muted-foreground">{t('dash.sellers.noReviews')}</span> : <span title={t('dash.sellers.ratingTitle', { rating: oneDecimal(seller.rating), reviews: t('seller.ratingCount', { count: seller.reviews }) })}>{oneDecimal(seller.rating)} <span className="text-amber-500">{stars(seller.rating)}</span> <span className="text-xs text-muted-foreground">({formatNumber(seller.reviews)})</span></span>}</td>
                   <td className={`${cellClass} text-muted-foreground`}>{formatDate(seller.since)}</td>
-                  {payouts ? <td className={cellClass}><StatusBadge label={t(`payouts.status.${payouts.get(seller.id) ?? 'NOT_STARTED'}`)} status={payouts.get(seller.id) ?? 'NOT_STARTED'} /></td> : null}
+                  {payouts ? <td className={cellClass}><PayoutBadge status={payouts.get(seller.id)} /></td> : null}
                   <td className={cellClass}>{seller.profile?.suspended ? <span className="font-medium text-destructive">{t('dash.sellers.suspended')}</span> : <span className="text-muted-foreground">{t('status.ACTIVE')}</span>}</td>
                   <td className={cellClass}><div className="flex gap-1">{seller.listings > 0 ? <Button onClick={() => onViewSellerListings(seller.name)} size="sm" type="button" variant="ghost">{t('dash.sellers.viewListings')}</Button> : null}{seller.profile?.suspended ? <Button disabled={busyId === seller.profile._id} onClick={() => onToggleSuspended(seller.profile!, false)} size="sm" type="button" variant="outline">{t('dash.sellers.reinstate')}</Button> : seller.profile ? <ConfirmButton disabled={busyId === seller.profile._id} label={t('dash.sellers.suspend')} confirmLabel={t('dash.sellers.suspendSeller')} title={t('dash.sellers.suspendTitle')} description={t('dash.sellers.suspendDescription')} variant="outline" onConfirm={() => onToggleSuspended(seller.profile!, true)} /> : null}</div></td>
                 </tr>

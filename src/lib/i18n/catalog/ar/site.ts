@@ -872,6 +872,9 @@ const messages: SiteCatalog = {
   'orders.payoutFailed': "لم يكتمل تحويل الأرباح. تواصل مع السوق.",
   'orders.shipTo': "الشحن إلى",
   'orders.shippingTo': "عنوان الشحن",
+
+  // Refunds and reversed seller payouts
+  'orders.payoutReversed': "تم استرداد {amount} من أرباحك بعد إرجاع المبلغ للمشتري",
 };
 
 export default messages;

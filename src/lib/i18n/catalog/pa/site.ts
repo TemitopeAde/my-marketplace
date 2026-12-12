@@ -305,6 +305,9 @@ const messages = {
   'orders.payoutFailed': "ਪੇਆਊਟ ਪੂਰਾ ਨਹੀਂ ਹੋਇਆ। ਮਾਰਕੀਟਪਲੇਸ ਨਾਲ ਸੰਪਰਕ ਕਰੋ।",
   'orders.shipTo': "ਇੱਥੇ ਭੇਜੋ",
   'orders.shippingTo': "ਡਿਲੀਵਰੀ ਦਾ ਪਤਾ",
+
+  // Refunds and reversed seller payouts
+  'orders.payoutReversed': "ਰਿਫ਼ੰਡ ਤੋਂ ਬਾਅਦ {amount} ਵਾਪਸ ਲੈ ਲਏ ਗਏ",
 } satisfies SiteCatalog;
 
 export default messages;

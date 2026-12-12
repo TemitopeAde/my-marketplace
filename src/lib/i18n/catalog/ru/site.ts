@@ -850,6 +850,9 @@ const messages: SiteCatalog = {
   'orders.payoutFailed': "Выплата не прошла. Свяжитесь с площадкой.",
   'orders.shipTo': "Отправить по адресу",
   'orders.shippingTo': "Адрес доставки",
+
+  // Refunds and reversed seller payouts
+  'orders.payoutReversed': "{amount} списано обратно после возврата",
 };
 
 export default messages;

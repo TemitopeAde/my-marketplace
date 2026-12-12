@@ -488,6 +488,11 @@ const messages = {
   'dash.toast.stripeDisconnectFailed': "Không thể ngắt kết nối Stripe",
   'dash.toast.payoutsRefreshed': "Đã cập nhật trạng thái nhận tiền",
   'dash.toast.payoutsRefreshFailed': "Không thể làm mới trạng thái nhận tiền",
+
+  // Refunds and reversed seller payouts
+  'dash.orders.status.REFUNDED': "Đã hoàn tiền",
+  'dash.orders.payoutReversed': "Đã thu hồi: {amount}",
+  'dash.orders.refundNote': "Đã hoàn tiền trên Stripe, nhưng người bán vẫn giữ khoản chi trả của họ. Để thu hồi, hãy hủy khoản chuyển cho người bán đó trong bảng điều khiển Stripe.",
 } satisfies Required<DashboardCatalog>;
 
 export default messages;

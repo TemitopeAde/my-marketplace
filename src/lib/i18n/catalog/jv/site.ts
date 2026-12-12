@@ -754,6 +754,9 @@ const messages = {
   'orders.payoutFailed': "Pambayaran gagal. Hubungi marketplace.",
   'orders.shipTo': "Kirim menyang",
   'orders.shippingTo': "Dikirim menyang",
+
+  // Refunds and reversed seller payouts
+  'orders.payoutReversed': "{amount} dijupuk maneh sawise mbalekake dhuwit",
 } satisfies SiteCatalog;
 
 export default messages;

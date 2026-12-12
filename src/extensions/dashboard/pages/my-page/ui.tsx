@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
-import { ArrowDownIcon, ArrowUpIcon, ArrowUpDownIcon, ChevronLeftIcon, ChevronRightIcon, InboxIcon, type LucideProps } from 'lucide-react';
+import { ArrowDownIcon, ArrowUpIcon, ArrowUpDownIcon, ChevronLeftIcon, ChevronRightIcon, InboxIcon, RefreshCwIcon, type LucideProps } from 'lucide-react';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
@@ -15,6 +15,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { createDescriptionEditor, DESCRIPTION_TOOLS } from '@/lib/description-editor';
 import { formatNumber, isMessageKey, t } from '@/lib/i18n';
+import type { PayoutStatus } from '@/lib/stripe';
 import { queryAdminTable, type Item, type TableQuery } from './data';
 
 export type Icon = ComponentType<LucideProps>;
@@ -170,6 +171,7 @@ const statusTone: Record<string, { pill: string; dot: string }> = {
   PAID: { pill: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20', dot: 'bg-emerald-500' },
   EXPIRED: { pill: 'bg-zinc-100 text-zinc-600 ring-zinc-500/20', dot: 'bg-zinc-400' },
   FAILED: { pill: 'bg-rose-50 text-rose-700 ring-rose-600/20', dot: 'bg-rose-500' },
+  REFUNDED: { pill: 'bg-violet-50 text-violet-700 ring-violet-600/20', dot: 'bg-violet-500' },
   // Seller payouts (Stripe)
   NOT_STARTED: { pill: 'bg-zinc-50 text-zinc-600 ring-zinc-500/20', dot: 'bg-zinc-300' },
   ONBOARDING: { pill: 'bg-amber-50 text-amber-700 ring-amber-600/20', dot: 'bg-amber-500' },
@@ -187,6 +189,21 @@ export function StatusBadge({ status, label: customLabel }: { status?: string; l
     <Badge className={cn('h-6 gap-1.5 rounded-full px-2.5 ring-1 ring-inset', tone.pill)} variant="secondary">
       <span className={cn('size-1.5 rounded-full', tone.dot)} />{label}
     </Badge>
+  );
+}
+
+/** A member's Stripe payout status; members who never started onboarding show as "Not set up". */
+export function PayoutBadge({ status }: { status?: PayoutStatus }) {
+  const value = status ?? 'NOT_STARTED';
+  return <StatusBadge label={t(`payouts.status.${value}`)} status={value} />;
+}
+
+/** Re-checks with Stripe the sellers whose payouts aren't active yet. */
+export function RefreshPayoutsButton({ refreshing, onRefresh }: { refreshing: boolean; onRefresh: () => void }) {
+  return (
+    <Button disabled={refreshing} onClick={onRefresh} type="button" variant="outline">
+      <RefreshCwIcon className={cn(refreshing && 'animate-spin')} />{t('dash.sellers.refreshPayouts')}
+    </Button>
   );
 }
 

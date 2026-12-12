@@ -488,6 +488,11 @@ const messages = {
   'dash.toast.stripeDisconnectFailed': "Stripe منقطع نہیں ہو سکا",
   'dash.toast.payoutsRefreshed': "ادائیگی کے اسٹیٹس اپ ڈیٹ ہو گئے",
   'dash.toast.payoutsRefreshFailed': "ادائیگی کے اسٹیٹس تازہ نہیں ہو سکے",
+
+  // Refunds and reversed seller payouts
+  'dash.orders.status.REFUNDED': "رقم واپس",
+  'dash.orders.payoutReversed': "واپس لیا گیا: {amount}",
+  'dash.orders.refundNote': "Stripe میں رقم واپس کر دی گئی، لیکن فروخت کنندگان کے پاس ان کی ادائیگیاں اب بھی ہیں۔ کوئی ادائیگی واپس لینے کے لیے اپنے Stripe ڈیش بورڈ میں اس فروخت کنندہ کی منتقلی واپس کریں۔",
 } satisfies Required<DashboardCatalog>;
 
 export default messages;

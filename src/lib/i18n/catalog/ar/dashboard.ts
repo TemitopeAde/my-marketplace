@@ -520,6 +520,11 @@ const messages = {
   'dash.toast.stripeDisconnectFailed': "تعذّر فصل Stripe",
   'dash.toast.payoutsRefreshed': "تم تحديث حالات الأرباح",
   'dash.toast.payoutsRefreshFailed': "تعذّر تحديث حالات الأرباح",
+
+  // Refunds and reversed seller payouts
+  'dash.orders.status.REFUNDED': "مُسترد",
+  'dash.orders.payoutReversed': "تم عكسه: {amount}",
+  'dash.orders.refundNote': "تم رد المبلغ في Stripe، لكن البائعين ما زالوا يحتفظون بمدفوعاتهم. لاسترداد أي منها، اعكس تحويل ذلك البائع من لوحة تحكم Stripe.",
 } satisfies DashboardCatalog;
 
 export default messages;

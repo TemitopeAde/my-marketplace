@@ -247,6 +247,9 @@ const messages = {
   'orders.payoutFailed': "पेआउट पूर्ण झाला नाही. मार्केटप्लेसशी संपर्क साधा.",
   'orders.shipTo': "इथे पाठवा",
   'orders.shippingTo': "डिलिव्हरीचा पत्ता",
+
+  // Refunds and reversed seller payouts
+  'orders.payoutReversed': "परताव्यानंतर {amount} परत घेतले",
 } satisfies SiteCatalog;
 
 export default messages;

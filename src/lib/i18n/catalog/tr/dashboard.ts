@@ -488,6 +488,11 @@ const messages = {
   'dash.toast.stripeDisconnectFailed': "Stripe bağlantısı kesilemedi",
   'dash.toast.payoutsRefreshed': "Ödeme durumları güncellendi",
   'dash.toast.payoutsRefreshFailed': "Ödeme durumları yenilenemedi",
+
+  // Refunds and reversed seller payouts
+  'dash.orders.status.REFUNDED': "İade edildi",
+  'dash.orders.payoutReversed': "Geri alındı: {amount}",
+  'dash.orders.refundNote': "Stripe’ta iade edildi ancak satıcılar ödemelerini hâlâ elinde tutuyor. Birini geri almak için Stripe panonuzda o satıcıya yapılan transferi geri alın.",
 } satisfies Required<DashboardCatalog>;
 
 export default messages;

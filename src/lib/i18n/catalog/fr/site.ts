@@ -795,6 +795,9 @@ const messages: SiteCatalog = {
   'orders.payoutFailed': "Le versement n’a pas abouti. Contactez le marketplace.",
   'orders.shipTo': "Expédier à",
   'orders.shippingTo': "Livraison à",
+
+  // Refunds and reversed seller payouts
+  'orders.payoutReversed': "{amount} ont été repris après un remboursement",
 };
 
 export default messages;

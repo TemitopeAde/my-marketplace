@@ -488,6 +488,11 @@ const messages = {
   'dash.toast.stripeDisconnectFailed': "Stripe 연결을 해제할 수 없습니다",
   'dash.toast.payoutsRefreshed': "정산 상태가 업데이트되었습니다",
   'dash.toast.payoutsRefreshFailed': "정산 상태를 새로고침할 수 없습니다",
+
+  // Refunds and reversed seller payouts
+  'dash.orders.status.REFUNDED': "환불됨",
+  'dash.orders.payoutReversed': "회수됨: {amount}",
+  'dash.orders.refundNote': "Stripe에서 환불되었지만 판매자는 정산금을 그대로 가지고 있습니다. 회수하려면 Stripe 대시보드에서 해당 판매자의 이체를 취소하세요.",
 } satisfies Required<DashboardCatalog>;
 
 export default messages;

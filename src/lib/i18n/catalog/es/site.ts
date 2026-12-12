@@ -754,6 +754,9 @@ const messages = {
   'orders.payoutFailed': "El cobro no se pudo completar. Contacta con el marketplace.",
   'orders.shipTo': "Enviar a",
   'orders.shippingTo': "Envío a",
+
+  // Refunds and reversed seller payouts
+  'orders.payoutReversed': "Se retiraron {amount} tras un reembolso",
 } satisfies SiteCatalog;
 
 export default messages;

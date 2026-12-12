@@ -6,6 +6,9 @@
  * Listings are one-of-a-kind, so an item is held for the buyer while they pay (reservedBy/Until).
  * If two payments still race for the same item, the later buyer is refunded for it.
  *
+ * Refunds the owner makes in their Stripe dashboard reach the order through the webhook; sellers
+ * keep their payouts unless the owner also reverses the transfers, which the order then records.
+ *
  * Amounts are kept in each listing's own currency, in major units (as prices are entered), and
  * converted to Stripe's minor units with the currency's own decimal places. No currency is assumed.
  */
@@ -325,7 +328,7 @@ async function fulfillCheckout(platform: StripePlatform, sessionId: string, ops:
   if (session.payment_status === 'unpaid') return; // A delayed payment method: async_payment_succeeded follows.
   const orderId = session.client_reference_id || session.metadata?.orderId || '';
   const order = (await db.find(COLLECTIONS.orders, { _id: orderId }))[0];
-  if (!order || order.status === 'PAID') return;
+  if (!order || order.status === 'PAID' || order.status === 'REFUNDED') return;
 
   const currency = String(order.currency), now = new Date();
   const intent = session.payment_intent && typeof session.payment_intent === 'object' ? session.payment_intent : null;
@@ -344,14 +347,16 @@ async function fulfillCheckout(platform: StripePlatform, sessionId: string, ops:
     }
     await db.set(COLLECTIONS.listings, listing._id, { status: 'SOLD', soldAt: now, salePending: false, soldOrderId: order._id, reservedBy: '', reservedFor: '', reservedUntil: null, updatedAt: now });
   }
+  let refundedAll = false;
   if (refundMinor > 0 && intent) {
-    await platform.stripe.refunds.create({ payment_intent: intent.id, amount: refundMinor, metadata: { orderId: order._id, reason: 'item_no_longer_available' } }, { idempotencyKey: `wix-mkt-refund-${order._id}` })
-      .catch((error) => console.error('[checkout] Refund for unavailable items failed', order._id, error));
+    const refund = await platform.stripe.refunds.create({ payment_intent: intent.id, amount: refundMinor, metadata: { orderId: order._id, reason: 'item_no_longer_available' } }, { idempotencyKey: `wix-mkt-refund-${order._id}` })
+      .catch((error) => { console.error('[checkout] Refund for unavailable items failed', order._id, error); return null; });
+    refundedAll = Boolean(refund) && refundMinor >= (session.amount_total ?? Infinity);
   }
 
   const payouts = await paySellers(platform, order._id, currency, items, chargeId);
   await db.set(COLLECTIONS.orders, order._id, {
-    status: 'PAID' satisfies OrderStatus, paidAt: now, paymentIntentId: intent?.id ?? '', chargeId, items, payouts,
+    status: (refundedAll ? 'REFUNDED' : 'PAID') satisfies OrderStatus, paidAt: now, paymentIntentId: intent?.id ?? '', chargeId, items, payouts,
     shippingAddress: shippingAddressOf(session), refundedTotal: fromMinorUnits(refundMinor, currency),
     commissionTotal: sumMoney(items.filter((item) => !item.refunded).map((item) => item.commission), currency),
   });
@@ -363,9 +368,56 @@ async function fulfillCheckout(platform: StripePlatform, sessionId: string, ops:
   await notifySellers(ops, items);
 }
 
-/** Handles a Checkout event from the webhook. Returns false for events it doesn't handle. */
-export async function handleCheckoutEvent(platform: StripePlatform, event: Stripe.Event, ops: AppOps): Promise<boolean> {
+/** The order a payment or transfer belongs to: checkout makes the order ID their transfer group. */
+async function findOrder(db: PaymentsDb, orderId: string | null | undefined, fallback: Record<string, unknown> | null): Promise<DataItem | null> {
+  const byId = orderId ? (await db.find(COLLECTIONS.orders, { _id: orderId }))[0] : undefined;
+  return byId ?? (fallback ? (await db.find(COLLECTIONS.orders, fallback))[0] ?? null : null);
+}
+
+/**
+ * Records on the order what has been refunded of its payment, whether the owner refunded it in
+ * their Stripe dashboard or the app did. Reads the charge again rather than trusting the event,
+ * since events can arrive out of order: a refund that later fails puts the order back to PAID.
+ */
+async function recordRefunds(platform: StripePlatform, chargeId: string, db: PaymentsDb): Promise<void> {
+  const charge = await platform.stripe.charges.retrieve(chargeId);
+  const order = await findOrder(db, charge.transfer_group, { chargeId: charge.id });
+  // An order still being settled records its own refunds (fulfillCheckout).
+  if (!order || (order.status !== 'PAID' && order.status !== 'REFUNDED')) return;
+  await db.set(COLLECTIONS.orders, order._id, {
+    status: (charge.refunded ? 'REFUNDED' : 'PAID') satisfies OrderStatus,
+    refundedTotal: fromMinorUnits(charge.amount_refunded, String(order.currency)),
+  });
+}
+
+/** Records transfers the owner reversed in Stripe (taking a seller's payout back) on the order's payouts. */
+async function recordReversals(platform: StripePlatform, transfer: Stripe.Transfer, db: PaymentsDb): Promise<void> {
+  const order = await findOrder(db, transfer.transfer_group || transfer.metadata?.orderId, null);
+  if (!order) return;
+  // Every transfer of the order, read fresh, so events handled out of order still leave it right.
+  const reversed = new Map<string, number>();
+  for await (const each of platform.stripe.transfers.list({ transfer_group: order._id, limit: 100 })) reversed.set(each.id, each.amount_reversed);
+  const currency = String(order.currency);
+  const payouts = ((order.payouts as OrderPayout[] | undefined) ?? []).map((payout) => (reversed.has(payout.transferId)
+    ? { ...payout, reversed: fromMinorUnits(reversed.get(payout.transferId) ?? 0, currency) } : payout));
+  await db.set(COLLECTIONS.orders, order._id, { payouts });
+}
+
+/** Handles a payment event from the webhook (checkout, refunds, reversed transfers). False for events it doesn't handle. */
+export async function handlePaymentEvent(platform: StripePlatform, event: Stripe.Event, ops: AppOps): Promise<boolean> {
   switch (event.type) {
+    case 'charge.refunded':
+      if (event.livemode === platform.summary.livemode) await recordRefunds(platform, event.data.object.id, ops.db);
+      return true;
+    case 'charge.refund.updated': {
+      const { charge } = event.data.object;
+      const chargeId = typeof charge === 'string' ? charge : charge?.id;
+      if (chargeId && event.livemode === platform.summary.livemode) await recordRefunds(platform, chargeId, ops.db);
+      return true;
+    }
+    case 'transfer.reversed':
+      if (event.livemode === platform.summary.livemode) await recordReversals(platform, event.data.object, ops.db);
+      return true;
     case 'checkout.session.completed':
     case 'checkout.session.async_payment_succeeded':
       await fulfillCheckout(platform, event.data.object.id, ops);
@@ -402,23 +454,28 @@ export async function syncOrder(buyerId: string, orderId: string): Promise<void>
 function toView(order: DataItem, memberId: string, role: 'BUYER' | 'SELLER'): OrderView {
   const currency = String(order.currency ?? '');
   const all = (order.items as OrderItem[] | undefined) ?? [];
-  const items = role === 'SELLER' ? all.filter((item) => item.sellerId === memberId) : all;
-  const counted = items.filter((item) => !item.refunded);
-  const subtotal = sumMoney(counted.map((item) => item.price), currency), shipping = sumMoney(counted.map((item) => item.shippingFee), currency);
+  // A fully refunded order refunded every item.
+  const refundedAll = order.status === 'REFUNDED';
+  const items = (role === 'SELLER' ? all.filter((item) => item.sellerId === memberId) : all).map((item) => (refundedAll ? { ...item, refunded: true } : item));
+  const subtotal = sumMoney(items.map((item) => item.price), currency), shipping = sumMoney(items.map((item) => item.shippingFee), currency);
+  const itemRefunds = sumMoney(items.filter((item) => item.refunded).map((item) => item.price + item.shippingFee), currency);
   const ships = items.some((item) => item.delivery === 'SHIPPING');
   return {
     _id: order._id, number: String(order.number ?? ''), status: order.status as OrderStatus, role, currency, subtotal, shipping,
     total: sumMoney([subtotal, shipping], currency),
-    refunded: sumMoney(items.filter((item) => item.refunded).map((item) => item.price + item.shippingFee), currency),
+    // The buyer sees every refund of their payment, including partial ones made in Stripe. Those
+    // aren't tied to items, so a seller sees only their refunded items.
+    refunded: role === 'BUYER' ? Math.max(toAmount(order.refundedTotal), itemRefunds) : itemRefunds,
     items, buyerName: String(order.buyerName ?? ''), createdAt: toIso(order.createdAt), paidAt: toIso(order.paidAt),
     shippingAddress: ships ? (order.shippingAddress as ShippingAddress | null) ?? null : null,
     payout: role === 'SELLER' ? ((order.payouts as OrderPayout[] | undefined) ?? []).find((payout) => payout.sellerId === memberId) ?? null : null,
   };
 }
 
-/** The member's paid orders: what they bought, or what they sold. Newest first. */
+/** The member's paid (or since refunded) orders: what they bought, or what they sold. Newest first. */
 export async function listOrders(memberId: string, role: 'BUYER' | 'SELLER'): Promise<OrderView[]> {
-  const filter = role === 'BUYER' ? { buyerId: memberId, status: 'PAID' } : { sellerIds: { $hasSome: [memberId] }, status: 'PAID' };
+  const status = { $in: ['PAID', 'REFUNDED'] satisfies OrderStatus[] };
+  const filter = role === 'BUYER' ? { buyerId: memberId, status } : { sellerIds: { $hasSome: [memberId] }, status };
   const result = await elevatedQuery(COLLECTIONS.orders, { filter, sort: [{ fieldName: 'paidAt', order: 'DESC' }], paging: { limit: 50 } });
   return (result.items as DataItem[]).map((order) => toView(order, memberId, role));
 }

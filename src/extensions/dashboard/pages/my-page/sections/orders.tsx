@@ -1,14 +1,26 @@
 import { Fragment, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import type { OrderStatus } from '@/lib/commerce';
+import { sumMoney, toMinorUnits, type OrderStatus } from '@/lib/commerce';
 import { formatNumber, getLocale, t } from '@/lib/i18n';
 import { COLLECTIONS, formatDate, formatPrice, type AdminOrder } from '../data';
 import { DataTable, Empty, FilterTabs, Panel, Section, SortOrderButton, StatusBadge, TablePager, TableSkeleton, TextInput, Toolbar, cellClass, rowClass, useServerTable } from '../ui';
 
 type Filter = OrderStatus | 'ALL';
-const FILTERS: Filter[] = ['PAID', 'PENDING', 'EXPIRED', 'FAILED', 'ALL'];
+const FILTERS: Filter[] = ['PAID', 'REFUNDED', 'PENDING', 'EXPIRED', 'FAILED', 'ALL'];
 
 const money = (order: AdminOrder, amount?: number) => formatPrice({ price: amount ?? 0, currency: order.currency });
+/**
+ * Refunded in Stripe beyond the items the app refunded itself (those were never paid out), while a
+ * seller still has their payout: the owner may want to reverse those transfers.
+ */
+function sellersKeepRefund(order: AdminOrder): boolean {
+  const currency = order.currency ?? '';
+  const items = order.items ?? [];
+  const appRefunds = sumMoney(items.filter((item) => item.refunded).map((item) => item.price + item.shippingFee), currency);
+  const refundedInStripe = order.status === 'REFUNDED' || toMinorUnits(order.refundedTotal ?? 0, currency) > toMinorUnits(appRefunds, currency);
+  return refundedInStripe && (order.payouts ?? []).some((payout) => payout.status === 'PAID' && payout.transferId && (payout.reversed ?? 0) < payout.amount);
+}
+
 const countryName = (code: string) => {
   try { return new Intl.DisplayNames([getLocale()], { type: 'region' }).of(code) ?? code; } catch { return code; }
 };
@@ -50,8 +62,10 @@ export function OrdersSection({ stripeConnected }: { stripeConnected: boolean })
               {payout.status === 'FAILED'
                 ? <p className="text-xs text-destructive" title={payout.error}>{t('dash.orders.payoutFailed')}</p>
                 : <p className="font-mono text-xs text-muted-foreground">{payout.transferId}</p>}
+              {(payout.reversed ?? 0) > 0 ? <p className="text-xs text-rose-700">{t('dash.orders.payoutReversed', { amount: money(order, payout.reversed) })}</p> : null}
             </div>
           ))}
+          {sellersKeepRefund(order) ? <p className="rounded-md bg-amber-50 p-2 text-xs text-amber-900">{t('dash.orders.refundNote')}</p> : null}
         </div>
         <div className="space-y-2">
           <p className="font-medium">{t('dash.orders.buyer')}</p>

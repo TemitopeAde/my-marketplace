@@ -305,6 +305,9 @@ const messages = {
   'orders.payoutFailed': "Chuyển tiền không thành công. Hãy liên hệ với sàn.",
   'orders.shipTo': "Giao đến",
   'orders.shippingTo': "Địa chỉ giao hàng",
+
+  // Refunds and reversed seller payouts
+  'orders.payoutReversed': "{amount} đã bị thu hồi sau khi hoàn tiền",
 } satisfies SiteCatalog;
 
 export default messages;

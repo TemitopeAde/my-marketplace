@@ -305,6 +305,9 @@ const messages = {
   'orders.payoutFailed': "O repasse não foi concluído. Fale com o marketplace.",
   'orders.shipTo': "Enviar para",
   'orders.shippingTo': "Entrega em",
+
+  // Refunds and reversed seller payouts
+  'orders.payoutReversed': "{amount} foram retirados após um reembolso",
 } satisfies SiteCatalog;
 
 export default messages;

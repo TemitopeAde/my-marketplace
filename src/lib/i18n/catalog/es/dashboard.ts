@@ -488,6 +488,11 @@ const messages = {
   'dash.toast.stripeDisconnectFailed': "No se pudo desconectar Stripe",
   'dash.toast.payoutsRefreshed': "Estados de cobro actualizados",
   'dash.toast.payoutsRefreshFailed': "No se pudieron actualizar los estados de cobro",
+
+  // Refunds and reversed seller payouts
+  'dash.orders.status.REFUNDED': "Reembolsado",
+  'dash.orders.payoutReversed': "Revertido: {amount}",
+  'dash.orders.refundNote': "Reembolsado en Stripe, pero los vendedores conservan sus pagos. Para recuperar uno, revierte la transferencia de ese vendedor en tu panel de Stripe.",
 } satisfies DashboardCatalog;
 
 export default messages;

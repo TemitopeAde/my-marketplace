@@ -305,6 +305,9 @@ const messages = {
   'orders.payoutFailed': "送金が完了しませんでした。マーケットプレイスにお問い合わせください。",
   'orders.shipTo': "発送先",
   'orders.shippingTo': "お届け先",
+
+  // Refunds and reversed seller payouts
+  'orders.payoutReversed': "返金に伴い {amount} が差し戻されました",
 } satisfies SiteCatalog;
 
 export default messages;

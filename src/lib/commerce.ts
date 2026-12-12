@@ -45,7 +45,8 @@ export interface CartResponse {
   payable: number;
 }
 
-export type OrderStatus = 'PENDING' | 'PAID' | 'EXPIRED' | 'FAILED';
+/** REFUNDED: the whole payment was refunded (in Stripe, or by the app). Partial refunds stay PAID. */
+export type OrderStatus = 'PENDING' | 'PAID' | 'REFUNDED' | 'EXPIRED' | 'FAILED';
 
 export interface OrderItem {
   listingId: string; title: string; image: string; sellerId: string; sellerName: string; sellerAccountId: string;
@@ -61,6 +62,8 @@ export interface OrderPayout {
   /** What the seller receives: their items and shipping, minus commission. */
   amount: number; commission: number;
   transferId: string; status: 'PAID' | 'FAILED'; error: string;
+  /** Taken back from the seller: the owner reversed the transfer in Stripe, usually after a refund. */
+  reversed?: number;
 }
 
 export interface ShippingAddress { name: string; line1: string; line2: string; city: string; state: string; postalCode: string; country: string; phone: string }
@@ -68,6 +71,7 @@ export interface ShippingAddress { name: string; line1: string; line2: string; c
 /** An order as a buyer or seller sees it in their account. Sellers see only their own items. */
 export interface OrderView {
   _id: string; number: string; status: OrderStatus; role: 'BUYER' | 'SELLER';
+  /** What was charged for these items; `refunded` is what went back to the buyer. */
   currency: string; subtotal: number; shipping: number; total: number; refunded: number;
   items: OrderItem[];
   buyerName: string;

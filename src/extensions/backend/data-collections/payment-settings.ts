@@ -19,6 +19,7 @@ export default {
     { type: 'TEXT', displayName: 'Stripe platform country', key: 'platformCountry' },
     { type: 'TEXT', displayName: 'Webhook endpoint', key: 'webhookEndpointId' },
     { type: 'TEXT', displayName: 'Webhook URL', key: 'webhookUrl' },
+    { type: 'TEXT', displayName: 'Webhook events', key: 'webhookEvents' },
     { type: 'TEXT', displayName: 'Webhook signing secret (encrypted)', key: 'encryptedWebhookSecret' },
     { type: 'TEXT', displayName: 'Payments webhook endpoint', key: 'paymentsWebhookEndpointId' },
     { type: 'TEXT', displayName: 'Payments webhook signing secret (encrypted)', key: 'encryptedPaymentsWebhookSecret' },

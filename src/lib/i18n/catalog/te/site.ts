@@ -305,6 +305,9 @@ const messages = {
   'orders.payoutFailed': "పేఅవుట్ పూర్తి కాలేదు. మార్కెట్‌ప్లేస్‌ను సంప్రదించండి.",
   'orders.shipTo': "పంపాల్సిన చిరునామా",
   'orders.shippingTo': "డెలివరీ చిరునామా",
+
+  // Refunds and reversed seller payouts
+  'orders.payoutReversed': "రీఫండ్ తర్వాత {amount} తిరిగి తీసుకోబడింది",
 } satisfies SiteCatalog;
 
 export default messages;

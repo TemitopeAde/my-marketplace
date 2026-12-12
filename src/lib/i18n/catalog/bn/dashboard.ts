@@ -488,6 +488,11 @@ const messages = {
   'dash.toast.stripeDisconnectFailed': "Stripe বিচ্ছিন্ন করা যায়নি",
   'dash.toast.payoutsRefreshed': "পেআউট স্ট্যাটাস আপডেট হয়েছে",
   'dash.toast.payoutsRefreshFailed': "পেআউট স্ট্যাটাস রিফ্রেশ করা যায়নি",
+
+  // Refunds and reversed seller payouts
+  'dash.orders.status.REFUNDED': "ফেরত দেওয়া হয়েছে",
+  'dash.orders.payoutReversed': "ফিরিয়ে নেওয়া হয়েছে: {amount}",
+  'dash.orders.refundNote': "Stripe-এ টাকা ফেরত দেওয়া হয়েছে, কিন্তু বিক্রেতাদের পেআউট এখনো তাঁদের কাছেই আছে। কোনোটি ফিরিয়ে নিতে আপনার Stripe ড্যাশবোর্ডে সেই বিক্রেতার ট্রান্সফার রিভার্স করুন।",
 } satisfies Required<DashboardCatalog>;
 
 export default messages;
