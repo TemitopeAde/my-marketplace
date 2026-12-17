@@ -23,7 +23,7 @@ export const POST: APIRoute = async ({ request }) => {
     if (sellerId === reviewer.id) return apiError(400, 'api.cannotReviewSelf');
 
     const eligibility = await reviewEligibility(reviewer.id, sellerId);
-    if (!eligibility.allowed) return apiError(403, eligibility.rule === 'PURCHASE' ? 'api.reviewNeedsPurchase' : 'api.reviewNeedsConversation');
+    if (!eligibility.allowed) return apiError(403, 'api.reviewNeedsPurchase');
 
     const existing = await elevatedQuery(COLLECTIONS.reviews, { filter: { sellerId, reviewerId: reviewer.id }, paging: { limit: 1 } });
     const fields = {

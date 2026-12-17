@@ -35,6 +35,9 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
     const message = response.status >= 500 ? serverMessage() : friendlyErrorMessage(new ApiClientError(response.status, text));
     throw new ApiClientError(response.status, message, data.code);
   }
+  if (new URL(path, window.location.href).pathname.endsWith('/api/favorites') && ['POST', 'DELETE'].includes((init.method ?? 'GET').toUpperCase())) {
+    window.dispatchEvent(new CustomEvent('marketplace:favorites-changed'));
+  }
   return data;
 }
 
@@ -77,8 +80,8 @@ export const listingUrl = (listing: string | { _id: string; slug?: string }) => 
   return `${PAGES.listing}?id=${encodeURIComponent(typeof listing === 'string' ? listing : listing._id)}`;
 };
 export const sellerUrl = (id: string) => `${PAGES.seller}?id=${encodeURIComponent(id)}`;
-export type AccountTab = 'inbox' | 'selling' | 'saved' | 'cart' | 'orders' | 'notifications';
-export const accountUrl = (tab: AccountTab, conversationId?: string) => `${PAGES.account}?tab=${tab}${conversationId ? `&c=${encodeURIComponent(conversationId)}` : ''}`;
+export type AccountTab = 'selling' | 'saved' | 'cart' | 'orders' | 'notifications';
+export const accountUrl = (tab: AccountTab) => `${PAGES.account}?tab=${tab}`;
 
 export async function queryParam(name: string): Promise<string> {
   try {
@@ -233,43 +236,4 @@ export function formatDistance(km?: number): string {
 export function mapEmbedUrl(latitude: number, longitude: number, spanDegrees = 0.03): string {
   const bbox = [longitude - spanDegrees, latitude - spanDegrees * 0.6, longitude + spanDegrees, latitude + spanDegrees * 0.6].map((value) => value.toFixed(4)).join(',');
   return `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik`;
-}
-
-// ──────────────────────── In-browser message alerts ────────────────────────
-
-const UNREAD_POLL_MS = 30000;
-const LAST_UNREAD_KEY = 'mp-last-unread';
-
-export const browserAlertsSupported = () => typeof Notification !== 'undefined';
-export const browserAlertsEnabled = () => browserAlertsSupported() && Notification.permission === 'granted';
-
-export async function enableBrowserAlerts(): Promise<boolean> {
-  if (!browserAlertsSupported()) return false;
-  return (await Notification.requestPermission()) === 'granted';
-}
-
-/**
- * Polls the signed-in member's unread count while the page is open. Calls onCount with every value and,
- * when it goes up and alerts are allowed, shows a browser notification. The last count is shared
- * between tabs and widgets so one new message alerts once. Returns a function that stops polling.
- */
-export function watchUnread(onCount: (unread: number) => void): () => void {
-  let stopped = false;
-  const check = async () => {
-    if (stopped) return;
-    try {
-      const me = await api<{ signedIn: boolean; unread: number }>('/api/me');
-      if (stopped || !me.signedIn) return;
-      onCount(me.unread);
-      const previous = Number(localStorage.getItem(LAST_UNREAD_KEY) ?? '0');
-      localStorage.setItem(LAST_UNREAD_KEY, String(me.unread));
-      if (me.unread > previous && browserAlertsEnabled()) {
-        const notification = new Notification(t('alerts.newMessageTitle'), { body: t('alerts.newMessageBody', { count: me.unread }), tag: 'marketplace-unread' });
-        notification.onclick = () => { window.focus(); go(accountUrl('inbox')); notification.close(); };
-      }
-    } catch { /* try again on the next tick */ }
-  };
-  void check();
-  const timer = window.setInterval(() => void check(), UNREAD_POLL_MS);
-  return () => { stopped = true; window.clearInterval(timer); };
 }

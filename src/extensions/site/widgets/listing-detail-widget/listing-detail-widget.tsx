@@ -2,9 +2,8 @@ import ui from '../../../../lib/marketplace-ui.module.css';
 import { applyWidgetEditorSettings, customCopy, EDITOR_ATTRIBUTES, EDITOR_COPY_ATTRIBUTES } from '../../../../lib/widget-editor-settings';
 import {
   conditionLabel, deliveryLabel, PAGES, type ListingSummary, accountUrl, api, errorMessage, escapeHtml, formatPrice, go,
-  formatDistance, loadCategories, loadSearchArea, mapEmbedUrl, pageId, pageUrl, promptSignIn, queryParam, routeLinksThroughWix, sellerUrl, timeAgo, withSignIn,
+  formatDistance, loadCategories, loadSearchArea, mapEmbedUrl, pageId, pageUrl, queryParam, routeLinksThroughWix, sellerUrl, timeAgo, withSignIn,
 } from '../../../../lib/site-client';
-import { mountOfferBar } from '../../../../lib/account/offer-bar';
 import { distanceKm, isValidCoordinates } from '../../../../lib/geo';
 import { avatar, bindTiles, emptyState, listingTile, loadSavedIds, statusPill } from '../../../../lib/listing-tile';
 import { icon } from '../../../../lib/icons';
@@ -17,13 +16,12 @@ import { stockQuantity } from '../../../../lib/inventory';
 
 type Listing = ListingSummary & {
   description?: string; categoryId?: string; subcategoryId?: string; condition?: string; deliveryMethod?: string; location?: string; country?: string;
-  sellerId?: string; sellerName?: string; sellerPhoto?: string; views?: number; favoriteCount?: number; messageCount?: number;
+  sellerId?: string; sellerName?: string; sellerPhoto?: string; views?: number; favoriteCount?: number;
   rejectionReason?: string; _createdDate?: string; latitude?: number; longitude?: number;
 };
-type ListingResponse = { listing: Listing; isOwner: boolean; viewerId: string | null; purchase: PurchaseInfo | null };
+type ListingResponse = { listing: Listing; isOwner: boolean; purchase: PurchaseInfo | null };
 type SellerResponse = { profile: { displayName: string; photo: string; ratingAverage: number | null; ratingCount: number; memberSince: string | null; soldCount: number } };
 
-const QUICK_MESSAGES = ['detail.quick.available', 'detail.quick.negotiable', 'detail.quick.pickup', 'detail.quick.interested'] as const;
 const REPORT_REASONS = ['SCAM', 'PROHIBITED_ITEM', 'MISLEADING', 'WRONG_CATEGORY', 'DUPLICATE', 'OFFENSIVE', 'OTHER'] as const;
 
 class ListingDetailWidget extends HTMLElement {
@@ -32,7 +30,6 @@ class ListingDetailWidget extends HTMLElement {
 
   private saved = new Set<string>();
   private purchase: PurchaseInfo | null = null;
-  private viewerId: string | null = null;
 
   connectedCallback() {
     routeLinksThroughWix(this);
@@ -65,7 +62,6 @@ class ListingDetailWidget extends HTMLElement {
     }
     const { listing, isOwner } = data;
     this.purchase = data.purchase ?? null;
-    this.viewerId = data.viewerId;
     const [categories, saved] = await Promise.all([loadCategories(), loadSavedIds()]);
     this.saved = saved;
     const category = categories.find((item) => item.slug === listing.categoryId);
@@ -155,9 +151,7 @@ class ListingDetailWidget extends HTMLElement {
       ? `<label class="${ui.field}">${th('cart.delivery')}<select class="${ui.select}" data-delivery-choice>${(['PICKUP', 'SHIPPING'] as const).map((value) => `<option value="${value}">${th(`delivery.${value}`)}</option>`).join('')}</select></label>` : '';
     const quantity = available > 1 || options
       ? `<label class="${ui.field}" data-quantity-field ${available > 1 ? '' : 'hidden'}>${th('inventory.quantity')}<input class="${ui.input}" data-buy-quantity type="number" inputmode="numeric" required min="1" max="${Math.max(available, 1)}" step="1" value="1"/></label>` : '';
-    const offer = purchase.offerPrice !== null ? `<div class="${ui.dialog}"><strong style="display:flex;align-items:center;gap:8px">${icon('tag')} ${th('detail.offerPrice', { price: formatPrice(purchase.offerPrice, listing.currency) })}</strong></div>` : '';
     return `<div class="${ui.stack}" style="gap:10px" data-buy>
-        ${offer}
         ${shipping ? `<div class="${ui.metaLine}">${shipping}</div>` : ''}
         ${optionPicker}
         ${choice}
@@ -182,16 +176,8 @@ class ListingDetailWidget extends HTMLElement {
     const buy = available ? this.buyPanel(listing) : '';
     const away = this.purchase?.sellerAway
       ? `<div class="${ui.dialog}"><strong style="display:flex;align-items:center;gap:8px">${icon('calendar')} ${th('away.notice')}</strong>${this.purchase.awayMessage ? `<span class="${ui.muted}" style="white-space:pre-line">${escapeHtml(this.purchase.awayMessage)}</span>` : ''}</div>` : '';
-    // Offers need the marketplace's checkout: an accepted price is paid there.
-    const offers = available && this.purchase?.enabled && !this.purchase.sellerAway && (listing.price ?? 0) > 0 ? `<div data-offer-bar hidden></div>` : '';
-    const messageBox = available ? `
-      <div class="${ui.stack}" style="gap:10px">
-        <strong style="display:flex;align-items:center;gap:8px">${icon('message')} ${th('detail.messageSeller')}</strong>
-        <div class="${ui.row}" style="gap:6px">${QUICK_MESSAGES.map((key) => `<button type="button" class="${ui.chip}" style="font-size:.8em;padding:6px 11px;box-shadow:none" data-quick="${th(key)}">${th(key)}</button>`).join('')}</div>
-        <textarea class="${ui.textarea}" data-message maxlength="2000" style="min-height:84px" aria-label="${th('detail.messageLabel')}">${th(QUICK_MESSAGES[0])}</textarea>
-        <button type="button" class="${ui.btn} ${buy ? '' : ui.primary} ${ui.block} ${ui.large}" data-editor-section="actions" data-send>${icon('send')}<span data-editor-text="contact-seller">${th('detail.sendMessage')}</span></button>
-      </div>` : `<div class="${ui.dialog}"><strong>${th(listing.status === 'SOLD' ? 'detail.sold' : 'detail.notAvailable')}</strong><span class="${ui.muted}">${th('detail.browseSimilar')}</span></div>`;
-    return `${away}${buy}${offers}${messageBox}
+    const unavailable = available ? '' : `<div class="${ui.dialog}"><strong>${th(listing.status === 'SOLD' ? 'detail.sold' : 'detail.notAvailable')}</strong><span class="${ui.muted}">${th('detail.browseSimilar')}</span></div>`;
+    return `${away}${buy}${unavailable}
       <div class="${ui.row}" style="gap:6px">
         <button type="button" class="${ui.btn} ${ui.small}" data-editor-section="actions" data-save aria-pressed="${isSaved}">${icon('heart')}<span data-save-label data-editor-text="save">${th(isSaved ? 'common.saved' : 'common.save')}</span></button>
         <button type="button" class="${ui.btn} ${ui.small}" data-share>${icon('share')}${th('common.share')}</button>
@@ -213,7 +199,7 @@ class ListingDetailWidget extends HTMLElement {
         <strong style="display:flex;align-items:center;gap:8px">${icon('tag')} ${th('detail.yourListing')}</strong>
         <span class="${ui.muted}">${th('inventory.stockCount', { count: stockQuantity(listing) })}</span>
         ${note ? `<p class="${ui.muted}">${note}</p>` : ''}
-        <div class="${ui.metaLine}"><span>${icon('eye')}${th('stats.views', { count: listing.views ?? 0 })}</span><span>${icon('heart')}${th('stats.saves', { count: listing.favoriteCount ?? 0 })}</span><span>${icon('message')}${th('stats.chats', { count: listing.messageCount ?? 0 })}</span></div>
+        <div class="${ui.metaLine}"><span>${icon('eye')}${th('stats.views', { count: listing.views ?? 0 })}</span><span>${icon('heart')}${th('stats.saves', { count: listing.favoriteCount ?? 0 })}</span></div>
       </div>
       <div class="${ui.row}" style="gap:6px">
         ${live ? `<button type="button" class="${ui.btn} ${ui.primary}" data-action="MARK_SOLD">${icon('check')}${th('owner.markSold')}</button>` : ''}
@@ -246,19 +232,6 @@ class ListingDetailWidget extends HTMLElement {
 
   private bindBuyer(listing: Listing) {
     this.bindBuy(listing);
-    const textarea = this.$('[data-message]') as HTMLTextAreaElement | null;
-    this.querySelectorAll<HTMLButtonElement>('[data-quick]').forEach((chip) => chip.addEventListener('click', () => { if (textarea) { textarea.value = chip.dataset.quick ?? ''; textarea.focus(); } }));
-    this.$('[data-send]')?.addEventListener('click', async (event) => {
-      const button = event.currentTarget as HTMLButtonElement, message = textarea?.value.trim() ?? '';
-      if (!message) return this.setStatus(t('detail.writeFirst'), 'error');
-      button.disabled = true;
-      try {
-        const data = await withSignIn(() => api<{ conversation: { _id: string } }>('/api/conversations', { method: 'POST', body: { listingId: listing._id, message } }));
-        this.setStatus(t('detail.messageSent'), 'success');
-        go(accountUrl('inbox', data.conversation._id));
-      } catch (error) { this.setStatus(errorMessage(error, t('detail.messageFailed')), 'error'); button.disabled = false; }
-    });
-
     const saveButton = this.$('[data-save]') as HTMLButtonElement | null;
     saveButton?.addEventListener('click', async () => {
       const wasSaved = this.saved.has(listing._id);
@@ -289,7 +262,6 @@ class ListingDetailWidget extends HTMLElement {
 
   private bindBuy(listing: Listing) {
     this.$('[data-view-cart]')?.addEventListener('click', () => go(accountUrl('cart')));
-    this.mountOffers(listing);
     const option = this.$('[data-buy-option]') as HTMLSelectElement | null;
     // Each option value has its own stock.
     option?.addEventListener('change', () => {
@@ -315,24 +287,6 @@ class ListingDetailWidget extends HTMLElement {
         this.$('[data-view-cart]')?.addEventListener('click', () => go(accountUrl('cart')));
         this.setStatus(t('cart.added'), 'success');
       } catch (error) { this.setStatus(errorMessage(error, t('cart.addFailed')), 'error'); add.disabled = false; }
-    });
-  }
-
-  /** The buyer's price offer on this listing; visitors get a button that asks them to sign in first. */
-  private mountOffers(listing: Listing) {
-    const host = this.$('[data-offer-bar]');
-    if (!host) return;
-    if (!this.viewerId) {
-      host.hidden = false;
-      host.innerHTML = `<button type="button" class="${ui.btn} ${ui.block}" data-offer-signin>${icon('tag')}${th('offer.make')}</button>`;
-      host.querySelector('[data-offer-signin]')?.addEventListener('click', async () => { if (await promptSignIn()) void this.render(); });
-      return;
-    }
-    void mountOfferBar(host, {
-      query: { listingId: listing._id }, listingId: listing._id, currency: listing.currency ?? '', canOffer: true, otherName: listing.sellerName ?? '',
-      setStatus: (message, tone) => this.setStatus(message, tone ?? ''),
-      onBuy: () => { const add = this.$('[data-add-cart]'); add?.scrollIntoView({ behavior: 'smooth', block: 'center' }); add?.focus(); },
-      onChange: (offer, cart) => { if (cart || offer.status === 'ACCEPTED') void this.render(); },
     });
   }
 

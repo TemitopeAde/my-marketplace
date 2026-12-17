@@ -31,7 +31,7 @@ export type AdminListing = Item & {
   categoryId?: string; subcategoryId?: string; condition?: ListingCondition; deliveryMethod?: DeliveryMethod;
   location?: string; city?: string; country?: string; images?: string[]; coverImage?: string; image?: string;
   sellerId?: string; sellerName?: string; status?: ListingStatus; salePending?: boolean; rejectionReason?: string;
-  views?: number; favoriteCount?: number; messageCount?: number; suspendedPreviousStatus?: ListingStatus;
+  views?: number; favoriteCount?: number; suspendedPreviousStatus?: ListingStatus;
   publishedAt?: Date | string | null; soldAt?: Date | string | null; createdAt?: Date | string; updatedAt?: Date | string;
   searchKeys?: string[]; promotedUntil?: Date | string | null; options?: ListingOptions | null;
 };
@@ -41,12 +41,6 @@ export type AdminReport = Item & {
   status?: ReportStatus; resolution?: string; moderatorNotes?: string; createdAt?: Date | string; resolvedAt?: Date | string;
 };
 export type AdminAuditEntry = Item & { action?: string; entityType?: string; entityId?: string; label?: string; actorId?: string; actorName?: string; createdAt?: Date | string };
-export type AdminConversation = Item & {
-  listingId?: string; listingTitle?: string; buyerId?: string; buyerName?: string; sellerId?: string; sellerName?: string;
-  lastMessage?: string; lastMessageAt?: Date | string | null; lastSenderId?: string; updatedAt?: Date | string;
-  buyerUnreadCount?: number; sellerUnreadCount?: number;
-};
-export type AdminMessage = Item & { conversationId?: string; senderId?: string; receiverId?: string; message?: string; read?: boolean; createdAt?: Date | string };
 export type AdminProfile = Item & { memberId?: string; displayName?: string; photo?: string; bio?: string; city?: string; memberSince?: Date | string; lastActiveAt?: Date | string; suspended?: boolean; suspensionReason?: string; suspendedAt?: Date | string | null };
 export type AdminReview = Item & {
   sellerId?: string; reviewerId?: string; reviewerName?: string; listingId?: string; rating?: number; comment?: string; createdAt?: Date | string;
@@ -243,7 +237,7 @@ export async function loadListingHighlights(): Promise<ListingHighlights> {
   };
 }
 
-/** Listings by ID, for sections that reference a few listings (reports, conversations, reviews). */
+/** Listings by ID, for sections that reference a few listings (reports, reviews). */
 export async function loadListingsByIds(ids: string[]): Promise<AdminListing[]> {
   const unique = [...new Set(ids.filter(Boolean))];
   const chunks: string[][] = [];
@@ -289,7 +283,6 @@ export async function loadSellerListingStats(): Promise<SellerListingStats> {
 export const loadCategories = async () =>
   (await list<AdminCategory>(COLLECTIONS.categories)).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
 export const loadReports = () => list<AdminReport>(COLLECTIONS.reports, '_createdDate');
-export const loadConversations = () => list<AdminConversation>(COLLECTIONS.conversations, '_updatedDate');
 export const loadProfiles = () => list<AdminProfile>(COLLECTIONS.profiles, '_createdDate');
 export const loadReviews = () => list<AdminReview>(COLLECTIONS.reviews, '_createdDate');
 export const loadAuditLog = () => list<AdminAuditEntry>(COLLECTIONS.auditLog, '_createdDate');
@@ -373,42 +366,6 @@ export async function loadSettings(): Promise<AdminSettings | null> {
   const result = await items.query(COLLECTIONS.settings).limit(1).find();
   return (result.items[0] as unknown as AdminSettings | undefined) ?? null;
 }
-export async function loadMessages(conversationId: string): Promise<AdminMessage[]> {
-  const result = await items.query(COLLECTIONS.messages).eq('conversationId', conversationId).ascending('_createdDate').limit(QUERY_LIMIT).find();
-  return result.items as unknown as AdminMessage[];
-}
-
-/**
- * Deletes one message, then rebuilds the conversation summary (last message, last sender, unread
- * counts) from the messages that remain, so buyers and sellers never see a deleted message preview.
- */
-export async function deleteMessage(conversation: AdminConversation, messageId: string): Promise<{ conversation: AdminConversation; messages: AdminMessage[] }> {
-  await items.remove(COLLECTIONS.messages, messageId);
-  const remaining = await loadMessages(conversation._id);
-  const last = remaining[remaining.length - 1];
-  const unreadFor = (memberId?: string) => remaining.filter((message) => message.read !== true && message.receiverId === memberId).length;
-  const saved = await patch(COLLECTIONS.conversations, conversation, {
-    lastMessage: last?.message?.slice(0, 200) ?? '',
-    lastMessageAt: last ? (last.createdAt ?? last._createdDate ?? null) : null,
-    lastSenderId: last?.senderId ?? '',
-    buyerUnreadCount: unreadFor(conversation.buyerId),
-    sellerUnreadCount: unreadFor(conversation.sellerId),
-    updatedAt: new Date(),
-  });
-  return { conversation: saved, messages: remaining };
-}
-
-/** Deletes a conversation together with every message in it. */
-export async function deleteConversation(conversationId: string): Promise<void> {
-  // Messages first, so a failure never leaves orphaned messages behind an already-deleted conversation.
-  for (;;) {
-    const batch = await items.query(COLLECTIONS.messages).eq('conversationId', conversationId).limit(QUERY_LIMIT).find();
-    if (batch.items.length === 0) break;
-    await items.bulkRemove(COLLECTIONS.messages, batch.items.map((item) => item._id as string));
-  }
-  await items.remove(COLLECTIONS.conversations, conversationId);
-}
-
 /** `items.update` replaces the whole item, so changes are always merged onto the current copy. */
 async function patch<T extends Item>(collectionId: string, current: T, changes: Partial<T>): Promise<T> {
   const updated = await items.update(collectionId, { ...current, ...changes, _id: current._id });
@@ -473,7 +430,7 @@ export async function createListing(values: Partial<AdminListing>): Promise<Admi
   // Listing detail links use this slug, so it is set at creation and never changed.
   const slug = await uniqueListingSlug(values.title ?? '', async (candidate) => (await items.query(COLLECTIONS.listings).eq('slug', candidate).count()) > 0);
   const created = await items.insert(COLLECTIONS.listings, {
-    views: 0, favoriteCount: 0, messageCount: 0, salePending: false,
+    views: 0, favoriteCount: 0, salePending: false,
     sellerId: 'site-admin', sellerName: t('common.marketplaceTeam'),
     ...values,
     slug, searchKeys: listingSearchKeys(values),

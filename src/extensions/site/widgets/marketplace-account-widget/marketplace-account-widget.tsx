@@ -1,11 +1,10 @@
 import { location } from '@wix/site-location';
-import { subscriber } from '@wix/realtime';
 import ui from '../../../../lib/marketplace-ui.module.css';
 import { confirmDialog } from '../../../../lib/confirm-dialog';
 import { applyWidgetEditorSettings, EDITOR_ATTRIBUTES, EDITOR_COPY_ATTRIBUTES } from '../../../../lib/widget-editor-settings';
 import {
-  PAGES, type ListingSummary, api, browserAlertsEnabled, browserAlertsSupported, enableBrowserAlerts, errorMessage, escapeHtml, formatPrice, go, listingImage, listingUrl, promptSignIn,
-  openCheckout, pageUrl, queryParam, sellerUrl, timeAgo, watchUnread, ApiClientError,
+  PAGES, type ListingSummary, api, errorMessage, escapeHtml, formatPrice, go, listingImage, listingUrl, promptSignIn,
+  openCheckout, pageUrl, queryParam, timeAgo, ApiClientError,
 } from '../../../../lib/site-client';
 import { bindTiles, emptyState, listingTile, statusPill } from '../../../../lib/listing-tile';
 import { icon, type IconName } from '../../../../lib/icons';
@@ -18,23 +17,16 @@ import { orderQuantity, stockQuantity } from '../../../../lib/inventory';
 import type { SellerAccess } from '../../../../lib/vendor';
 import { countryName, openStripeDashboard, payoutPill, testModePill } from '../../../../lib/payouts-ui';
 import { PROMOTION_ID_PARAM, PROMOTION_PARAM, isPromoted, type PromotionOffer } from '../../../../lib/promotions';
-import type { OfferEvent } from '../../../../lib/offers';
 import { bindOrderProgress, orderProgress } from '../../../../lib/account/order-progress';
-import { mountOfferBar } from '../../../../lib/account/offer-bar';
 import { bindSellerTools, sellerToolsHtml } from '../../../../lib/account/seller-tools';
 import { showSavedSearches } from '../../../../lib/account/saved-searches-ui';
 
-type Tab = 'inbox' | 'selling' | 'cart' | 'orders' | 'saved' | 'notifications';
+type Tab = 'selling' | 'cart' | 'orders' | 'saved' | 'notifications';
 type Me = { signedIn: boolean; cartCount?: number; seller?: SellerAccess; marketplace?: { checkout?: boolean; defaultCurrency?: string } };
-type ConversationRow = {
-  _id: string; listingId: string; listingTitle?: string; listingImage?: string; role: 'BUYER' | 'SELLER';
-  otherName?: string; sellerId: string; lastMessage?: string; lastMessageAt?: string; lastSenderId?: string; unread: number;
-};
-type MessageRow = { _id: string; senderId: string; message: string; createdAt: string; readAt?: string | null; offerEvent?: OfferEvent; amount?: number; currency?: string };
-type MyListing = ListingSummary & { views?: number; impressions?: number; clicks?: number; favoriteCount?: number; messageCount?: number; rejectionReason?: string; _createdDate?: string; promotedUntil?: string | null };
+type MyListing = ListingSummary & { views?: number; impressions?: number; clicks?: number; favoriteCount?: number; rejectionReason?: string; _createdDate?: string; promotedUntil?: string | null };
 
 const TABS: [Tab, MessageKey, IconName][] = [
-  ['inbox', 'common.inbox', 'inbox'], ['selling', 'account.tab.selling', 'tag'], ['cart', 'account.tab.cart', 'cart'], ['orders', 'account.tab.orders', 'receipt'],
+  ['selling', 'account.tab.selling', 'tag'], ['cart', 'account.tab.cart', 'cart'], ['orders', 'account.tab.orders', 'receipt'],
   ['saved', 'account.tab.saved', 'heart'], ['notifications', 'account.tab.updates', 'bell'],
 ];
 /** Tabs that only exist when the marketplace takes payments. */
@@ -45,11 +37,9 @@ function addressLines(address: ShippingAddress): string[] {
   return [address.name, address.line1, address.line2, [address.postalCode, address.city].filter(Boolean).join(' '), address.state, address.country ? countryName(address.country) : '', address.phone]
     .map((line) => line?.trim()).filter(Boolean);
 }
-const REPLIES = ['account.reply.available', 'account.reply.sold', 'account.reply.pickup', 'account.reply.thanks'] as const;
-const INBOX_POLL_MS = 20000;
 const SELLING_PAGE_SIZE = 25;
 
-type SellingStats = { active: number; sold: number; views: number; saves: number; chats: number; impressions: number; clicks: number };
+type SellingStats = { active: number; sold: number; views: number; saves: number; impressions: number; clicks: number };
 type DailyStat = { date: string; impressions: number; clicks: number };
 type SellingStatsResponse = { stats: SellingStats; daily: DailyStat[] };
 
@@ -60,7 +50,7 @@ function sellingStatCards(stats: SellingStats | null): string {
     ['stats.impressions', value('impressions'), 'stats.impressionsHint'],
     ['stats.clicks', value('clicks'), 'stats.clicksHint'],
     ['stats.clickRate', stats ? clickRate(stats.clicks, stats.impressions) : '—', 'stats.clickRateHint'],
-    ['stats.listingViews', value('views')], ['stats.savesLabel', value('saves')], ['stats.chatsLabel', value('chats')],
+    ['stats.listingViews', value('views')], ['stats.savesLabel', value('saves')],
   ];
   return cards.map(([label, stat, hint]) => `<div class="${ui.card} ${ui.stat}"${hint ? ` title="${th(hint)}"` : ''}><span class="${ui.muted}">${th(label)}</span><strong>${stat}</strong></div>`).join('');
 }
@@ -84,19 +74,12 @@ function sellingTrend(daily: DailyStat[]): string {
 }
 type MyListingsPage = { listings: MyListing[]; hasMore: boolean; nextOffset: number };
 
-/** A member's marketplace hub: conversations with buyers and sellers, their listings, and saved items. */
+/** A member's marketplace hub: their listings, and saved items. */
 class MarketplaceAccountWidget extends HTMLElement {
   static get observedAttributes() { return [...EDITOR_ATTRIBUTES, ...EDITOR_COPY_ATTRIBUTES]; }
   attributeChangedCallback() { applyWidgetEditorSettings(this); }
 
-  private tab: Tab = 'inbox';
-  private activeConversation = '';
-  private memberId = '';
-  private conversations: ConversationRow[] = [];
-  private lastMessageId = '';
-  private inboxTimer = 0;
-  private messageSubscriptionId: string | null = null;
-  private stopWatching: (() => void) | null = null;
+  private tab: Tab = 'selling';
   /** Selling tab: loads more of the member's listings as they scroll. */
   private sellingLoader: InfiniteLoader | null = null;
   private sellingOffset = 0;
@@ -114,16 +97,9 @@ class MarketplaceAccountWidget extends HTMLElement {
     void location.onChange(() => { if (this.isConnected) void this.start(); });
   }
 
-  disconnectedCallback() { this.stopPolling(); this.stopMessageSubscription(); this.stopWatching?.(); this.sellingLoader?.stop(); }
+  disconnectedCallback() { this.sellingLoader?.stop(); }
 
   private $(selector: string) { return this.querySelector<HTMLElement>(selector); }
-  private stopPolling() { window.clearInterval(this.inboxTimer); this.inboxTimer = 0; }
-
-  private stopMessageSubscription() {
-    if (!this.messageSubscriptionId) return;
-    subscriber.unsubscribe({ subscriptionId: this.messageSubscriptionId });
-    this.messageSubscriptionId = null;
-  }
 
   private setStatus(message: string, tone: 'error' | 'success' | '' = '') {
     const status = this.$('[data-status]');
@@ -131,16 +107,14 @@ class MarketplaceAccountWidget extends HTMLElement {
   }
 
   async start() {
-    this.stopPolling();
     await loadSiteLanguage();
-    const [tab, conversation, checkout, orderId, promotion, promotionId, me] = await Promise.all([
-      queryParam('tab'), queryParam('c'), queryParam(CHECKOUT_PARAM), queryParam(ORDER_PARAM), queryParam(PROMOTION_PARAM), queryParam(PROMOTION_ID_PARAM),
+    const [tab, checkout, orderId, promotion, promotionId, me] = await Promise.all([
+      queryParam('tab'), queryParam(CHECKOUT_PARAM), queryParam(ORDER_PARAM), queryParam(PROMOTION_PARAM), queryParam(PROMOTION_ID_PARAM),
       api<Me>('/api/me').catch((): Me => ({ signedIn: false })),
     ]);
     this.me = me;
     const tabs = TABS.filter(([id]) => me.marketplace?.checkout || !CHECKOUT_TABS.includes(id));
-    this.tab = tabs.some(([id]) => id === tab) ? tab as Tab : 'inbox';
-    this.activeConversation = conversation;
+    this.tab = tabs.some(([id]) => id === tab) ? tab as Tab : 'selling';
     this.checkoutReturn = checkout ? { result: checkout, orderId } : null;
     this.promotionReturn = promotion ? { result: promotion, promotionId } : null;
     this.innerHTML = `<section class="${ui.mpRoot}" data-widget-root><div class="${ui.inner}">
@@ -156,27 +130,20 @@ class MarketplaceAccountWidget extends HTMLElement {
     this.$('[data-browse]')?.addEventListener('click', () => go(PAGES.browse));
     this.$('[data-sell]')?.addEventListener('click', () => go(PAGES.sell));
     this.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((button) => button.addEventListener('click', () => {
-      this.tab = button.dataset.tab as Tab; this.activeConversation = '';
+      this.tab = button.dataset.tab as Tab;
       this.querySelectorAll('[data-tab]').forEach((other) => other.setAttribute('aria-selected', String(other === button)));
       void this.showTab();
     }));
     this.setCartCount(me.cartCount ?? 0);
-    this.stopWatching?.();
-    this.stopWatching = watchUnread((unread) => {
-      const count = this.$('[data-tab-count="inbox"]');
-      if (count) count.textContent = unread ? formatNumber(unread) : '';
-    });
     await this.showTab();
   }
 
   private async showTab() {
-    this.stopPolling();
     this.sellingLoader?.stop();
     this.sellingRequest++;
     this.setStatus('');
     try {
-      if (this.tab === 'inbox') await this.showInbox();
-      else if (this.tab === 'selling') await this.showSelling();
+      if (this.tab === 'selling') await this.showSelling();
       else if (this.tab === 'notifications') await this.showNotifications();
       else if (this.tab === 'cart') await this.showCart();
       else if (this.tab === 'orders') await this.showOrders();
@@ -190,156 +157,6 @@ class MarketplaceAccountWidget extends HTMLElement {
       } else panel.innerHTML = `<div class="${ui.card}" role="alert">${emptyState(t('error.somethingWrongTitle'), escapeHtml(errorMessage(error)), 'x')}</div>`;
     }
   }
-
-  // ───────────────────────────── Inbox ─────────────────────────────
-
-  private async loadConversations() {
-    const data = await api<{ conversations: ConversationRow[]; unreadTotal: number; memberId: string }>('/api/conversations');
-    this.conversations = data.conversations; this.memberId = data.memberId;
-    const count = this.$('[data-tab-count="inbox"]');
-    if (count) count.textContent = data.unreadTotal ? formatNumber(data.unreadTotal) : '';
-  }
-
-  private async showInbox() {
-    await this.loadConversations();
-    const panel = this.$('[data-panel]');
-    if (!panel) return;
-    if (!this.conversations.length) {
-      panel.innerHTML = `<div class="${ui.card}">${emptyState(t('inbox.emptyTitle'), th('inbox.emptyMessage'), 'message')}</div>`;
-      return;
-    }
-    if (this.activeConversation && !this.conversations.some((item) => item._id === this.activeConversation)) this.activeConversation = '';
-    panel.innerHTML = this.alertsPrompt() + `<div class="${ui.card} ${ui.inbox}" data-inbox data-open="${Boolean(this.activeConversation)}">
-      <div class="${ui.threadList}" data-thread-list></div>
-      <div class="${ui.thread}" data-thread>${emptyState(t('inbox.selectTitle'), th('inbox.selectMessage'), 'message')}</div>
-    </div>`;
-    this.$('[data-enable-alerts]')?.addEventListener('click', async () => {
-      const enabled = await enableBrowserAlerts();
-      this.$('[data-alerts-prompt]')?.remove();
-      this.setStatus(t(enabled ? 'inbox.alertsOn' : 'inbox.alertsBlocked'), enabled ? 'success' : 'error');
-    });
-    this.renderConversationList();
-    if (this.activeConversation) await this.openConversation(this.activeConversation);
-    this.inboxTimer = window.setInterval(() => void this.refreshConversationList(), INBOX_POLL_MS);
-  }
-
-  private alertsPrompt(): string {
-    if (!browserAlertsSupported() || browserAlertsEnabled() || Notification.permission === 'denied') return '';
-    return `<div class="${ui.card} ${ui.banner}" data-alerts-prompt><span><span class="${ui.noticeIcon}">${icon('bell')}</span>${th('inbox.alertsPrompt')}</span><button type="button" class="${ui.btn} ${ui.small} ${ui.primary}" data-enable-alerts>${th('inbox.turnOnAlerts')}</button></div>`;
-  }
-
-  private renderConversationList() {
-    const list = this.$('[data-thread-list]');
-    if (!list) return;
-    list.innerHTML = this.conversations.map((item) => {
-      const mine = item.lastSenderId === this.memberId;
-      const preview = item.lastMessage ? (mine ? t('inbox.youPrefix', { message: item.lastMessage }) : item.lastMessage) : t('inbox.emptyTitle');
-      return `<button type="button" class="${ui.threadItem} ${item.unread ? ui.unread : ''}" data-conversation="${escapeHtml(item._id)}" aria-current="${item._id === this.activeConversation}">
-        <img class="${ui.threadThumb}" src="${escapeHtml(item.listingImage ?? '')}" alt=""/>
-        <span class="${ui.threadText}">
-          <strong>${escapeHtml(item.otherName || t('common.member'))} · ${escapeHtml(item.listingTitle || t('common.listing'))}</strong>
-          <span class="${ui.threadPreview}">${escapeHtml(preview)}</span>
-          <span class="${ui.threadMeta}">${th(item.role === 'SELLER' ? 'inbox.selling' : 'inbox.buying')} · ${escapeHtml(timeAgo(item.lastMessageAt))}</span>
-        </span>
-        ${item.unread ? `<span class="${ui.dot}" aria-label="${th('inbox.unreadCount', { count: item.unread })}"></span>` : ''}
-      </button>`;
-    }).join('');
-    list.querySelectorAll<HTMLButtonElement>('[data-conversation]').forEach((button) => button.addEventListener('click', () => void this.openConversation(button.dataset.conversation ?? '')));
-  }
-
-  private async refreshConversationList() {
-    try { await this.loadConversations(); this.renderConversationList(); } catch { /* next poll will retry */ }
-  }
-
-  private async openConversation(conversationId: string) {
-    this.activeConversation = conversationId;
-    this.lastMessageId = '';
-    this.stopMessageSubscription();
-    const conversation = this.conversations.find((item) => item._id === conversationId);
-    const thread = this.$('[data-thread]'), inbox = this.$('[data-inbox]');
-    if (!conversation || !thread) return;
-    inbox?.setAttribute('data-open', 'true');
-    this.querySelectorAll('[data-conversation]').forEach((item) => item.setAttribute('aria-current', String((item as HTMLElement).dataset.conversation === conversationId)));
-
-    const isBuyer = conversation.role === 'BUYER';
-    thread.innerHTML = `
-      <div class="${ui.threadHeader}">
-        <button type="button" class="${ui.btn} ${ui.small} ${ui.ghost}" data-back-list aria-label="${th('inbox.backToList')}">${icon('back')}</button>
-        <img class="${ui.threadThumb}" src="${escapeHtml(conversation.listingImage ?? '')}" alt=""/>
-        <div class="${ui.threadText}"><strong>${escapeHtml(conversation.listingTitle || t('common.listing'))}</strong><span class="${ui.muted}">${th(isBuyer ? 'inbox.sellerName' : 'inbox.buyerName', { name: conversation.otherName || t('common.member') })}</span></div>
-        <a class="${ui.btn} ${ui.small}" href="${escapeHtml(listingUrl(conversation.listingId))}" data-nav>${icon('eye')}${th('inbox.viewListing')}</a>
-        ${isBuyer ? `<a class="${ui.btn} ${ui.small}" href="${escapeHtml(sellerUrl(conversation.sellerId))}" data-nav>${icon('star')}${th('inbox.rateSeller')}</a>` : ''}
-      </div>
-      <div data-offer-bar hidden style="padding:8px 12px 0"></div>
-      <div class="${ui.messages}" data-messages aria-live="polite"><div class="${ui.state}">${th('inbox.loadingMessages')}</div></div>
-      ${isBuyer ? '' : `<div class="${ui.quickReplies}">${REPLIES.map((key) => `<button type="button" class="${ui.chip}" data-reply="${th(key)}">${th(key)}</button>`).join('')}</div>`}
-      <form class="${ui.composer}" data-composer>
-        <input class="${ui.input}" name="message" maxlength="2000" autocomplete="off" placeholder="${th('inbox.typeMessage')}" aria-label="${th('inbox.message')}"/>
-        <button type="submit" class="${ui.btn} ${ui.primary}">${icon('send')}${th('common.send')}</button>
-      </form>`;
-
-    thread.querySelectorAll<HTMLAnchorElement>('[data-nav]').forEach((link) => link.addEventListener('click', (event) => { event.preventDefault(); go(link.getAttribute('href') ?? PAGES.browse); }));
-    this.$('[data-back-list]')?.addEventListener('click', () => { inbox?.setAttribute('data-open', 'false'); this.activeConversation = ''; this.stopMessageSubscription(); });
-    const form = this.$('[data-composer]') as HTMLFormElement, input = form.elements.namedItem('message') as HTMLInputElement;
-    thread.querySelectorAll<HTMLButtonElement>('[data-reply]').forEach((chip) => chip.addEventListener('click', () => { input.value = chip.dataset.reply ?? ''; input.focus(); }));
-    form.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      const text = input.value.trim();
-      if (!text) return;
-      const button = form.querySelector('button') as HTMLButtonElement;
-      button.disabled = true;
-      try {
-        await api('/api/messages', { method: 'POST', body: { conversationId, message: text } });
-        input.value = '';
-        await this.loadMessages(conversationId);
-      } catch (error) { this.setStatus(errorMessage(error, t('inbox.sendFailed')), 'error'); }
-      finally { button.disabled = false; input.focus(); }
-    });
-
-    // Subscribe before loading the initial history so messages sent during the load are not missed.
-    this.messageSubscriptionId = subscriber.subscribe(
-      { name: 'marketplace-messages', resourceId: conversationId },
-      () => { void this.loadMessages(conversationId); },
-      { onSubscriptionError: () => { /* the existing API load remains the source of truth */ } },
-    );
-    await this.loadMessages(conversationId);
-    conversation.unread = 0;
-    this.renderConversationList();
-    // Price offers on this listing, when the marketplace takes payments.
-    const offerBar = this.$('[data-offer-bar]');
-    if (offerBar && this.me.marketplace?.checkout) {
-      void mountOfferBar(offerBar, {
-        query: { conversationId }, listingId: conversation.listingId, currency: this.me.marketplace.defaultCurrency ?? '',
-        canOffer: isBuyer, otherName: conversation.otherName ?? '',
-        setStatus: (message, tone) => this.setStatus(message, tone),
-        onChange: (_offer, cart) => { this.lastMessageId = ''; void this.loadMessages(conversationId); if (cart) this.setCartCount(cart.items.reduce((total, item) => total + item.quantity, 0)); },
-      });
-    }
-  }
-
-  private async loadMessages(conversationId: string) {
-    if (conversationId !== this.activeConversation) return;
-    try {
-      const data = await api<{ messages: MessageRow[] }>(`/api/messages?conversationId=${encodeURIComponent(conversationId)}`);
-      const box = this.$('[data-messages]');
-      const latest = data.messages.at(-1);
-      if (!box || conversationId !== this.activeConversation) return;
-      const latestKey = `${latest?._id ?? ''}:${latest?.readAt ?? ''}`;
-      if (latestKey === this.lastMessageId && box.dataset.loaded) return;
-      this.lastMessageId = latestKey; box.dataset.loaded = 'true';
-      if (!data.messages.length) { box.innerHTML = `<div class="${ui.state}">${th('inbox.sayHello')} 👋</div>`; return; }
-      const lastMine = [...data.messages].reverse().find((message) => message.senderId === this.memberId);
-      // Offer moves read in the viewer's language from their event and amount.
-      const text = (message: MessageRow) => (message.offerEvent
-        ? `${icon('tag')} ${th(`offer.event.${message.offerEvent}`, { amount: formatPrice(message.amount, message.currency) })}`
-        : escapeHtml(message.message));
-      box.innerHTML = data.messages.map((message) => `<div class="${ui.bubble} ${message.senderId === this.memberId ? ui.mine : ''}" ${message.offerEvent ? 'data-offer-message style="font-weight:600"' : ''} title="${escapeHtml(formatDate(message.createdAt, { dateStyle: 'medium', timeStyle: 'short' }))}">${text(message)}</div>`).join('')
-        + (lastMine && lastMine === latest ? `<span class="${ui.bubbleMeta}">${th(lastMine.readAt ? 'inbox.seen' : 'inbox.sent')} · ${escapeHtml(timeAgo(lastMine.createdAt))}</span>` : '');
-      box.scrollTop = box.scrollHeight;
-    } catch { /* keep the current messages; the next poll will retry */ }
-  }
-
-  // ──────────────────────────── Selling ────────────────────────────
 
   private async showSelling() {
     const request = ++this.sellingRequest;
@@ -460,7 +277,7 @@ class MarketplaceAccountWidget extends HTMLElement {
         <div class="${ui.row}"><strong>${escapeHtml(formatPrice(item.price, item.currency))}</strong> ${statusPill(item) || `<span class="${ui.pill} ${ui.pillActive}">${th('pill.active')}</span>`}${isPromoted(item) ? `<span class="${ui.pill} ${ui.pillPending}">${icon('sparkle')} ${th('promo.until', { date: formatDate(item.promotedUntil ?? '', { dateStyle: 'medium' }) })}</span>` : ''}</div>
         <span class="${ui.muted}">${th('inventory.stockCount', { count: stockQuantity(item) })}</span>
         ${note}
-        <div class="${ui.metaLine}" style="font-size:.8em"><span>${icon('clock')}${escapeHtml(timeAgo(item._createdDate))}</span><span title="${th('stats.impressions')}">${icon('chart')}${formatNumber(item.impressions ?? 0)}</span><span title="${th('selling.clicksTitle', { rate: clickRate(item.clicks ?? 0, item.impressions ?? 0) })}">${icon('next')}${th('trend.clicks', { count: item.clicks ?? 0 })}</span><span title="${th('stats.listingViews')}">${icon('eye')}${formatNumber(item.views ?? 0)}</span><span title="${th('stats.savesLabel')}">${icon('heart')}${formatNumber(item.favoriteCount ?? 0)}</span><span title="${th('stats.chatsLabel')}">${icon('message')}${formatNumber(item.messageCount ?? 0)}</span></div>
+        <div class="${ui.metaLine}" style="font-size:.8em"><span>${icon('clock')}${escapeHtml(timeAgo(item._createdDate))}</span><span title="${th('stats.impressions')}">${icon('chart')}${formatNumber(item.impressions ?? 0)}</span><span title="${th('selling.clicksTitle', { rate: clickRate(item.clicks ?? 0, item.impressions ?? 0) })}">${icon('next')}${th('trend.clicks', { count: item.clicks ?? 0 })}</span><span title="${th('stats.listingViews')}">${icon('eye')}${formatNumber(item.views ?? 0)}</span><span title="${th('stats.savesLabel')}">${icon('heart')}${formatNumber(item.favoriteCount ?? 0)}</span></div>
       </div>
       <div class="${ui.manageActions}">${actions}</div>
     </div>`;
@@ -542,7 +359,6 @@ class MarketplaceAccountWidget extends HTMLElement {
     const note = item.reason ? `<span class="${ui.muted}" style="color:var(--mp-warning)">${th(`cart.reason.${item.reason}`, { currency: item.currency || currency })}</span>` : '';
     const extras = [
       item.option ? `<span>${escapeHtml(`${item.optionName}: ${item.option}`)}</span>` : '',
-      item.offerId ? `<span class="${ui.pill} ${ui.pillActive}">${icon('tag')} ${th('cart.offerPrice', { date: formatDate(item.offerUntil ?? '', { dateStyle: 'medium', timeStyle: 'short' }) })}</span>` : '',
       item.discount > 0 ? `<span style="color:var(--mp-success, inherit)">${th('cart.discountLine', { amount: formatPrice(item.discount, item.currency), code: item.discountCode })}</span>` : '',
     ].filter(Boolean).join('');
     return `<div class="${ui.manageRow}" data-cart-row="${id}" style="${item.reason ? 'opacity:.75' : ''}">

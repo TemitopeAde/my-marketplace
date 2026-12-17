@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { COLLECTIONS, cleanText, elevatedQuery, handleError, json, optionalMemberId, apiError } from '../../../lib/server';
 import { countListings } from '../../../lib/listing-counts';
-import { reviewEligibility, type ReviewRule } from '../../../lib/reviews-server';
+import { reviewEligibility } from '../../../lib/reviews-server';
 
 /**
  * Public seller profile: identity, rating summary, recent reviews (with verified purchases and the
@@ -36,10 +36,10 @@ export const GET: APIRoute = async ({ params }) => {
       activeCount,
       soldCount,
     };
-    let viewer: { canReview: boolean; reviewRule: ReviewRule; isSeller: boolean } | null = null;
+    let viewer: { canReview: boolean; isSeller: boolean } | null = null;
     if (viewerId) {
       const eligibility = viewerId === memberId ? null : await reviewEligibility(viewerId, memberId).catch(() => null);
-      viewer = { canReview: Boolean(eligibility?.allowed), reviewRule: eligibility?.rule ?? 'CONVERSATION', isSeller: viewerId === memberId };
+      viewer = { canReview: Boolean(eligibility?.allowed), isSeller: viewerId === memberId };
     }
     return json({ profile, reviews: reviews.items.slice(0, 20), viewer });
   } catch (error) { return handleError(error); }

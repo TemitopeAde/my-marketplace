@@ -121,7 +121,6 @@ function marketplace() {
   const L = 48;
   let b = text(L, 66, 'Today’s picks', { size: 22, weight: 700 });
   b += button(W - 48 - 126, 46, 126, '+ Create listing');
-  b += button(W - 48 - 126 - 76, 46, 68, 'Inbox', { primary: false });
   b += rect(L, 86, W - 96, 34, { r: 17, fill: C.faint });
   b += searchIcon(L + 18, 102) + text(L + 34, 108, 'Search for anything', { size: 13, fill: C.muted });
   const chips = ['All', 'Furniture', 'Bikes', 'Home', 'Electronics'];
@@ -154,7 +153,7 @@ function listingDetail() {
   b += text(R, 126, '$240', { size: 22, weight: 700, fill: C.accent });
   b += text(R, 148, 'Listed 2 days ago · Brooklyn, NY', { size: 11, fill: C.muted });
   b += rect(R, 160, 70, 20, { r: 10, fill: C.accentTint }) + text(R + 35, 174, 'Like new', { size: 10, weight: 600, fill: C.accent, anchor: 'middle' });
-  b += button(R, 194, 208, 'Send a message', { h: 34, size: 13 });
+  b += button(R, 194, 208, 'Add to cart', { h: 34, size: 13 });
   b += button(R, 236, 100, '♡ Save', { primary: false });
   b += button(R + 108, 236, 100, 'Report', { primary: false });
   b += `<line x1="${R}" y1="284" x2="${R + 208}" y2="284" stroke="${C.border}"/>`;
@@ -198,13 +197,12 @@ function account() {
   let b = text(L, 66, 'Your Marketplace', { size: 22, weight: 700 });
   b += button(W - 48 - 126, 46, 126, '+ Create listing');
   b += button(W - 48 - 126 - 82, 46, 74, 'Browse', { primary: false });
-  const tabs = ['Selling', 'Buying', 'Inbox', 'Saved'];
+  const tabs = ['Selling', 'Orders', 'Updates', 'Saved'];
   let tx = L;
   tabs.forEach((t, i) => {
     b += text(tx, 104, t, { size: 13, weight: 600, fill: i === 0 ? C.accent : C.muted });
     if (i === 0) b += rect(tx, 112, t.length * 7.4, 3, { r: 1.5, fill: C.accent });
-    if (t === 'Inbox') b += `<circle cx="${tx + 48}" cy="99" r="8" fill="#e11d48"/>` + text(tx + 48, 103, '3', { size: 10, weight: 700, fill: '#fff', anchor: 'middle' });
-    tx += t.length * 7.4 + (t === 'Inbox' ? 50 : 34);
+    tx += t.length * 7.4 + 34;
   });
   b += `<line x1="${L}" y1="115" x2="${W - 48}" y2="115" stroke="${C.border}"/>`;
   const stats = [['12', 'Active listings'], ['1.4k', 'Views this week'], ['8', 'Sold']];
@@ -236,7 +234,7 @@ function sellerProfile() {
   b += `<circle cx="${L + 36}" cy="104" r="36" fill="#fff"/>` + avatar(L + 36, 104, 32, 'AV');
   b += text(L + 86, 124, 'Ada’s Vintage', { size: 19, weight: 700 });
   b += stars(L + 86, 140, 5, 11) + text(L + 160, 144, '4.9 · 128 ratings', { size: 11, fill: C.muted });
-  b += button(W - 48 - 104, 112, 104, 'Message', { primary: true });
+  b += button(W - 48 - 104, 112, 104, 'Listings', { primary: true });
   b += text(L, 186, 'Listings', { size: 14, weight: 700 });
   const gw = 92;
   [0, 1, 2].forEach((i) => {

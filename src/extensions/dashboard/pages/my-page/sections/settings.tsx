@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { embeddedScripts } from '@wix/app-management';
+import { HeartIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { formatDate, formatPrice, indexListingsForSearch, loadPromotions, type AdminPromotion, type AdminSettings, type SettingsValues } from '../data';
 import { currencyOptions } from '@/lib/currencies';
@@ -8,6 +10,8 @@ import { PaymentsSettings } from './payments-settings';
 import { t } from '@/lib/i18n';
 import { toast } from 'sonner';
 import { PROMOTION_DAYS, toPromotionDays } from '@/lib/promotions';
+
+const SAVED_ITEMS_SCRIPT_ID = 'e3788192-b9b4-47fd-b198-abf9ebaf62fa';
 
 type Props = {
   settings: AdminSettings | null; siteCurrency: string; languageSaving: boolean; saving: boolean; onSave: (values: SettingsValues) => Promise<void>;
@@ -66,6 +70,7 @@ function SearchIndexPanel() {
 }
 
 export function SettingsSection({ settings, siteCurrency, languageSaving, saving, onSave, stripe, stripeBusy, onConnectStripe, onDisconnectStripe }: Props) {
+  const [installingSavedItems, setInstallingSavedItems] = useState(false);
   const savedApproval = settings?.requireApproval === true;
   const savedSellerApproval = settings?.requireSellerApproval !== false;
   const savedStripeRequired = settings?.requireStripeOnboarding !== false;
@@ -113,6 +118,17 @@ export function SettingsSection({ settings, siteCurrency, languageSaving, saving
       requireApproval, requireSellerApproval, requireStripeOnboarding: requireStripe, commissionPercent: commissionValue, defaultCurrency: currency,
       promotionsEnabled: promotions, promotionPrice: priceValue, promotionDays: daysValue,
     });
+  }
+
+  async function installSavedItems() {
+    setInstallingSavedItems(true);
+    try {
+      await embeddedScripts.embedScript({ parameters: { enabled: 'true' } }, { componentId: SAVED_ITEMS_SCRIPT_ID });
+      toast.success('Saved items button added to your site.');
+    } catch (error) {
+      console.error('Unable to add the saved items script', error);
+      toast.error('Could not add the saved items button. Check the embedded script permission in Wix Dev Center.');
+    } finally { setInstallingSavedItems(false); }
   }
 
   return (
@@ -191,6 +207,14 @@ export function SettingsSection({ settings, siteCurrency, languageSaving, saving
       </div>
       <div className="max-w-2xl">
         <SearchIndexPanel />
+      </div>
+      <div className="max-w-2xl">
+        <Panel title="Saved items button">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="max-w-md text-sm text-muted-foreground">Add a saved-items counter to your site. Visitors can open it to view or remove their saved listings.</p>
+            <Button disabled={installingSavedItems} onClick={() => void installSavedItems()} type="button" variant="outline"><HeartIcon />{installingSavedItems ? 'Adding…' : 'Add to site'}</Button>
+          </div>
+        </Panel>
       </div>
     </Section>
   );

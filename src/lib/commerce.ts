@@ -28,8 +28,6 @@ export interface PurchaseInfo {
   options: { name: string; values: OptionAvailability[] } | null;
   /** The seller turned on away mode, with their note to buyers. */
   sellerAway: boolean; awayMessage: string;
-  /** The viewer's accepted offer price, when one is still valid. */
-  offerPrice: number | null;
 }
 
 export interface CartItemView {
@@ -38,8 +36,6 @@ export interface CartItemView {
   listingId: string; title: string; image: string; price: number; currency: string;
   /** The option value the buyer chose (e.g. "M") and the option's name (e.g. "Size"); empty when the listing has none. */
   option: string; optionName: string;
-  /** Set when an accepted offer sets the price (one unit), until `offerUntil`. */
-  offerId: string; offerUntil: string | null;
   /** Taken off the whole line by the seller's discount code. `price` is per unit before it: the line costs price × quantity − discount. */
   discount: number; discountCode: string;
   quantity: number;
@@ -85,8 +81,6 @@ export interface OrderItem {
   refunded: boolean;
   /** The option the buyer chose ("Size: M"), and its raw value for stock. */
   option?: string; optionValue?: string;
-  /** The accepted offer that set this price. */
-  offerId?: string;
   /** Taken off the line by a discount code; `price` is after the discount. */
   discount?: number; discountCode?: string;
 }

@@ -36,7 +36,7 @@ async function getOwnedListing(id: string, memberId: string) {
 
 export const GET: APIRoute = async ({ params }) => {
   try {
-    // Detail links use the listing's slug; older links and conversations still carry its ID.
+    // Detail links use the listing's slug; older links still carry its ID.
     const key = cleanText(params.id, 120);
     const [bySlug, viewerId] = await Promise.all([
       elevatedQuery(COLLECTIONS.listings, { filter: { slug: key }, paging: { limit: 1 } }),
@@ -46,7 +46,7 @@ export const GET: APIRoute = async ({ params }) => {
     const id = listing?._id ?? '';
     const isOwner = Boolean(listing && viewerId && listing.sellerId === viewerId);
     if (!listing) return apiError(404, 'api.listingNotFound');
-    // Sold listings are archived; old links and chats get a clear message instead of the item.
+    // Sold listings are archived; old links get a clear message instead of the item.
     if (!isOwner && listing.status === 'SOLD') return apiError(404, 'api.itemSold');
     if (!PUBLIC_STATUSES.includes(listing.status) && !isOwner) return apiError(404, 'api.listingNotFound');
     if (!isOwner) runInBackground('Count listing view', () => bumpCounter(COLLECTIONS.listings, id, 'views', 1));

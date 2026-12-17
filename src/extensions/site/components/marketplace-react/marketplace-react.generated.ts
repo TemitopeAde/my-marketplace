@@ -64,11 +64,6 @@ export const editorElement = {
       "dataType": "text",
       "text": {}
     },
-    "inboxButton": {
-      "displayName": "Inbox Button",
-      "dataType": "text",
-      "text": {}
-    },
     "accountButton": {
       "displayName": "Account Button",
       "dataType": "text",

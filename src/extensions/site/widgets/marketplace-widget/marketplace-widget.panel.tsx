@@ -5,7 +5,6 @@ export default function WidgetPanel() {
     { key: 'editor-copy-heading', label: 'panel.copy.resultsHeading', fallback: '', defaultText: 'browse.heading', info: 'panel.copy.resultsHeadingInfo' },
     { key: 'editor-copy-search-placeholder', label: 'panel.copy.searchPlaceholder', fallback: '', defaultText: 'browse.searchPlaceholder', info: 'panel.copy.searchPlaceholderInfo' },
     { key: 'editor-copy-create-listing', label: 'panel.copy.createListing', fallback: '', defaultText: 'common.createListing', info: 'panel.copy.createListingInfo' },
-    { key: 'editor-copy-inbox', label: 'panel.copy.inbox', fallback: '', defaultText: 'common.inbox', info: 'panel.copy.inboxInfo' },
     { key: 'editor-copy-account', label: 'panel.copy.account', fallback: '', defaultText: 'browse.account', info: 'panel.copy.accountInfo' },
     { key: 'editor-show-search', label: 'panel.show.search', fallback: 'true', type: 'toggle', info: 'panel.show.searchInfo' },
     { key: 'editor-show-filters', label: 'panel.show.filters', fallback: 'true', type: 'toggle', info: 'panel.show.filtersInfo' },

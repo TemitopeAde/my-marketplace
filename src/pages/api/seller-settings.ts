@@ -9,7 +9,7 @@ export const GET: APIRoute = async () => {
   catch (error) { return handleError(error); }
 };
 
-/** Turns away mode on or off. While away, buyers can't add the seller's items to their cart or make offers. */
+/** Turns away mode on or off. While away, buyers can't add the seller's items to their cart. */
 export const PATCH: APIRoute = async ({ request }) => {
   try {
     const member = await currentMember(); await assertMemberActive(member.id);

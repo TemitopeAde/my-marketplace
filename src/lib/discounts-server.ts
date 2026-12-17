@@ -1,6 +1,6 @@
 /**
  * Sellers' percentage discount codes. A buyer applies a code in their cart; it takes a percentage
- * off that seller's items (not shipping, not items bought at an offer price). Uses are counted
+ * off that seller's items (not shipping). Uses are counted
  * when an order is paid.
  */
 import { COLLECTIONS, HttpError } from './server';

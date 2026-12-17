@@ -9,7 +9,7 @@ import { icon } from '../../../../lib/icons';
 import { emptyState } from '../../../../lib/listing-tile';
 import { subcategoriesOf, topLevelCategories } from '../../../../lib/categories';
 import { richTextForEditor } from '../../../../lib/rich-text';
-import type { Editor } from '@tiptap/core';
+import type { DescriptionEditor } from '../../../../lib/description-editor';
 import { VENDOR_LIMITS, validateVendorApplication, type SellerAccess, type VendorApplicationInput } from '../../../../lib/vendor';
 import { t, th, translateKey, type MessageKey } from '../../../../lib/i18n';
 import { loadSiteLanguage } from '../../../../lib/i18n/site';
@@ -43,6 +43,15 @@ type Me = { signedIn: boolean; marketplace?: { defaultCurrency: string; requireA
 
 /** Smallest amount the currency has (0.01, 1, 0.001…); any amount when the currency isn't known. */
 const amountStep = (currency: string) => (currency ? String(1 / 10 ** currencyDigits(currency)) : 'any');
+/** ISO 3166-1 alpha-2 countries, displayed in the visitor's language. */
+const listingCountries = (() => {
+  const displayNames = new Intl.DisplayNames([Intl.DateTimeFormat().resolvedOptions().locale], { type: 'region' });
+  return Array.from({ length: 26 }, (_, first) => Array.from({ length: 26 }, (_, second) => String.fromCharCode(65 + first, 65 + second)))
+    .flat().filter((code) => displayNames.of(code) && displayNames.of(code) !== code)
+    .map((code) => ({ code, name: displayNames.of(code)! }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+})();
+const countryCode = (value?: string) => listingCountries.find(({ code, name }) => code === value?.toUpperCase() || name.toLocaleLowerCase() === value?.toLocaleLowerCase())?.code ?? '';
 
 /** Create a listing, or edit one with /sell?edit=<listingId>. */
 class AddListingWidget extends HTMLElement {
@@ -53,7 +62,7 @@ class AddListingWidget extends HTMLElement {
   private editing: EditableListing | null = null;
   /** Position from the device's GPS, kept until the seller edits the address fields. */
   private gpsPosition: Place | null = null;
-  private descriptionEditor: Editor | null = null;
+  private descriptionEditor: DescriptionEditor | null = null;
   /** A ?stripe=refresh return asks Stripe for a fresh link once per page load, not on every render. */
   private resumedOnboarding = false;
   /** Guards against re-rendering in a loop if payouts look ready to Stripe but not to /api/me. */
@@ -148,16 +157,15 @@ class AddListingWidget extends HTMLElement {
             <label class="${ui.field}">${th('sell.condition')}<select class="${ui.select}" name="condition">${CONDITIONS.map((value) => option(value, conditionLabel(value), listing?.condition ?? 'GOOD')).join('')}</select></label>
           </div>
           <div class="${ui.field}"><span id="listing-description-label">${th('sell.description')}</span>
-            <div class="${ui.richEditor}">
-              <div class="${ui.richToolbar}" role="toolbar" aria-label="${th('sell.descriptionToolbar')}" data-description-toolbar></div>
-              <div data-description><div class="${ui.richContent}">${richTextForEditor(listing?.description)}</div></div>
+            <div class="${ui.richEditor}" data-description>
+              <textarea>${escapeHtml(richTextForEditor(listing?.description))}</textarea>
             </div>
           </div>`)}
         ${section(th('sell.locationSection'), th('sell.locationHint'), `
           <div class="${ui.formGrid}">
             <label class="${ui.field}">${th('sell.area')}<input class="${ui.input}" name="location" maxlength="200" placeholder="${th('sell.areaPlaceholder')}" value="${escapeHtml(listing?.location && listing.location !== listing.city ? listing.location : '')}"/></label>
             <label class="${ui.field}">${th('sell.city')}<input class="${ui.input}" name="city" required maxlength="100" placeholder="${th('sell.cityPlaceholder')}" value="${escapeHtml(listing?.city ?? '')}"/></label>
-            <label class="${ui.field}">${th('sell.country')}<input class="${ui.input}" name="country" required maxlength="100" placeholder="${th('sell.countryPlaceholder')}" value="${escapeHtml(listing?.country ?? '')}"/></label>
+            <label class="${ui.field}">${th('sell.country')}<select class="${ui.select}" name="country" required>${option('', th('sell.countryPlaceholder'), countryCode(listing?.country))}${listingCountries.map(({ code, name }) => option(code, name, countryCode(listing?.country))).join('')}</select></label>
           </div>
           <div class="${ui.row}"><button type="button" class="${ui.btn} ${ui.small}" data-use-location>${icon('locate')}${th('sell.useLocation')}</button><span class="${ui.hint}" data-location-note>${listing && isValidCoordinates({ latitude: listing.latitude, longitude: listing.longitude }) ? th('sell.onMap') : ''}</span></div>
           <div class="${ui.formGrid}">
@@ -195,6 +203,7 @@ class AddListingWidget extends HTMLElement {
     this.$('[data-use-location]')?.addEventListener('click', () => void this.useCurrentLocation());
     // Typing a different address discards a GPS fix that no longer matches it.
     ['location', 'city', 'country'].forEach((name) => this.querySelector(`[name="${name}"]`)?.addEventListener('input', () => { this.gpsPosition = null; }));
+    this.querySelector('[name="country"]')?.addEventListener('change', () => { this.gpsPosition = null; });
   }
 
   /** Options (e.g. sizes) with their own stock: replace the single stock field while on. */
@@ -234,11 +243,11 @@ class AddListingWidget extends HTMLElement {
     };
   }
 
-  /** Mounts the Tiptap description editor and its toolbar; loaded on demand to keep the widget light. */
+  /** Mounts the SunEditor description editor; loaded on demand to keep the widget light. */
   private async setupDescriptionEditor(content: string) {
     this.destroyDescriptionEditor();
-    const mount = this.$('[data-description]'), toolbar = this.$('[data-description-toolbar]');
-    if (!mount || !toolbar) return;
+    const mount = this.$('[data-description] textarea');
+    if (!(mount instanceof HTMLTextAreaElement)) return;
     let editorModule: typeof import('../../../../lib/description-editor');
     try { editorModule = await import('../../../../lib/description-editor'); } catch (error) {
       console.error('Unable to load the description editor', error);
@@ -246,23 +255,12 @@ class AddListingWidget extends HTMLElement {
     }
     // The form may have been re-rendered while the editor loaded.
     if (!mount.isConnected) return;
-    const { DESCRIPTION_TOOLS, createDescriptionEditor } = editorModule;
-    toolbar.innerHTML = DESCRIPTION_TOOLS.map((tool) => `<button type="button" class="${ui.richButton}" data-tool="${tool.id}" aria-label="${escapeHtml(tool.label)}" title="${escapeHtml(tool.label)}" aria-pressed="false">${tool.glyph}</button>`).join('');
-    const buttons = [...toolbar.querySelectorAll<HTMLButtonElement>('[data-tool]')];
-    mount.innerHTML = '';
+    const { createDescriptionEditor } = editorModule;
     const editor = createDescriptionEditor({
-      element: mount, content, className: ui.richContent, labelledBy: 'listing-description-label',
+      element: mount, content, labelledBy: 'listing-description-label',
       placeholder: t('sell.descriptionPlaceholder'),
-      onStateChange: (current) => buttons.forEach((button) => {
-        const tool = DESCRIPTION_TOOLS.find((item) => item.id === button.dataset.tool);
-        button.setAttribute('aria-pressed', String(Boolean(tool?.isActive(current))));
-      }),
     });
     this.descriptionEditor = editor;
-    buttons.forEach((button) => {
-      button.addEventListener('mousedown', (event) => event.preventDefault());
-      button.addEventListener('click', () => DESCRIPTION_TOOLS.find((tool) => tool.id === button.dataset.tool)?.run(editor));
-    });
   }
 
   /**
@@ -457,7 +455,7 @@ class AddListingWidget extends HTMLElement {
     const details = listingDetailsSchema.safeParse({
       title: String(data.get('title') ?? ''), description: this.descriptionEditor && !this.descriptionEditor.isEmpty ? this.descriptionEditor.getHTML() : '', price: Number(data.get('price')),
       categoryId: String(data.get('categoryId') ?? ''), subcategoryId: String(data.get('subcategoryId') ?? ''), condition: String(data.get('condition') ?? 'GOOD'),
-      deliveryMethod: String(data.get('deliveryMethod') ?? 'PICKUP'), location: area ? `${area}, ${city}` : city, city, country: String(data.get('country') ?? ''),
+      deliveryMethod: String(data.get('deliveryMethod') ?? 'PICKUP'), location: area ? `${area}, ${city}` : city, city, country: listingCountries.find(({ code }) => code === data.get('country'))?.name ?? '',
       shippingFee: data.get('deliveryMethod') === 'PICKUP' ? 0 : Number(data.get('shippingFee') || 0),
       stockQuantity: quantity === previousStockQuantity && !hadOptions ? undefined : quantity,
       ...(options ? { options } : hadOptions ? { options: null } : {}),

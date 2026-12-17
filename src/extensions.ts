@@ -42,5 +42,7 @@ import addListingReact from './extensions/site/components/add-listing-react/add-
 
 import marketplaceCheckoutPlugin from './extensions/site/plugins/marketplace-checkout-plugin/marketplace-checkout-plugin.extension.ts';
 
+import savedItemsSidebar from './extensions/site/embedded-scripts/saved-items-sidebar/saved-items-sidebar.extension.ts';
+
 export default app()
-  .use(myPage).use(dataCollections).use(marketplaceWidget).use(listingDetailWidget).use(addListingWidget).use(appInstalled).use(paidPlanPurchased).use(paidPlanChanged).use(appRemoved).use(paidPlanAutoRenewalCancelled).use(planConvertedToPaid).use(planReactivated).use(planTransferred).use(marketplaceAccountWidget).use(sellerProfileWidget).use(marketplaceReact).use(listingDetailReact).use(marketplaceAccountReact).use(sellerProfileReact).use(addListingReact).use(marketplaceCheckoutPlugin);
+  .use(myPage).use(dataCollections).use(marketplaceWidget).use(listingDetailWidget).use(addListingWidget).use(appInstalled).use(paidPlanPurchased).use(paidPlanChanged).use(appRemoved).use(paidPlanAutoRenewalCancelled).use(planConvertedToPaid).use(planReactivated).use(planTransferred).use(marketplaceAccountWidget).use(sellerProfileWidget).use(marketplaceReact).use(listingDetailReact).use(marketplaceAccountReact).use(sellerProfileReact).use(addListingReact).use(marketplaceCheckoutPlugin).use(savedItemsSidebar);

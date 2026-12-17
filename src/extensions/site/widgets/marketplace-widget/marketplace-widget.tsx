@@ -1,10 +1,10 @@
 import ui from '../../../../lib/marketplace-ui.module.css';
 import { applyWidgetEditorSettings, customCopy, EDITOR_ATTRIBUTES, EDITOR_COPY_ATTRIBUTES } from '../../../../lib/widget-editor-settings';
 import {
-  CONDITIONS, PAGES, type Category, type ListingSummary, type SearchArea, accountUrl, api, conditionLabel, currentPosition, errorMessage, escapeHtml, geocode, go, loadCategories, loadSearchArea, queryParam, saveSearchArea, watchUnread, withSignIn,
+  CONDITIONS, PAGES, type Category, type ListingSummary, type SearchArea, accountUrl, api, conditionLabel, currentPosition, errorMessage, escapeHtml, geocode, go, loadCategories, loadSearchArea, queryParam, saveSearchArea, withSignIn,
 } from '../../../../lib/site-client';
 import { cleanSearchParams, hasCriteria, type SavedSearchParams } from '../../../../lib/saved-searches';
-import { formatNumber, t, th } from '../../../../lib/i18n';
+import { t, th } from '../../../../lib/i18n';
 import { loadSiteLanguage } from '../../../../lib/i18n/site';
 import { RADIUS_OPTIONS_KM } from '../../../../lib/geo';
 import { bindTiles, emptyState, listingTile, loadSavedIds, skeletonTiles } from '../../../../lib/listing-tile';
@@ -33,13 +33,12 @@ class MarketplaceWidget extends HTMLElement {
   /** Set when searching within a radius; null means plain text matching on city. */
   private area: SearchArea | null = loadSearchArea();
 
-  private stopWatching: (() => void) | null = null;
   /** Loads the next page as the visitor nears the end of the grid. */
   private loader: InfiniteLoader | null = null;
 
   connectedCallback() { void this.init(); }
 
-  disconnectedCallback() { this.stopWatching?.(); this.loader?.stop(); }
+  disconnectedCallback() { this.loader?.stop(); }
 
   private $(selector: string) { return this.querySelector<HTMLElement>(selector); }
 
@@ -53,7 +52,6 @@ class MarketplaceWidget extends HTMLElement {
             <h1 class="${ui.heroTitle}">${th('browse.title')}</h1>
           </div>
           <div class="${ui.heroActions}" data-editor-section="actions">
-            <button type="button" class="${ui.btn} ${ui.iconBtn}" data-inbox>${icon('message')}<span data-editor-text="inbox">${th('common.inbox')}</span><span data-unread hidden class="${ui.badgeCount}"></span></button>
             <button type="button" class="${ui.btn}" data-account>${icon('tag')}<span data-editor-text="account">${th('browse.account')}</span></button>
             <button type="button" class="${ui.btn} ${ui.primary}" data-sell>${icon('plus')}<span data-editor-text="create-listing">${th('common.createListing')}</span></button>
           </div>
@@ -110,7 +108,6 @@ class MarketplaceWidget extends HTMLElement {
     this.$('[data-near-me]')?.addEventListener('click', () => void this.useMyLocation());
     this.$('[data-more]')?.addEventListener('click', () => void this.loader?.next());
     this.$('[data-sell]')?.addEventListener('click', () => go(PAGES.sell));
-    this.$('[data-inbox]')?.addEventListener('click', () => go(accountUrl('inbox')));
     this.$('[data-account]')?.addEventListener('click', () => go(accountUrl('selling')));
 
     const sentinel = this.$('[data-sentinel]') as HTMLElement;
@@ -121,7 +118,6 @@ class MarketplaceWidget extends HTMLElement {
     this.categories = categories;
     this.syncHearts();
     this.renderCategories(categories);
-    this.stopWatching = watchUnread((unread) => this.showUnread(unread));
   }
 
   /**
@@ -337,13 +333,6 @@ class MarketplaceWidget extends HTMLElement {
       const saved = this.saved.has(button.dataset.heart ?? '');
       button.setAttribute('aria-pressed', String(saved)); button.setAttribute('aria-label', t(saved ? 'listing.removeFromSaved' : 'listing.save'));
     });
-  }
-
-  private showUnread(unread: number) {
-    const badge = this.$('[data-unread]');
-    if (!badge) return;
-    badge.textContent = unread > 99 ? t('common.countOverflow', { count: 99 }) : formatNumber(unread);
-    badge.hidden = unread <= 0;
   }
 
   private showError(message: string) {

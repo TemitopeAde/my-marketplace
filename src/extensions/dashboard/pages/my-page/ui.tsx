@@ -13,7 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
-import { createDescriptionEditor, DESCRIPTION_TOOLS } from '@/lib/description-editor';
+import type { DescriptionEditor } from '@/lib/description-editor';
 import { formatNumber, isMessageKey, t } from '@/lib/i18n';
 import type { PayoutStatus } from '@/lib/stripe';
 import { queryAdminTable, type Item, type TableQuery } from './data';
@@ -35,56 +35,43 @@ export function TextInput({ className, ...props }: React.InputHTMLAttributes<HTM
 }
 
 /**
- * WYSIWYG editor (Tiptap: bold, italic, underline, lists). `value` is HTML and is read once on mount,
+ * WYSIWYG editor (SunEditor: formatting toolbar and lists). `value` is HTML and is read once on mount,
  * so give the component a new `key` to load different content. Not inside <Field>: a <label> would
  * forward clicks to the toolbar buttons.
  */
 export function RichTextEditor({ label, value, onChange, error, placeholder, className }: {
   label: string; value: string; onChange: (html: string) => void; error?: string; placeholder?: string; className?: string;
 }) {
-  const mountRef = useRef<HTMLDivElement>(null);
-  const editorRef = useRef<ReturnType<typeof createDescriptionEditor> | null>(null);
+  const mountRef = useRef<HTMLTextAreaElement>(null);
+  const editorRef = useRef<DescriptionEditor | null>(null);
   const onChangeRef = useRef(onChange);
   const placeholderRef = useRef(placeholder);
   onChangeRef.current = onChange;
   placeholderRef.current = placeholder;
-  const [active, setActive] = useState<Record<string, boolean>>({});
   const [labelId] = useState(() => `rich-label-${Math.random().toString(36).slice(2)}`);
 
   useEffect(() => {
     if (!mountRef.current) return;
-    const editor = createDescriptionEditor({
-      element: mountRef.current, content: value, placeholder: () => placeholderRef.current ?? '', labelledBy: labelId,
-      className: 'max-h-96 min-h-36 overflow-y-auto px-3 py-2 font-normal leading-relaxed outline-none [&_li>p]:mb-0 [&_ol]:mb-2 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:mb-2 [&_ul]:mb-2 [&_ul]:list-disc [&_ul]:pl-6 [&_p.is-editor-empty:first-child]:before:pointer-events-none [&_p.is-editor-empty:first-child]:before:float-left [&_p.is-editor-empty:first-child]:before:h-0 [&_p.is-editor-empty:first-child]:before:text-muted-foreground [&_p.is-editor-empty:first-child]:before:content-[attr(data-placeholder)]',
-      onUpdate: (html) => onChangeRef.current(html),
-      onStateChange: (current) => setActive(Object.fromEntries(DESCRIPTION_TOOLS.map((tool) => [tool.id, tool.isActive(current)]))),
+    const element = mountRef.current;
+    let editor: DescriptionEditor | null = null;
+    let disposed = false;
+    void import('@/lib/description-editor').then(({ createDescriptionEditor }) => {
+      if (disposed || !element.isConnected) return;
+      editor = createDescriptionEditor({
+        element, content: value, placeholder: () => placeholderRef.current ?? '', labelledBy: labelId,
+        onUpdate: (html) => onChangeRef.current(html),
+      });
+      editorRef.current = editor;
     });
-    editorRef.current = editor;
-    return () => { editor.destroy(); editorRef.current = null; };
+    return () => { disposed = true; editor?.destroy(); editorRef.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- uncontrolled after mount
   }, []);
-
-  useEffect(() => {
-    const editor = editorRef.current;
-    if (editor) editor.view.dispatch(editor.state.tr);
-  }, [placeholder]);
 
   return (
     <div className={cn('flex flex-col gap-1.5 text-sm font-medium', className)}>
       <span className="text-foreground/90" id={labelId}>{label}</span>
-      <div className={cn('overflow-hidden rounded-md border bg-background shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50', error && 'border-destructive')}>
-        <div aria-label={t('dash.ui.formatting', { label })} className="flex flex-wrap gap-1 border-b bg-muted/40 p-1.5" role="toolbar">
-          {DESCRIPTION_TOOLS.map((tool) => (
-            <button
-              aria-label={tool.label} aria-pressed={Boolean(active[tool.id])} key={tool.id} title={tool.label} type="button"
-              className={cn('h-8 min-w-8 rounded px-2 text-sm font-normal hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', active[tool.id] && 'bg-accent')}
-              dangerouslySetInnerHTML={{ __html: tool.glyph }}
-              onClick={() => { if (editorRef.current) tool.run(editorRef.current); }}
-              onMouseDown={(event) => event.preventDefault()}
-            />
-          ))}
-        </div>
-        <div aria-invalid={Boolean(error)} ref={mountRef} />
+      <div aria-invalid={Boolean(error)} className={cn('overflow-hidden rounded-md border bg-background shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50', error && 'border-destructive')}>
+        <textarea aria-label={label} ref={mountRef} />
       </div>
       {error ? <span className="text-xs font-normal text-destructive">{error}</span> : null}
     </div>

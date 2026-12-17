@@ -106,7 +106,7 @@ const Avatar: FC<{ name: string; large?: boolean }> = ({ name, large }) => <span
 
 // ───────────────────────────── Browse ─────────────────────────────
 
-export const MarketplaceMock: FC<ThemeProps & { heading?: string; searchPlaceholder?: string; createButton?: string; inboxButton?: string; accountButton?: string }> = (props) => (
+export const MarketplaceMock: FC<ThemeProps & { heading?: string; searchPlaceholder?: string; createButton?: string; accountButton?: string }> = (props) => (
   <Root theme={props}>
     <header className={ui.hero}>
       <div className={ui.heroTop}>
@@ -115,7 +115,6 @@ export const MarketplaceMock: FC<ThemeProps & { heading?: string; searchPlacehol
           <h1 className={ui.heroTitle}>{t('browse.title')}</h1>
         </div>
         <div className={ui.heroActions}>
-          <span className={`${ui.btn} ${ui.iconBtn}`}><Icon name="message" />{copy(props.inboxButton, 'common.inbox')}<span className={ui.badgeCount}>{formatNumber(2)}</span></span>
           <span className={ui.btn}><Icon name="tag" />{copy(props.accountButton, 'browse.account')}</span>
           <span className={`${ui.btn} ${ui.primary}`}><Icon name="plus" />{copy(props.createButton, 'common.createListing')}</span>
         </div>
@@ -143,7 +142,7 @@ export const MarketplaceMock: FC<ThemeProps & { heading?: string; searchPlacehol
 
 // ───────────────────────────── Listing detail ─────────────────────────────
 
-export const ListingDetailMock: FC<ThemeProps & { backButton?: string; contactButton?: string; saveButton?: string; reportButton?: string }> = (props) => (
+export const ListingDetailMock: FC<ThemeProps & { backButton?: string; saveButton?: string; reportButton?: string }> = (props) => (
   <Root theme={props}>
     <span className={ui.backLink}><Icon name="back" />{copy(props.backButton, 'common.backToMarketplace')}</span>
     <div className={ui.detail}>
@@ -170,12 +169,6 @@ export const ListingDetailMock: FC<ThemeProps & { backButton?: string; contactBu
           </div>
           <div className={ui.metaLine}><span><Icon name="clock" />{t('detail.listed', { time: ago(2 * 24 * 60) })}</span><span><Icon name="pin" />Brooklyn, NY</span></div>
           <hr className={ui.divider} />
-          <div className={ui.stack} style={{ gap: 10 }}>
-            <strong style={{ display: 'flex', alignItems: 'center', gap: 8 }}><Icon name="message" /> {t('detail.messageSeller')}</strong>
-            <div className={ui.row} style={{ gap: 6 }}>{(['detail.quick.available', 'detail.quick.negotiable'] as MessageKey[]).map((key) => <span key={key} className={ui.chip} style={{ fontSize: '.8em', padding: '6px 11px', boxShadow: 'none' }}>{t(key)}</span>)}</div>
-            <span className={ui.textarea} style={{ display: 'block', minHeight: 84 }}>{t('detail.quick.available')}</span>
-            <span className={`${ui.btn} ${ui.primary} ${ui.block} ${ui.large}`}><Icon name="send" />{copy(props.contactButton, 'detail.sendMessage')}</span>
-          </div>
           <div className={ui.row} style={{ gap: 6 }}>
             <span className={`${ui.btn} ${ui.small}`}><Icon name="heart" />{copy(props.saveButton, 'common.save')}</span>
             <span className={`${ui.btn} ${ui.small}`}><Icon name="share" />{t('common.share')}</span>
@@ -255,7 +248,18 @@ export const AddListingMock: FC<ThemeProps & { heading?: string; submitButton?: 
           <MockField label={t('sell.itemName')} value={t('preview.sample.armchair')} />
           <div className={ui.formGrid}><SamplePriceField /></div>
           <div className={ui.formGrid}><MockField label={t('sell.category')} value={t('category.home-garden-furniture')} select /><MockField label={t('sell.condition')} value={t('condition.LIKE_NEW')} select /></div>
-          <MockField label={t('sell.description')} value={t('sell.descriptionPlaceholder')} muted tall />
+          <span className={ui.field}>{t('sell.description')}
+            <span className={ui.richEditor}>
+              <span className={ui.richToolbar} role="toolbar" aria-label={t('sell.descriptionToolbar')}>
+                <span className={ui.richButton} aria-label={t('editor.bold')} title={t('editor.bold')}><strong>B</strong></span>
+                <span className={ui.richButton} aria-label={t('editor.italic')} title={t('editor.italic')}><em>I</em></span>
+                <span className={ui.richButton} aria-label={t('editor.underline')} title={t('editor.underline')}><u>U</u></span>
+                <span className={ui.richButton} aria-label={t('editor.bulletList')} title={t('editor.bulletList')}>• {t('editor.list')}</span>
+                <span className={ui.richButton} aria-label={t('editor.orderedList')} title={t('editor.orderedList')}>1. {t('editor.list')}</span>
+              </span>
+              <span className={ui.richContent} style={{ display: 'block', color: 'var(--mp-muted)' }}>{t('sell.descriptionPlaceholder')}</span>
+            </span>
+          </span>
         </section>
         <section className={ui.formSection}>
           <div className={ui.formSectionHead}><h2>{t('sell.locationSection')}</h2><span className={ui.hint}>{t('sell.locationHint')}</span></div>
@@ -280,38 +284,10 @@ export const AccountMock: FC<ThemeProps & { heading?: string; browseButton?: str
       <div className={ui.row}><span className={ui.btn}><Icon name="store" />{copy(props.browseButton, 'common.browse')}</span><span className={`${ui.btn} ${ui.primary}`}><Icon name="plus" />{copy(props.createButton, 'common.createListing')}</span></div>
     </div>
     <div className={ui.tabs}>
-      {([['common.inbox', 'inbox', formatNumber(2)], ['account.tab.selling', 'tag', ''], ['account.tab.saved', 'heart', ''], ['account.tab.updates', 'bell', '']] as [MessageKey, IconName, string][]).map(([label, name, count], index) => (
+      {([['account.tab.selling', 'tag', ''], ['account.tab.saved', 'heart', ''], ['account.tab.updates', 'bell', '']] as [MessageKey, IconName, string][]).map(([label, name, count], index) => (
         <span key={label} className={ui.tab} aria-selected={index === 0 ? 'true' : 'false'}><Icon name={name} />{t(label)}<span className={ui.tabCount}>{count}</span></span>
       ))}
     </div>
-    <div className={`${ui.card} ${ui.inbox}`} style={{ minHeight: 440 }}>
-      <div className={ui.threadList}>
-        {([
-          ['Jordan P.', 'preview.sample.armchair', t('preview.chat.available'), 2, true],
-          ['Sam R.', 'preview.sample.bike', t('inbox.youPrefix', { message: t('preview.chat.saturday') }), 60, false],
-          ['Alex K.', 'preview.sample.camera', t('preview.chat.thanks'), 24 * 60, false],
-        ] as [string, MessageKey, string, number, boolean][]).map(([name, item, preview, minutes, unread], index) => (
-          <span key={name} className={`${ui.threadItem} ${unread ? ui.unread : ''}`} aria-current={index === 0 ? 'true' : 'false'}>
-            <Photo index={index * 3} className={ui.threadThumb} />
-            <span className={ui.threadText}><strong>{name} · {t(item)}</strong><span className={ui.threadPreview}>{preview}</span><span className={ui.threadMeta}>{t('inbox.selling')} · {ago(minutes)}</span></span>
-            {unread ? <span className={ui.dot} /> : null}
-          </span>
-        ))}
-      </div>
-      <div className={ui.thread} style={{ minHeight: 440 }}>
-        <div className={ui.threadHeader}>
-          <Photo index={0} className={ui.threadThumb} style={{ width: 44, height: 44 }} />
-          <div className={ui.threadText}><strong>{t('preview.sample.armchair')}</strong><span className={ui.muted}>{t('inbox.buyerName', { name: 'Jordan P.' })}</span></div>
-          <span className={`${ui.btn} ${ui.small}`}><Icon name="eye" />{t('inbox.viewListing')}</span>
-        </div>
-        <div className={ui.messages}>
-          <div className={ui.bubble}>{t('preview.chat.available')}</div>
-          <div className={`${ui.bubble} ${ui.mine}`}>{t('preview.chat.weekend')}</div>
-          <div className={ui.bubble}>{t('preview.chat.morning')}</div>
-          <span className={ui.bubbleMeta}>{t('inbox.seen')} · {t('time.justNow')}</span>
-        </div>
-        <div className={ui.composer}><span className={ui.input} style={{ display: 'flex', alignItems: 'center', color: 'var(--mp-muted)' }}>{t('inbox.typeMessage')}</span><span className={`${ui.btn} ${ui.primary}`}><Icon name="send" />{t('common.send')}</span></div>
-      </div>
-    </div>
+    <Grid count={4} />
   </Root>
 );

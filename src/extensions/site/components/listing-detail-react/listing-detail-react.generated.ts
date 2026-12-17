@@ -54,11 +54,6 @@ export const editorElement = {
       "dataType": "text",
       "text": {}
     },
-    "contactButton": {
-      "displayName": "Contact Button",
-      "dataType": "text",
-      "text": {}
-    },
     "saveButton": {
       "displayName": "Save Button",
       "dataType": "text",

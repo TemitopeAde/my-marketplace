@@ -157,7 +157,7 @@ export const POST: APIRoute = async ({ request }) => {
       shippingFee: (body.deliveryMethod ?? 'PICKUP') === 'PICKUP' ? 0 : body.shippingFee ?? 0,
       location: body.location, city: body.city, country: body.country, ...(isValidCoordinates(coordinates) ? approximate(coordinates) : {}), images: body.images, coverImage: body.coverImage ?? body.images?.[0],
       sellerId: member.id, sellerName: member.name, sellerPhoto: member.photo, status, salePending: false,
-      views: 0, favoriteCount: 0, messageCount: 0, publishedAt: status === 'ACTIVE' ? now : null, createdAt: now, updatedAt: now,
+      views: 0, favoriteCount: 0, publishedAt: status === 'ACTIVE' ? now : null, createdAt: now, updatedAt: now,
     });
     runInBackground('Update seller profile', () => ensureProfile(member));
     if (status === 'ACTIVE') runInBackground('Alert saved searches', () => alertNewListing(contextOps, listing as Row));

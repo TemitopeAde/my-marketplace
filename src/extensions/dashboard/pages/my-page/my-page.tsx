@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Toaster, toast } from 'sonner';
 import {
-  ChartColumnIcon, FlagIcon, GlobeIcon, LayoutDashboardIcon, ReceiptIcon, ListChecksIcon, MessagesSquareIcon, PackageIcon, PlusIcon, RefreshCwIcon,
+  ChartColumnIcon, FlagIcon, GlobeIcon, LayoutDashboardIcon, ReceiptIcon, ListChecksIcon, PackageIcon, PlusIcon, RefreshCwIcon,
   ScrollTextIcon, SettingsIcon, StoreIcon, TagsIcon, TriangleAlertIcon, UserCheckIcon, UsersIcon,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -13,16 +13,15 @@ import { formatList, formatNumber, isLocale, LOCALES, t, type MessageKey } from 
 import { rememberedLanguage, setDashboardLanguage } from '@/lib/i18n/dashboard';
 import { useLocale } from '@/lib/i18n/react';
 import {
-  addMissingDefaultCategories, createCategory, createListing, deleteCategory, deleteConversation, deleteListing, deleteMessage, deleteReview, errorMessage,
-  loadCategories, loadConversations, loadListings, loadProfiles, loadReports, loadReviews, loadSettings,
+  addMissingDefaultCategories, createCategory, createListing, deleteCategory, deleteListing, deleteReview, errorMessage,
+  loadCategories, loadListings, loadProfiles, loadReports, loadReviews, loadSettings,
   notifySeller, saveSettings, setListingStatus, updateCategory, updateListing, updateProfile, updateReport, createAuditLog, loadAuditLog,
   loadVendorApplications, reviewVendorApplication, loadSiteCurrency, saveLanguage, type AdminVendorApplication, type SettingsValues,
   loadStripePlatform, loadStripeAccounts, connectStripe, disconnectStripe, syncStripeAccounts, payoutStatuses, type AdminStripeAccount,
-  type AdminCategory, type AdminConversation, type AdminListing, type AdminProfile, type AdminReport,
-  type AdminReview, type AdminSettings, type AdminAuditEntry, type AdminMessage, type ReportStatus,
+  type AdminCategory, type AdminListing, type AdminProfile, type AdminReport,
+  type AdminReview, type AdminSettings, type AdminAuditEntry, type ReportStatus,
 } from './data';
 import { CategoriesSection } from './sections/categories';
-import { ConversationsSection } from './sections/conversations';
 import { ListingEditor } from './sections/listing-editor';
 import { ListingsSection, type ListingFilter } from './sections/listings';
 import { OverviewSection } from './sections/overview';
@@ -37,7 +36,7 @@ import type { StripeMode, StripePlatformSummary } from '@/lib/stripe';
 import { FloatingChecklist, useChecklistMode, type ChecklistItem } from './checklist';
 import { Select, type Icon } from './ui';
 
-const SECTIONS = ['overview', 'performance', 'listings', 'reports', 'conversations', 'categories', 'applications', 'sellers', 'orders', 'activity', 'settings'] as const;
+const SECTIONS = ['overview', 'performance', 'listings', 'reports', 'categories', 'applications', 'sellers', 'orders', 'activity', 'settings'] as const;
 export type SectionId = typeof SECTIONS[number];
 
 const SECTION_STORAGE_KEY = 'marketplace-dashboard:section';
@@ -55,7 +54,7 @@ function readSection(): SectionId {
 type Editor = { listing: AdminListing | null } | null;
 
 type Data = {
-  listings: AdminListing[]; categories: AdminCategory[]; reports: AdminReport[]; conversations: AdminConversation[];
+  listings: AdminListing[]; categories: AdminCategory[]; reports: AdminReport[];
   profiles: AdminProfile[]; reviews: AdminReview[]; settings: AdminSettings | null;
   auditLog: AdminAuditEntry[]; applications: AdminVendorApplication[];
   /** The site's payment currency in Wix; the default when Settings has no currency. */
@@ -65,10 +64,10 @@ type Data = {
   stripeAccounts: AdminStripeAccount[];
 };
 
-const emptyData: Data = { listings: [], categories: [], reports: [], conversations: [], profiles: [], reviews: [], settings: null, auditLog: [], applications: [], siteCurrency: '', stripe: null, stripeAccounts: [] };
+const emptyData: Data = { listings: [], categories: [], reports: [], profiles: [], reviews: [], settings: null, auditLog: [], applications: [], siteCurrency: '', stripe: null, stripeAccounts: [] };
 
 const LOAD_LABELS: Record<keyof Data, MessageKey> = {
-  listings: 'dash.load.listings', categories: 'dash.load.categories', reports: 'dash.load.reports', conversations: 'dash.load.conversations',
+  listings: 'dash.load.listings', categories: 'dash.load.categories', reports: 'dash.load.reports',
   profiles: 'dash.load.profiles', reviews: 'dash.load.reviews', settings: 'dash.load.settings', auditLog: 'dash.load.auditLog',
   applications: 'dash.load.applications', siteCurrency: 'dash.load.siteCurrency', stripe: 'dash.load.stripe', stripeAccounts: 'dash.load.stripeAccounts',
 };
@@ -104,7 +103,7 @@ export default function DashboardPage() {
   const load = useCallback(async () => {
     setLoading(true);
     const loaders = {
-      listings: loadListings, categories: loadCategories, reports: loadReports, conversations: loadConversations,
+      listings: loadListings, categories: loadCategories, reports: loadReports,
       profiles: loadProfiles, reviews: loadReviews, settings: loadSettings, auditLog: loadAuditLog, applications: loadVendorApplications, siteCurrency: loadSiteCurrency,
       stripe: loadStripePlatform, stripeAccounts: loadStripeAccounts,
     } as const;
@@ -251,18 +250,6 @@ export default function DashboardPage() {
       setData((current) => ({ ...current, reviews: current.reviews.filter((item) => item._id !== review._id) }));
     }, t('dash.toast.reviewDeleted'), t('dash.toast.deleteReviewFailed'));
 
-  const removeMessage = (conversation: AdminConversation, message: AdminMessage) =>
-    attempt(message._id, async () => {
-      const { conversation: saved } = await deleteMessage(conversation, message._id);
-      setData((current) => ({ ...current, conversations: current.conversations.map((item) => (item._id === saved._id ? saved : item)) }));
-    }, t('dash.toast.messageDeleted'), t('dash.toast.deleteMessageFailed'));
-
-  const removeConversation = (conversation: AdminConversation) =>
-    attempt(conversation._id, async () => {
-      await deleteConversation(conversation._id);
-      setData((current) => ({ ...current, conversations: current.conversations.filter((item) => item._id !== conversation._id) }));
-    }, t('dash.toast.conversationDeleted'), t('dash.toast.deleteConversationFailed'));
-
   const toggleSellerSuspension = (profile: AdminProfile, suspended: boolean) =>
     run(profile._id, async () => {
       const saved = await updateProfile(profile, { suspended, suspendedAt: suspended ? new Date() : null, suspensionReason: suspended ? t('dash.sellers.suspendedReason') : '' });
@@ -372,7 +359,6 @@ export default function DashboardPage() {
     { id: 'performance', label: t('dash.nav.performance'), icon: ChartColumnIcon },
     { id: 'listings', label: t('dash.nav.listings'), icon: PackageIcon, count: counts.pending || data.listings.length, attention: counts.pending > 0 },
     { id: 'reports', label: t('dash.nav.reports'), icon: FlagIcon, count: counts.openReports, attention: counts.openReports > 0 },
-    { id: 'conversations', label: t('dash.nav.conversations'), icon: MessagesSquareIcon, count: data.conversations.length },
     { id: 'categories', label: t('dash.nav.categories'), icon: TagsIcon, count: data.categories.length },
     { id: 'applications', label: t('dash.nav.applications'), icon: UserCheckIcon, count: counts.pendingApplications, attention: counts.pendingApplications > 0 },
     { id: 'sellers', label: t('dash.nav.sellers'), icon: UsersIcon, count: counts.sellers },
@@ -407,7 +393,7 @@ export default function DashboardPage() {
       case 'overview':
         return (
           <OverviewSection
-            busyId={busyId} conversations={data.conversations} listings={data.listings}
+            busyId={busyId} listings={data.listings}
             onApprove={(listing) => void changeStatus(listing, 'ACTIVE')} onNavigate={navigate} onOpenListing={openListing}
             reports={data.reports} reviews={data.reviews} sellerCount={counts.sellers}
           />
@@ -432,13 +418,6 @@ export default function DashboardPage() {
           <ReportsSection
             busyId={busyId} listings={data.listings} onArchiveListing={(listing, report) => archiveReported(listing, report)}
             onOpenListing={openListing} onResolve={(report, status, resolution) => resolveReport(report, status, resolution)} onSaveNotes={saveReportNotes} reports={data.reports}
-          />
-        );
-      case 'conversations':
-        return (
-          <ConversationsSection
-            busyId={busyId} conversations={data.conversations} listings={data.listings}
-            onDeleteConversation={removeConversation} onDeleteMessage={removeMessage}
           />
         );
       case 'categories':

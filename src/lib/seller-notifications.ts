@@ -5,12 +5,12 @@ import { IMPORTANT_EMAIL_KINDS, type ImportantEmailKind } from './important-emai
 type Translate = (key: SiteKey, params?: Params) => string;
 
 /**
- * Updates about orders, requests, offers and alerts. Buyers get them as well as sellers; they
+ * Updates about orders, requests and alerts. Buyers get them as well as sellers; they
  * render from the same `notification.<KIND>.title|message` keys, in app and by email.
  */
 export const MEMBER_UPDATE_KINDS = [
   'ORDER_SHIPPED', 'ORDER_RECEIVED', 'ISSUE_OPENED', 'ISSUE_REFUNDED', 'ISSUE_DECLINED', 'ISSUE_ESCALATED', 'ISSUE_CLOSED',
-  'OFFER_RECEIVED', 'OFFER_COUNTERED', 'OFFER_ACCEPTED', 'OFFER_DECLINED', 'SEARCH_MATCH', 'PRICE_DROP',
+  'SEARCH_MATCH', 'PRICE_DROP',
 ] as const;
 export type MemberUpdateKind = typeof MEMBER_UPDATE_KINDS[number];
 export type UpdateKind = ImportantEmailKind | MemberUpdateKind;
@@ -21,7 +21,7 @@ export interface SellerUpdateDetails {
   listingTitle?: string;
   /** Rejection or suspension reason, the admin's feedback on a seller application, or a shipment's tracking. */
   reason?: string;
-  /** An amount already formatted in the marketplace language (offers, refunds, price drops). */
+  /** An amount already formatted in the marketplace language (refunds, price drops). */
   amount?: string;
   /** The saved search a new listing matched. */
   search?: string;

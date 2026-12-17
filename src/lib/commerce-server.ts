@@ -29,7 +29,6 @@ import type { DeliveryMethod } from './types';
 import type { SiteKey } from './i18n/types';
 import { isStockQuantity, listingOptions, optionStock, optionText, orderQuantity, stockQuantity } from './inventory';
 import { availableStock, consumeStock, optionAvailability, releaseStock, reserveStock } from './inventory-server';
-import { acceptedOffers, markOffersPurchased } from './offers-server';
 import { codeIsUsable, codesFor, countUses, normalizeCode } from './discounts-server';
 import { awaySellers } from './seller-profile-server';
 import { handlePromotionSession, isPromotionSession } from './promotions-server';
@@ -100,15 +99,10 @@ export async function purchaseInfo(listing: DataItem, viewerId: string | null): 
   const deliveryMethod = (listing.deliveryMethod ?? 'PICKUP') as DeliveryMethod, now = Date.now();
   const availableQuantity = availableStock(listing, now, undefined, viewerId);
   const options = optionAvailability(listing, now, undefined, viewerId);
-  const [away, offers] = await Promise.all([
-    awaySellers(contextDb, [listing.sellerId]),
-    viewerId ? acceptedOffers(contextDb, viewerId, [listing._id]) : new Map<string, DataItem>(),
-  ]);
-  const offer = offers.get(listing._id);
+  const away = await awaySellers(contextDb, [listing.sellerId]);
   const base = {
     enabled: summary.configured, shippingFee: toAmount(listing.shippingFee), deliveryMethod, inCart: false, availableQuantity, options,
     sellerAway: away.has(listing.sellerId), awayMessage: away.get(listing.sellerId) ?? '',
-    offerPrice: offer && offer.currency === listing.currency ? toAmount(offer.amount) : null,
   };
   if (!summary.configured) return { ...base, purchasable: false, reason: null };
   const [accounts, inCart] = await Promise.all([
@@ -149,30 +143,25 @@ export async function getCart(memberId: string): Promise<CartResponse> {
   // A code applied to any of a seller's rows covers all of that seller's items.
   const wantedCodes = new Map<string, string>();
   kept.forEach((row, index) => { if (row.discountCode) wantedCodes.set(sellerIds[index], String(row.discountCode)); });
-  const [accounts, orders, away, offers, codeRows] = await Promise.all([
+  const [accounts, orders, away, codeRows] = await Promise.all([
     sellerAccounts(sellerIds, summary),
     kept.some((row) => Array.isArray(listings.get(row.listingId)?.inventoryHolds) && listings.get(row.listingId)?.inventoryHolds.length) ? openOrders(memberId) : [],
     awaySellers(contextDb, sellerIds),
-    acceptedOffers(contextDb, memberId, kept.map((row) => row.listingId)),
     codesFor(contextDb, [...wantedCodes].map(([sellerId, code]) => ({ sellerId, code }))),
   ]);
   const ownTokens = new Set<string>(orders.filter((order) => order.checkoutSessionId && order.inventoryToken).map((order) => order.inventoryToken));
-  const now = Date.now(), usedOffers = new Set<string>();
+  const now = Date.now();
   const items: CartItemView[] = kept.map((row) => {
     const listing = listings.get(row.listingId)!, sellerId = String(listing.sellerId ?? ''), currencyOf = String(listing.currency ?? '');
     const options = listingOptions(listing), option = options ? String(row.option ?? '') : '';
     const deliveryMethod = (listing.deliveryMethod ?? 'PICKUP') as DeliveryMethod, delivery = resolveDelivery(deliveryMethod, row.delivery);
-    // An accepted offer prices one unit, once per cart.
-    const offer = offers.get(listing._id);
-    const offerApplies = Boolean(offer && offer.currency === listing.currency && !usedOffers.has(offer._id));
-    if (offer && offerApplies) usedOffers.add(offer._id);
-    const quantity = offerApplies ? 1 : orderQuantity(row.quantity), availableQuantity = availableStock(listing, now, ownTokens, memberId, option || null);
-    const price = offerApplies ? toAmount(offer!.amount) : toAmount(listing.price);
-    const code = codeRows.get(sellerId), percent = !offerApplies && codeIsUsable(code, now) ? Number(code!.percentOff) : 0;
+    const quantity = orderQuantity(row.quantity), availableQuantity = availableStock(listing, now, ownTokens, memberId, option || null);
+    const price = toAmount(listing.price);
+    const code = codeRows.get(sellerId), percent = codeIsUsable(code, now) ? Number(code!.percentOff) : 0;
     const discount = percent ? fromMinorUnits((toMinorUnits(price, currencyOf) - discountedUnit(toMinorUnits(price, currencyOf), percent)) * quantity, currencyOf) : 0;
     return {
       key: rowKey(listing._id, option), listingId: listing._id, title: String(listing.title ?? ''), image: imageOf(listing), price, currency: currencyOf,
-      option, optionName: options?.name ?? '', offerId: offerApplies ? offer!._id : '', offerUntil: offerApplies ? toIso(offer!.acceptedUntil) : null,
+      option, optionName: options?.name ?? '',
       discount, discountCode: percent ? String(code!.code) : '',
       listingShippingFee: toAmount(listing.shippingFee), shippingFee: delivery === 'SHIPPING' ? toAmount(listing.shippingFee) : 0,
       quantity, availableQuantity, deliveryMethod, delivery, sellerId, sellerName: String(listing.sellerName ?? ''),
@@ -333,7 +322,6 @@ export async function startCheckout(member: CurrentMember, urls: (orderId: strin
       price: fromMinorUnits(lineMinor, currency), shippingFee: item.shippingFee, delivery: item.delivery,
       commission: fromMinorUnits(Math.round(lineMinor * percent / 100), currency), refunded: false,
       ...(item.option ? { option: optionText(item.optionName, item.option), optionValue: item.option } : {}),
-      ...(item.offerId ? { offerId: item.offerId } : {}),
       ...(item.discount > 0 ? { discount: item.discount, discountCode: item.discountCode } : {}),
     };
   });
@@ -509,7 +497,6 @@ async function fulfillCheckout(platform: StripePlatform, sessionId: string, ops:
     if (sold.has(rowKey(row.listingId, row.option ?? ''))) await db.remove(COLLECTIONS.cartItems, row._id).catch(() => undefined);
   }
   const bought = items.filter((item) => !item.refunded);
-  await markOffersPurchased(db, bought.map((item) => item.offerId ?? ''), order._id);
   await countUses(((order.discountCodes as { sellerId: string; code: string }[] | undefined) ?? []).filter((entry) => bought.some((item) => item.sellerId === entry.sellerId)), db);
   await notifySellers(ops, items);
   await releaseHolds(order, db, true);

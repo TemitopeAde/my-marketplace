@@ -1,6 +1,6 @@
-import { ActivityIcon, BadgeCheckIcon, CheckIcon, ClockIcon, EyeIcon, FlagIcon, HeartIcon, MessagesSquareIcon, ShoppingBagIcon, TrendingUpIcon, UsersIcon, SparklesIcon, ArrowRightIcon } from 'lucide-react';
+import { ActivityIcon, BadgeCheckIcon, CheckIcon, ClockIcon, EyeIcon, FlagIcon, HeartIcon, ShoppingBagIcon, TrendingUpIcon, UsersIcon, SparklesIcon, ArrowRightIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { formatDate, formatPrice, type AdminConversation, type AdminListing, type AdminReport, type AdminReview } from '../data';
+import { formatDate, formatPrice, type AdminListing, type AdminReport, type AdminReview } from '../data';
 import { Empty, Panel, Section, Stat, StatusBadge } from '../ui';
 import type { SectionId } from '../my-page';
 import type { ListingFilter } from './listings';
@@ -15,7 +15,6 @@ export function reportReasonLabel(reason?: string): string {
 type Props = {
   listings: AdminListing[];
   reports: AdminReport[];
-  conversations: AdminConversation[];
   reviews: AdminReview[];
   sellerCount: number;
   onNavigate: (section: SectionId, listingFilter?: ListingFilter) => void;
@@ -24,7 +23,7 @@ type Props = {
   busyId: string | null;
 };
 
-export function OverviewSection({ listings, reports, conversations, reviews, sellerCount, onNavigate, onApprove, onOpenListing, busyId }: Props) {
+export function OverviewSection({ listings, reports, reviews, sellerCount, onNavigate, onApprove, onOpenListing, busyId }: Props) {
   const byStatus = (status: string) => listings.filter((listing) => (listing.status ?? 'DRAFT') === status);
   const pending = byStatus('PENDING');
   const openReports = reports.filter((report) => (report.status ?? 'OPEN') === 'OPEN');
@@ -52,11 +51,10 @@ export function OverviewSection({ listings, reports, conversations, reviews, sel
         <Stat hint={t('dash.overview.activeHint')} icon={BadgeCheckIcon} label={t('dash.overview.active')} onClick={() => onNavigate('listings', 'ACTIVE')} tone="success" value={byStatus('ACTIVE').length} />
         <Stat hint={t('dash.overview.soldHint')} icon={ShoppingBagIcon} label={t('status.SOLD')} onClick={() => onNavigate('listings', 'SOLD')} tone="info" value={byStatus('SOLD').length} />
       </div>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-3">
         {[
           { key: 'views', label: t('dash.overview.totalViews'), value: formatNumber(views), icon: EyeIcon },
           { key: 'saves', label: t('stats.savesLabel'), value: formatNumber(saves), icon: HeartIcon },
-          { key: 'conversations', label: t('dash.nav.conversations'), value: formatNumber(conversations.length), icon: MessagesSquareIcon, onClick: () => onNavigate('conversations') },
           { key: 'sellers', label: avgRating === null ? t('dash.overview.sellers') : t('dash.overview.sellersRating', { rating: formatNumber(avgRating, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }), value: formatNumber(sellerCount), icon: UsersIcon, onClick: () => onNavigate('sellers') },
         ].map(({ key, label, value, icon: MetricIcon, onClick }) => (
           <button

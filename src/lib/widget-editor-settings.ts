@@ -173,8 +173,8 @@ export function applyWidgetEditorSettings(host: HTMLElement) {
  * as "not customised", so the widget shows its text in the marketplace language instead.
  */
 const LEGACY_DEFAULT_COPY = new Set([
-  'Today’s picks', "Today's picks", 'Search for anything', 'Create listing', 'Inbox', 'Your listings',
-  'Back to Marketplace', 'Send message', 'Save', 'Report', 'Listings', 'Ratings & reviews',
+  'Today’s picks', "Today's picks", 'Search for anything', 'Create listing', 'Your listings',
+  'Back to Marketplace', 'Save', 'Report', 'Listings', 'Ratings & reviews',
   'Item for sale', 'Publish listing', 'Cancel', 'Your Marketplace', 'Browse',
 ]);
 
@@ -196,8 +196,8 @@ export const EDITOR_ATTRIBUTES = [
 ];
 
 export const EDITOR_COPY_ATTRIBUTES = [
-  'editor-copy-heading', 'editor-copy-search-placeholder', 'editor-copy-create-listing', 'editor-copy-inbox',
-  'editor-copy-account', 'editor-copy-back', 'editor-copy-contact-seller', 'editor-copy-save',
+  'editor-copy-heading', 'editor-copy-search-placeholder', 'editor-copy-create-listing',
+  'editor-copy-account', 'editor-copy-back', 'editor-copy-save',
   'editor-copy-report', 'editor-copy-listings', 'editor-copy-reviews', 'editor-copy-submit',
   'editor-copy-cancel', 'editor-copy-profile-heading', 'editor-copy-browse',
 ];

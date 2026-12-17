@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Menu } from '@base-ui/react/menu';
-import { ArchiveIcon, CheckIcon, EllipsisVerticalIcon, EyeIcon, HeartIcon, ImageIcon, MessageSquareIcon, PackageIcon, PlusIcon, SearchIcon, XIcon } from 'lucide-react';
+import { ArchiveIcon, CheckIcon, EllipsisVerticalIcon, EyeIcon, HeartIcon, ImageIcon, PackageIcon, PlusIcon, SearchIcon, XIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -159,7 +159,6 @@ export function ListingsSection({ listings, categories, filter, onFilterChange, 
                     <div className="flex items-center gap-3 tabular-nums">
                       <span className="inline-flex items-center gap-1" title={t('dash.metric.views')}><EyeIcon className="size-3.5" />{formatNumber(listing.views ?? 0)}</span>
                       <span className="inline-flex items-center gap-1" title={t('stats.savesLabel')}><HeartIcon className="size-3.5" />{formatNumber(listing.favoriteCount ?? 0)}</span>
-                      <span className="inline-flex items-center gap-1" title={t('dash.metric.messages')}><MessageSquareIcon className="size-3.5" />{formatNumber(listing.messageCount ?? 0)}</span>
                     </div>
                   </td>
                   <td className={`${cellClass} whitespace-nowrap text-muted-foreground`}>{formatDate(listing.createdAt ?? listing._createdDate)}</td>
@@ -173,8 +172,8 @@ export function ListingsSection({ listings, categories, filter, onFilterChange, 
                         <EllipsisVerticalIcon className="size-4" />
                       </Menu.Trigger>
                       <Menu.Portal>
-                        <Menu.Positioner align="end" sideOffset={4}>
-                          <Menu.Popup className="z-50 min-w-40 rounded-lg border bg-popover p-1 text-popover-foreground shadow-md outline-none">
+                        <Menu.Positioner align="end" className="isolate z-50" sideOffset={4}>
+                          <Menu.Popup className="relative isolate z-50 min-w-40 rounded-lg border bg-popover p-1 text-popover-foreground shadow-md outline-none">
                             {status === 'PENDING' ? <>
                               <Menu.Item className="flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-sm outline-none data-highlighted:bg-muted data-disabled:pointer-events-none data-disabled:opacity-50" disabled={busy} onClick={() => void onStatus(listing, 'ACTIVE').then(refresh)}><CheckIcon className="size-4" />{t('dash.approve')}</Menu.Item>
                               <Menu.Item className="flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-sm outline-none data-highlighted:bg-muted data-disabled:pointer-events-none data-disabled:opacity-50" disabled={busy} onClick={() => setRejecting({ listing, reason: '' })}>{t('dash.action.reject')}</Menu.Item>

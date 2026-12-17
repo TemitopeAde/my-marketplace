@@ -15,7 +15,7 @@ const LISTINGS_PAGE_SIZE = 24;
 
 type Review = { _id: string; reviewerId: string; reviewerName: string; rating: number; comment: string; createdAt: string; verified?: boolean; reply?: string; repliedAt?: string | null };
 /** Whether the signed-in member may review, and the rule: buyers with a paid order, or members who messaged the seller. */
-type Viewer = { canReview: boolean; reviewRule: 'PURCHASE' | 'CONVERSATION'; isSeller: boolean } | null;
+type Viewer = { canReview: boolean; isSeller: boolean } | null;
 const REPLY_MAX = 1000;
 
 /** Public seller page: who they are, how buyers rate them, and what they're selling. */
@@ -59,7 +59,7 @@ class SellerProfileWidget extends HTMLElement {
     const isSelf = viewerId === sellerId, myReview = reviews.find((review) => review.reviewerId === viewerId);
     // Signed-in members who can't review yet see why instead of a form that would be refused.
     const blocked = Boolean(viewerId && viewer && !viewer.canReview && !myReview);
-    const rateHint = th(viewer?.reviewRule === 'PURCHASE' ? 'seller.rateHintPurchase' : 'seller.rateHint');
+    const rateHint = th('seller.rateHintPurchase');
 
     const joined = formatDate(profile.memberSince, { month: 'short', year: 'numeric' }) || '—';
     const rating = formatNumber(profile.ratingAverage ?? 0, { maximumFractionDigits: 1 });

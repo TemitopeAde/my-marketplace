@@ -8,10 +8,6 @@ import sellerProfilesCollection from './seller-profiles';
 
 import favoritesCollection from './favorites';
 
-import conversationsCollection from './conversations';
-
-import messagesCollection from './messages';
-
 import reportsCollection from './reports';
 
 import marketplaceSettingsCollection from './marketplace-settings';
@@ -27,7 +23,6 @@ import paymentSettingsCollection from './payment-settings';
 import stripeAccountsCollection from './stripe-accounts';
 import cartItemsCollection from './cart-items';
 import ordersCollection from './orders';
-import offersCollection from './offers';
 import savedSearchesCollection from './saved-searches';
 import promotionsCollection from './promotions';
 import discountCodesCollection from './discount-codes';
@@ -40,8 +35,6 @@ export default extensions.dataCollections({
     categoriesCollection,
     sellerProfilesCollection,
     favoritesCollection,
-    conversationsCollection,
-    messagesCollection,
     reportsCollection,
     marketplaceSettingsCollection,
     translationsCollection,
@@ -54,7 +47,6 @@ export default extensions.dataCollections({
     stripeAccountsCollection,
     cartItemsCollection,
     ordersCollection,
-    offersCollection,
     savedSearchesCollection,
     promotionsCollection,
     discountCodesCollection,
