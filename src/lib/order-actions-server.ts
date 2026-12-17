@@ -17,7 +17,7 @@ import { emailSiteOwner } from './owner-email-server';
 import { runInBackground } from '../backend/run-in-background';
 import { inventoryFieldMatch } from './inventory';
 import {
-  DISPUTE_NEEDS_RESPONSE, ISSUE_ESCALATE_AFTER_DAYS, ISSUE_REASONS, ISSUE_WINDOW_DAYS, OPEN_ISSUE_STATUSES, fromMinorUnits, sellerItems, toMinorUnits,
+  ISSUE_ESCALATE_AFTER_DAYS, ISSUE_REASONS, ISSUE_WINDOW_DAYS, MARKETPLACE_SELLER_ID, OPEN_ISSUE_STATUSES, fromMinorUnits, orderNeedsAttention, sellerItems, toMinorUnits,
   type Fulfillment, type IssueReason, type OrderIssue, type OrderItem, type OrderPayout, type OrderStatus, type OrderView,
 } from './commerce';
 
@@ -40,10 +40,6 @@ const issuesOf = (order: DataItem): OrderIssue[] => (order.issues as OrderIssue[
 const itemsOf = (order: DataItem): OrderItem[] => (order.items as OrderItem[] | undefined) ?? [];
 const isSettled = (order: DataItem) => order.status === 'PAID' || order.status === 'REFUNDED';
 const titlesOf = (items: OrderItem[]) => items.map((item) => item.title).filter(Boolean).join(', ');
-
-/** Whether the site owner needs to look at the order: an escalated request or a chargeback awaiting a response. */
-const needsAttention = (issues: OrderIssue[], disputeStatus: unknown) =>
-  issues.some((issue) => issue.status === 'ESCALATED') || DISPUTE_NEEDS_RESPONSE.includes(String(disputeStatus ?? ''));
 
 async function readOrder(orderId: string): Promise<DataItem> {
   const order = orderId ? (await contextDb.find(COLLECTIONS.orders, { _id: orderId }, 1, true))[0] : undefined;
@@ -81,11 +77,42 @@ function findIssue(order: DataItem, issueId: unknown): OrderIssue {
 
 const withIssue = (order: DataItem, issue: OrderIssue, changes: Partial<OrderIssue>) => {
   const issues = issuesOf(order).map((entry) => (entry.id === issue.id ? { ...entry, ...changes, updatedAt: nowIso() } : entry));
-  return { issues, needsAttention: needsAttention(issues, order.disputeStatus) };
+  return { issues, needsAttention: orderNeedsAttention({ ...order, issues }) };
 };
 
-const withFulfillment = (order: DataItem, sellerId: string, next: Fulfillment) =>
-  ({ fulfillments: [...fulfillmentsOf(order).filter((entry) => entry.sellerId !== sellerId), next] });
+const withFulfillment = (order: DataItem, sellerId: string, next: Fulfillment) => {
+  const fulfillments = [...fulfillmentsOf(order).filter((entry) => entry.sellerId !== sellerId), next];
+  return { fulfillments, needsAttention: orderNeedsAttention({ ...order, fulfillments }) };
+};
+
+type FulfillmentAction = 'SHIP' | 'HANDED_OVER' | 'DELIVERED';
+
+/**
+ * A seller's items shipped (with tracking, which can be updated), handed over at pickup, or
+ * delivered: the order's new fields, and the buyer's notice when it is first shipped.
+ */
+function fulfillmentChange(order: DataItem, sellerId: string, input: OrderActionInput & { action: FulfillmentAction }, now: string): { fields: Record<string, unknown>; notify: (() => Promise<void>) | null } {
+  const items = sellerItems(itemsOf(order), sellerId), open = items.filter((item) => !item.refunded);
+  if (!items.length) throw unavailable();
+  const current = fulfillmentsOf(order).find((entry) => entry.sellerId === sellerId);
+  switch (input.action) {
+    case 'SHIP': {
+      if (!open.some((item) => item.delivery === 'SHIPPING') || current?.status === 'DELIVERED') throw unavailable();
+      const next: Fulfillment = {
+        sellerId, status: 'SHIPPED', carrier: cleanText(input.carrier, 60), trackingNumber: cleanText(input.trackingNumber, 100), trackingUrl: cleanTrackingUrl(input.trackingUrl),
+        shippedAt: current?.shippedAt ?? now, deliveredAt: null, confirmedBy: '',
+      };
+      const notify = current ? null : () => notifyMember(contextOps, order.buyerId, { kind: 'ORDER_SHIPPED', listingTitle: titlesOf(open), reason: [next.carrier, next.trackingNumber].filter(Boolean).join(' ') }, { email: true });
+      return { fields: withFulfillment(order, sellerId, next), notify };
+    }
+    case 'HANDED_OVER':
+      if (!open.length || open.some((item) => item.delivery === 'SHIPPING') || current?.status === 'DELIVERED') throw unavailable();
+      return { fields: withFulfillment(order, sellerId, { sellerId, status: 'DELIVERED', carrier: '', trackingNumber: '', trackingUrl: '', shippedAt: null, deliveredAt: now, confirmedBy: 'SELLER' }), notify: null };
+    case 'DELIVERED':
+      if (current?.status !== 'SHIPPED') throw unavailable();
+      return { fields: withFulfillment(order, sellerId, { ...current, status: 'DELIVERED', deliveredAt: now, confirmedBy: 'SELLER' }), notify: null };
+  }
+}
 
 function cleanTrackingUrl(value: unknown): string {
   const url = cleanText(value, 500);
@@ -117,21 +144,13 @@ export async function orderAction(member: CurrentMember, orderId: string, input:
     if (!items.length) throw unavailable();
     const current = fulfillmentsOf(order).find((entry) => entry.sellerId === sellerId);
     switch (input.action) {
-      case 'SHIP': {
-        if (!open.some((item) => item.delivery === 'SHIPPING') || current?.status === 'DELIVERED') throw unavailable();
-        const next: Fulfillment = {
-          sellerId, status: 'SHIPPED', carrier: cleanText(input.carrier, 60), trackingNumber: cleanText(input.trackingNumber, 100), trackingUrl: cleanTrackingUrl(input.trackingUrl),
-          shippedAt: current?.shippedAt ?? now, deliveredAt: null, confirmedBy: '',
-        };
-        if (!current) notify = () => notifyMember(contextOps, order.buyerId, { kind: 'ORDER_SHIPPED', listingTitle: titlesOf(open), reason: [next.carrier, next.trackingNumber].filter(Boolean).join(' ') }, { email: true });
-        return withFulfillment(order, sellerId, next);
-      }
+      case 'SHIP':
       case 'HANDED_OVER':
-        if (!open.length || open.some((item) => item.delivery === 'SHIPPING') || current?.status === 'DELIVERED') throw unavailable();
-        return withFulfillment(order, sellerId, { sellerId, status: 'DELIVERED', carrier: '', trackingNumber: '', trackingUrl: '', shippedAt: null, deliveredAt: now, confirmedBy: 'SELLER' });
-      case 'DELIVERED':
-        if (current?.status !== 'SHIPPED') throw unavailable();
-        return withFulfillment(order, sellerId, { ...current, status: 'DELIVERED', deliveredAt: now, confirmedBy: 'SELLER' });
+      case 'DELIVERED': {
+        const change = fulfillmentChange(order, sellerId, { ...input, action: input.action }, now);
+        notify = change.notify;
+        return change.fields;
+      }
       case 'RECEIVED':
         if (!open.length || current?.status === 'DELIVERED') throw unavailable();
         notify = () => notifyMember(contextOps, sellerId, { kind: 'ORDER_RECEIVED', listingTitle: titlesOf(open) });
@@ -148,7 +167,7 @@ export async function orderAction(member: CurrentMember, orderId: string, input:
         const issue: OrderIssue = { id: crypto.randomUUID(), sellerId, reason, details, status: 'OPEN', sellerNote: '', adminNote: '', refundAmount: 0, createdAt: now, updatedAt: now, error: '' };
         notify = () => notifyMember(contextOps, sellerId, { kind: 'ISSUE_OPENED', listingTitle: titlesOf(open) }, { email: true });
         const issues = [...issuesOf(order), issue];
-        return { issues, needsAttention: needsAttention(issues, order.disputeStatus) };
+        return { issues, needsAttention: orderNeedsAttention({ ...order, issues }) };
       }
       case 'DECLINE_ISSUE': {
         const issue = findIssue(order, input.issueId), note = cleanText(input.note, 500);
@@ -255,7 +274,7 @@ async function refundIssue(order: DataItem, issue: OrderIssue, by: 'SELLER' | 'A
   const saved = await mutateOrder(order._id, (current) => {
     const nextItems = itemsOf(current).map((item) => (item.sellerId === issue.sellerId ? { ...item, refunded: true } : item));
     return {
-      items: nextItems, ...withIssue(current, findIssue(current, issue.id), { status: 'REFUNDED', refundAmount: refunded, error: reversalError }),
+      items: nextItems, ...withIssue({ ...current, items: nextItems }, findIssue(current, issue.id), { status: 'REFUNDED', refundAmount: refunded, error: reversalError }),
       refundedTotal: Math.max(Number(current.refundedTotal) || 0, refundedTotal),
       status: (refundedMinor >= charge.amount ? 'REFUNDED' : 'PAID') satisfies OrderStatus,
     };
@@ -279,5 +298,25 @@ export async function adminIssueAction(orderId: string, issueId: string, action:
     await notifyMember(contextOps, String(order.buyerId), { kind: 'ISSUE_CLOSED', listingTitle: titles });
     await notifyMember(contextOps, issue.sellerId, { kind: 'ISSUE_CLOSED', listingTitle: titles });
   });
+  return saved;
+}
+
+/**
+ * The site owner ships, hands over or delivers the Marketplace team's own items from the
+ * dashboard, as a seller does from their account. Returns the order.
+ */
+export async function adminFulfillmentAction(orderId: string, input: OrderActionInput): Promise<DataItem> {
+  const action = input.action;
+  if (action !== 'SHIP' && action !== 'HANDED_OVER' && action !== 'DELIVERED') throw new HttpError(400, 'api.unknownAction');
+  if (!isSettled(await readOrder(orderId))) throw unavailable();
+  const now = nowIso();
+  let notify: (() => Promise<void>) | null = null;
+  const saved = await mutateOrder(orderId, (order) => {
+    const change = fulfillmentChange(order, MARKETPLACE_SELLER_ID, { ...input, action }, now);
+    notify = change.notify;
+    return change.fields;
+  });
+  const send = notify as (() => Promise<void>) | null;
+  if (send) runInBackground('Notify about an order update', send);
   return saved;
 }

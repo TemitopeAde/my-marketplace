@@ -6,13 +6,13 @@ import {
   loadCategories, mapEmbedUrl, pageId, pageUrl, queryParam, routeLinksThroughWix, sellerUrl, timeAgo, withSignIn,
 } from '../../../../lib/site-client';
 import { isValidCoordinates } from '../../../../lib/geo';
-import { avatar, bindTiles, onSidebarRemoval, emptyState, listingTile, loadSavedIds, statusPill } from '../../../../lib/listing-tile';
+import { avatar, bindTiles, cartLog, CHECKOUT_SETUP_HINT, onSidebarRemoval, emptyState, listingTile, loadSavedIds, statusPill } from '../../../../lib/listing-tile';
 import { icon } from '../../../../lib/icons';
 import { richTextToHtml } from '../../../../lib/rich-text';
 import { location } from '@wix/site-location';
 import { formatNumber, t, th } from '../../../../lib/i18n';
 import { loadSiteLanguage } from '../../../../lib/i18n/site';
-import type { DeliveryChoice, PurchaseInfo } from '../../../../lib/commerce';
+import type { DeliveryChoice, PurchaseBlock, PurchaseInfo } from '../../../../lib/commerce';
 import { stockQuantity } from '../../../../lib/inventory';
 
 type Listing = ListingSummary & {
@@ -22,6 +22,20 @@ type Listing = ListingSummary & {
 };
 type ListingResponse = { listing: Listing; isOwner: boolean; purchase: PurchaseInfo | null };
 type SellerResponse = { profile: { displayName: string; photo: string; ratingAverage: number | null; ratingCount: number; memberSince: string | null; soldCount: number } };
+
+/** Why the server says this listing can't be bought now, for the console (see `cartLog`). */
+const PURCHASE_BLOCK_NOTES: Record<PurchaseBlock, string> = {
+  SOLD: 'it is sold',
+  OUT_OF_STOCK: 'it is out of stock',
+  UNAVAILABLE: 'it isn’t live, or a sale is pending',
+  NOT_FOR_SALE: 'it has no price or no currency',
+  OWN_LISTING: 'it is your own listing',
+  SELLER_AWAY: 'the seller turned on away mode',
+  SELLER_NOT_READY: 'the seller hasn’t finished Stripe payouts setup (Marketplace team listings never need it)',
+  RESERVED: 'every unit is held in other buyers’ checkouts',
+  OTHER_CURRENCY: 'its currency differs from the rest of the cart',
+  CHOOSE_OPTION: 'an option must be chosen first',
+};
 
 function brandIcon({ icon: [width, height, , , paths] }: IconDefinition): string {
   return `<svg viewBox="0 0 ${width} ${height}" fill="currentColor" aria-hidden="true" focusable="false">
@@ -152,10 +166,21 @@ class ListingDetailWidget extends HTMLElement {
     </div>`;
   }
 
-  /** Buy with the marketplace's checkout: shown when the site owner connected Stripe and the item can be bought. */
+  /**
+   * Buy with the marketplace's checkout: shown when the item can be bought. Until the site owner
+   * connects Stripe it shows switched off, with the reason, for anything with a price.
+   */
   private buyPanel(listing: Listing): string {
-    const purchase = this.purchase;
-    if (!purchase?.enabled || listing.status !== 'ACTIVE' || (purchase.reason && purchase.reason !== 'RESERVED')) return '';
+    const purchase = this.purchase, id = listing._id;
+    if (!purchase) { cartLog('warn', `No Add to cart on listing ${id}: the server sent no purchase details.`); return ''; }
+    if (listing.status !== 'ACTIVE' || listing.salePending) { cartLog('info', `No Add to cart on listing ${id}: ${PURCHASE_BLOCK_NOTES.UNAVAILABLE}.`); return ''; }
+    if (!purchase.enabled) {
+      if (!((listing.price ?? 0) > 0) || !listing.currency) { cartLog('info', `No Add to cart on listing ${id}: ${PURCHASE_BLOCK_NOTES.NOT_FOR_SALE}.`); return ''; }
+      cartLog('warn', `Add to cart is disabled on listing ${id}. ${CHECKOUT_SETUP_HINT}`);
+      return this.checkoutOffPanel(listing, purchase);
+    }
+    if (purchase.reason && purchase.reason !== 'RESERVED') { cartLog('info', `No Add to cart on listing ${id}: ${PURCHASE_BLOCK_NOTES[purchase.reason]} (${purchase.reason}).`); return ''; }
+    if (purchase.reason === 'RESERVED') cartLog('info', `Listing ${id}: ${PURCHASE_BLOCK_NOTES.RESERVED}; Add to cart still works and the buyer is told.`);
     // With options the buyer may add another choice, so the panel stays.
     if (purchase.inCart && !purchase.options) return this.inCartPanel();
     const options = purchase.options;
@@ -181,6 +206,18 @@ class ListingDetailWidget extends HTMLElement {
       <hr class="${ui.divider}"/>`;
   }
 
+  /** The buy panel while checkout is off: delivery cost, and Add to cart switched off with the reason. */
+  private checkoutOffPanel(listing: Listing, purchase: PurchaseInfo): string {
+    const shipping = purchase.deliveryMethod === 'PICKUP' ? ''
+      : `<span>${icon('truck')}${purchase.shippingFee > 0 ? th('cart.shippingCost', { price: formatPrice(purchase.shippingFee, listing.currency) }) : th('cart.freeShipping')}</span>`;
+    return `<div class="${ui.stack}" style="gap:10px" data-buy>
+        ${shipping ? `<div class="${ui.metaLine}">${shipping}</div>` : ''}
+        <button type="button" class="${ui.btn} ${ui.primary} ${ui.block} ${ui.large}" data-add-cart aria-disabled="true" aria-describedby="mp-checkout-off">${icon('cart')}${th('cart.add')}</button>
+        <p class="${ui.muted}" id="mp-checkout-off">${th('api.checkoutUnavailable')}</p>
+      </div>
+      <hr class="${ui.divider}"/>`;
+  }
+
   private inCartPanel(): string {
     return `<div class="${ui.stack}" style="gap:10px" data-buy>
         <div class="${ui.dialog}"><strong style="display:flex;align-items:center;gap:8px">${icon('check')} ${th('cart.inCart')}</strong></div>
@@ -191,6 +228,7 @@ class ListingDetailWidget extends HTMLElement {
 
   private buyerPanel(listing: Listing, available: boolean): string {
     const isSaved = this.saved.has(listing._id);
+    if (!available) cartLog('info', `No Add to cart on listing ${listing._id}: ${listing.status === 'ACTIVE' ? PURCHASE_BLOCK_NOTES.OUT_OF_STOCK : `its status is ${listing.status ?? 'missing'}`}.`);
     const buy = available ? this.buyPanel(listing) : '';
     const away = this.purchase?.sellerAway
       ? `<div class="${ui.dialog}"><strong style="display:flex;align-items:center;gap:8px">${icon('calendar')} ${th('away.notice')}</strong>${this.purchase.awayMessage ? `<span class="${ui.muted}" style="white-space:pre-line">${escapeHtml(this.purchase.awayMessage)}</span>` : ''}</div>` : '';
@@ -210,6 +248,7 @@ class ListingDetailWidget extends HTMLElement {
   }
 
   private ownerPanel(listing: Listing): string {
+    cartLog('info', `No Add to cart on listing ${listing._id}: ${PURCHASE_BLOCK_NOTES.OWN_LISTING}.`);
     const live = listing.status === 'ACTIVE';
     const note = listing.status === 'PENDING' ? th('detail.ownerReviewNote')
       : listing.status === 'REJECTED' ? (listing.rejectionReason ? th('detail.ownerRejectedReason', { reason: listing.rejectionReason }) : th('detail.ownerRejected')) : '';
@@ -330,6 +369,8 @@ class ListingDetailWidget extends HTMLElement {
     });
     const add = this.$('[data-add-cart]') as HTMLButtonElement | null;
     add?.addEventListener('click', async () => {
+      // Switched off with `aria-disabled` while checkout is off, so the reason stays reachable.
+      if (add.getAttribute('aria-disabled') === 'true') { cartLog('info', `Add to cart clicked on listing ${listing._id} while disabled. ${CHECKOUT_SETUP_HINT}`); return; }
       const delivery = ((this.$('[data-delivery-choice]') as HTMLSelectElement | null)?.value ?? 'PICKUP') as DeliveryChoice;
       const quantity = this.querySelector<HTMLInputElement>('[data-buy-quantity]');
       if (quantity && !quantity.reportValidity()) return;

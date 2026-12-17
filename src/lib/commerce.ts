@@ -5,6 +5,13 @@ import type { DeliveryMethod } from './types';
 export type DeliveryChoice = 'SHIPPING' | 'PICKUP';
 
 /**
+ * The seller of listings the site owner creates in the dashboard ("Marketplace team"). It is not a
+ * member and has no payout account: its sales stay in the owner's Stripe account, with no
+ * commission, and the owner ships them from the dashboard.
+ */
+export const MARKETPLACE_SELLER_ID = 'site-admin';
+
+/**
  * Why a listing can't be bought right now. RESERVED: another buyer is paying for it.
  * SELLER_NOT_READY: the seller hasn't finished Stripe onboarding. OTHER_CURRENCY: priced in a
  * different currency from the rest of the cart (one payment has one currency).
@@ -119,6 +126,19 @@ export interface OrderIssue {
 /** A chargeback the buyer's bank opened (Stripe dispute). */
 export interface OrderDispute { id: string; status: string; reason: string; amount: number; evidenceDueBy: string | null; updatedAt: string }
 export const DISPUTE_NEEDS_RESPONSE = ['needs_response', 'warning_needs_response'];
+
+/**
+ * Whether the site owner has something to do on a paid order: a request escalated to the
+ * marketplace, a chargeback awaiting a response, or, as the Marketplace team's seller, items still
+ * to send or a request about them.
+ */
+export function orderNeedsAttention(order: { items?: OrderItem[]; fulfillments?: Fulfillment[]; issues?: OrderIssue[]; disputeStatus?: unknown }): boolean {
+  const issues = order.issues ?? [];
+  if (issues.some((issue) => issue.status === 'ESCALATED' || (issue.sellerId === MARKETPLACE_SELLER_ID && issue.status === 'OPEN'))) return true;
+  if (DISPUTE_NEEDS_RESPONSE.includes(String(order.disputeStatus ?? ''))) return true;
+  const teamToSend = (order.items ?? []).some((item) => item.sellerId === MARKETPLACE_SELLER_ID && !item.refunded);
+  return teamToSend && !(order.fulfillments ?? []).some((entry) => entry.sellerId === MARKETPLACE_SELLER_ID);
+}
 
 export interface OrderPayout {
   sellerId: string; accountId: string;

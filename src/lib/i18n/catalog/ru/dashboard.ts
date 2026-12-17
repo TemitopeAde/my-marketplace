@@ -476,6 +476,8 @@ const messages = {
   'dash.orders.refundDone': "Деньги возвращены покупателю.",
   'dash.orders.closeDone': "Запрос закрыт.",
   'dash.orders.requestFailed': "Не удалось обновить запрос.",
+  'dash.orders.updateFailed': "Не удалось обновить заказ.",
+  'dash.orders.teamKept': "Ваша собственная продажа: деньги остаются на вашем счёте Stripe.",
   'dash.orders.reversalFailed': "Не удалось вернуть выплату продавца для этого возврата. Отмените перевод в Stripe.",
   'dash.orders.decisionNote': "Комментарий для покупателя и продавца",
   'dash.orders.closeRequest': "Закрыть без возврата",

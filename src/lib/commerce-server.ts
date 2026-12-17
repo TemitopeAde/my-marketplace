@@ -21,7 +21,7 @@ import {
 import { emailSeller } from './seller-email-server';
 import { sellerUpdateText } from './seller-notifications';
 import {
-  DISPUTE_NEEDS_RESPONSE, fromMinorUnits, resolveDelivery, sumMoney, toAmount, toMinorUnits,
+  MARKETPLACE_SELLER_ID, fromMinorUnits, orderNeedsAttention, resolveDelivery, sumMoney, toAmount, toMinorUnits,
   type CartDiscount, type CartItemView, type CartResponse, type DeliveryChoice, type Fulfillment, type OrderDispute, type OrderIssue, type OrderItem, type OrderPayout, type OrderStatus, type OrderView,
   type PurchaseBlock, type PurchaseInfo, type ShippingAddress,
 } from './commerce';
@@ -88,7 +88,9 @@ async function listingsById(ids: string[], db: PaymentsDb = contextDb): Promise<
   return new Map((await db.find(COLLECTIONS.listings, { _id: { $in: unique } }, unique.length, true)).map((listing) => [listing._id, listing]));
 }
 
-const sellerReady = (accounts: Map<string, DataItem>, sellerId: unknown) => accounts.get(String(sellerId ?? ''))?.status === 'ACTIVE';
+/** A seller can be paid: their Stripe account is active. The Marketplace team needs none: its sales stay with the owner. */
+const sellerReady = (accounts: Map<string, DataItem>, sellerId: unknown) =>
+  sellerId === MARKETPLACE_SELLER_ID || accounts.get(String(sellerId ?? ''))?.status === 'ACTIVE';
 
 // ---------------------------------------------------------------------------------------------
 // Listing page
@@ -322,7 +324,8 @@ export async function startCheckout(member: CurrentMember, urls: (orderId: strin
       listingId: item.listingId, title: item.title, image: item.image, sellerId: item.sellerId, sellerName: item.sellerName,
       sellerAccountId: String(accounts.get(item.sellerId)?.accountId ?? ''), quantity: item.quantity,
       price: fromMinorUnits(lineMinor, currency), shippingFee: item.shippingFee, delivery: item.delivery,
-      commission: fromMinorUnits(Math.round(lineMinor * percent / 100), currency), refunded: false,
+      // Commission is the marketplace's cut of a seller's sale; the Marketplace team's own sales have none.
+      commission: item.sellerId === MARKETPLACE_SELLER_ID ? 0 : fromMinorUnits(Math.round(lineMinor * percent / 100), currency), refunded: false,
       ...(item.option ? { option: optionText(item.optionName, item.option), optionValue: item.option } : {}),
       ...(item.discount > 0 ? { discount: item.discount, discountCode: item.discountCode } : {}),
     };
@@ -402,10 +405,13 @@ function shippingAddressOf(session: Stripe.Checkout.Session): ShippingAddress | 
   };
 }
 
-/** Sends each seller their share. Idempotent per order and seller, so a retried webhook can't pay twice. */
+/**
+ * Sends each seller their share. Idempotent per order and seller, so a retried webhook can't pay
+ * twice. The Marketplace team's items have no payout: that money stays in the owner's account.
+ */
 async function paySellers(platform: StripePlatform, orderId: string, currency: string, items: OrderItem[], chargeId: string): Promise<OrderPayout[]> {
   const bySeller = new Map<string, OrderItem[]>();
-  for (const item of items) if (!item.refunded) bySeller.set(item.sellerId, [...(bySeller.get(item.sellerId) ?? []), item]);
+  for (const item of items) if (!item.refunded && item.sellerId !== MARKETPLACE_SELLER_ID) bySeller.set(item.sellerId, [...(bySeller.get(item.sellerId) ?? []), item]);
   const payouts: OrderPayout[] = [];
   for (const [sellerId, sellerItems] of bySeller) {
     const gross = sellerItems.reduce((total, item) => total + toMinorUnits(item.price, currency) + toMinorUnits(item.shippingFee, currency), 0);
@@ -431,11 +437,14 @@ async function paySellers(platform: StripePlatform, orderId: string, currency: s
   return payouts;
 }
 
-/** Tells sellers in the Updates tab and by email. Best effort: a failure never undoes the sale. */
+/**
+ * Tells sellers in the Updates tab and by email. Best effort: a failure never undoes the sale.
+ * The Marketplace team isn't a member: its sales show as needing attention in the dashboard.
+ */
 async function notifySellers(ops: AppOps, items: OrderItem[]): Promise<void> {
   const settings = (await ops.db.find(COLLECTIONS.settings))[0];
   const translator = await translatorFor(settings?.language);
-  for (const item of items.filter((entry) => !entry.refunded)) {
+  for (const item of items.filter((entry) => !entry.refunded && entry.sellerId !== MARKETPLACE_SELLER_ID)) {
     const details = { kind: 'ITEM_SOLD' as const, listingTitle: item.title };
     const { title, message } = sellerUpdateText(details, translator.t);
     await ops.db.insert(COLLECTIONS.notifications, { memberId: item.sellerId, listingId: item.listingId, kind: details.kind, listingTitle: item.title, reason: '', title, message, read: false, createdAt: new Date() })
@@ -487,6 +496,7 @@ async function fulfillCheckout(platform: StripePlatform, sessionId: string, ops:
     status: (refundedAll ? 'REFUNDED' : 'PAID') satisfies OrderStatus, paidAt: now, paymentIntentId: intent?.id ?? '', chargeId, items, payouts,
     shippingAddress: shippingAddressOf(session), refundedTotal: fromMinorUnits(refundMinor, currency), settlementToken,
     commissionTotal: sumMoney(items.filter((item) => !item.refunded).map((item) => item.commission), currency),
+    needsAttention: orderNeedsAttention({ ...order, items }),
   }, { status: { $nin: ['PAID', 'REFUNDED'] } }).catch(async (error) => {
     const row = await readOrder();
     if (isSettled(row)) return row;
@@ -554,8 +564,7 @@ async function recordDispute(platform: StripePlatform, dispute: Stripe.Dispute, 
     id: current.id, status: current.status, reason: current.reason, amount: fromMinorUnits(current.amount, String(order.currency)),
     evidenceDueBy: dueBy ? new Date(dueBy * 1000).toISOString() : null, updatedAt: new Date().toISOString(),
   };
-  const openRequest = ((order.issues as OrderIssue[] | undefined) ?? []).some((issue) => issue.status === 'ESCALATED');
-  await db.set(COLLECTIONS.orders, order._id, { dispute: record, disputeStatus: record.status, needsAttention: openRequest || DISPUTE_NEEDS_RESPONSE.includes(record.status) });
+  await db.set(COLLECTIONS.orders, order._id, { dispute: record, disputeStatus: record.status, needsAttention: orderNeedsAttention({ ...order, disputeStatus: record.status }) });
 }
 
 /** Handles a payment event from the webhook (checkout, refunds, reversed transfers, disputes, promotions). False for events it doesn't handle. */

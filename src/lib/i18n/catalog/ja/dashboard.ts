@@ -476,6 +476,8 @@ const messages = {
   'dash.orders.refundDone': "購入者に返金しました。",
   'dash.orders.closeDone': "リクエストを終了しました。",
   'dash.orders.requestFailed': "リクエストを更新できませんでした。",
+  'dash.orders.updateFailed': "注文を更新できませんでした。",
+  'dash.orders.teamKept': "ご自身の販売です。代金は Stripe アカウントに残ります。",
   'dash.orders.reversalFailed': "この返金について出品者への支払いを回収できませんでした。Stripe で送金を取り消してください。",
   'dash.orders.decisionNote': "購入者と出品者へのメモ",
   'dash.orders.closeRequest': "返金せずに終了",

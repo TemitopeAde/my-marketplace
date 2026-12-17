@@ -27,17 +27,26 @@ export function heartButton(id: string, saved: boolean): string {
   return `<button type="button" class="${ui.heart}" data-heart="${escapeHtml(id)}" aria-pressed="${saved ? 'true' : 'false'}" aria-label="${th(saved ? 'listing.removeFromSaved' : 'listing.save')}">${icon('heart')}</button>`;
 }
 
+/** Why a card has no Add to cart button, or null when the listing looks for sale. For the console only. */
+function cartSkipReason(listing: ListingSummary): string | null {
+  if (listing.status !== 'ACTIVE') return `status is ${listing.status ?? 'missing'}`;
+  if (listing.salePending) return 'sale pending';
+  if (!((listing.price ?? 0) > 0)) return 'no price';
+  if (!listing.currency) return 'no currency';
+  if (listing.stockQuantity === 0) return 'out of stock';
+  return null;
+}
+
 /**
  * The card's Add to cart button, for a listing that looks for sale from its own data. It starts
- * hidden: `bindTiles` shows it once it knows the marketplace takes payments and the listing isn't the
- * viewer's own. The server still has the final say (seller payouts, away mode, units on hold).
+ * disabled: `bindTiles` turns it on once it knows the marketplace takes payments, keeps it disabled
+ * (with the reason) while Stripe isn't connected, and removes it from the viewer's own listings.
+ * The server still has the final say (seller payouts, away mode, units on hold).
  * A listing with options opens its page, where the buyer picks one.
  */
 function cartButton(listing: ListingSummary): string {
-  const forSale = listing.status === 'ACTIVE' && !listing.salePending && (listing.price ?? 0) > 0 && Boolean(listing.currency) && listing.stockQuantity !== 0;
-  if (!forSale) return '';
   const choose = Boolean(listingOptions(listing)), label = th(choose ? 'cart.chooseOptions' : 'cart.add');
-  return `<button type="button" class="${ui.tileCart}" data-add-cart="${escapeHtml(listing._id)}" data-seller="${escapeHtml(listing.sellerId ?? '')}"${choose ? ` data-choose="${escapeHtml(listingUrl(listing))}"` : ''} aria-label="${label}" title="${label}" hidden>${icon('cart')}</button>`;
+  return `<button type="button" class="${ui.tileCart}" data-add-cart="${escapeHtml(listing._id)}" data-seller="${escapeHtml(listing.sellerId ?? '')}"${choose ? ` data-choose="${escapeHtml(listingUrl(listing))}"` : ''} aria-label="${label}" title="${label}" aria-disabled="true">${icon('cart')}</button>`;
 }
 
 export function listingTile(listing: ListingSummary, options: { saved?: boolean; showHeart?: boolean; promoted?: boolean } = {}): string {
@@ -46,7 +55,9 @@ export function listingTile(listing: ListingSummary, options: { saved?: boolean;
   const meta = [listing.city, formatDistance(listing.distanceKm)].filter(Boolean).join(' · ');
   const heart = options.showHeart === false ? '' : heartButton(listing._id, Boolean(options.saved));
   const images = [listing.coverImage, ...(listing.images ?? [])].filter((image, index, all): image is string => Boolean(image) && all.indexOf(image) === index);
-  return `<article class="${ui.tile}"${options.promoted ? ' data-promoted' : ''}>
+  // `data-cart` makes room in the card text for the button; `data-cart-skip` says why there is none.
+  const skip = cartSkipReason(listing);
+  return `<article class="${ui.tile}"${options.promoted ? ' data-promoted' : ''}${skip ? ` data-cart-skip="${escapeHtml(skip)}"` : ' data-cart'}>
     <div class="${ui.tileMedia}" data-carousel data-images="${escapeHtml(JSON.stringify(images))}" data-index="0">
         <img class="${ui.tileImage}" loading="lazy" src="${escapeHtml(images[0] ?? listingImage(listing))}" alt="${escapeHtml(listing.title ?? t('common.listing'))}"/>
         ${images.length > 1 ? `<button type="button" class="${ui.carouselPrev}" data-carousel-step="-1" aria-label="Previous photo">‹</button><button type="button" class="${ui.carouselNext}" data-carousel-step="1" aria-label="Next photo">›</button><span class="${ui.carouselCount}" data-carousel-count>1 / ${images.length}</span>` : ''}
@@ -58,7 +69,7 @@ export function listingTile(listing: ListingSummary, options: { saved?: boolean;
         <span class="${ui.tileTitle}">${escapeHtml(listing.title ?? t('listing.untitled'))}</span>
         ${meta ? `<span class="${ui.tileMeta}">${icon('pin')}<span>${escapeHtml(meta)}</span></span>` : ''}
       </span>
-    </a>${heart}${cartButton(listing)}
+    </a>${heart}${skip ? '' : cartButton(listing)}
   </article>`;
 }
 
@@ -126,20 +137,45 @@ export function bindTiles(container: HTMLElement, saved: Set<string>, onError: (
     const count = media.querySelector('[data-carousel-count]'); if (count) count.textContent = `${index + 1} / ${images.length}`;
   }));
   const carts = unbound<HTMLButtonElement>('[data-add-cart]');
-  if (carts.length) void bindCartButtons(carts, onError);
+  const skipped = unbound<HTMLElement>('[data-cart-skip]');
+  if (carts.length || skipped.length) void bindCartButtons(carts, skipped, onError);
 }
 
 // ───────────────────────────── Add to cart ─────────────────────────────
 
-type CartContext = { checkout: boolean; memberId: string | null; inCart: Set<string> };
+/**
+ * Notes for whoever runs the site, in the browser console, on why Add to cart is off or missing.
+ * Filter the console by `marketplace:cart`. Buyers see the disabled button and its reason instead.
+ */
+export function cartLog(level: 'info' | 'warn', message: string, ...details: unknown[]): void {
+  console[level](`[marketplace:cart] ${message}`, ...details);
+}
+
+/** Where the site owner turns checkout on. */
+export const CHECKOUT_SETUP_HINT = 'Online checkout is off because Stripe isn’t connected yet. Connect it in the site dashboard: Marketplace → Settings → Payments (Stripe). Add to cart stays disabled until then.';
+
+type CartContext = { checkout: boolean; memberId: string | null; inCart: Set<string>; failed?: boolean };
 let cartContext: Promise<CartContext> | null = null;
+let checkoutOffLogged = false;
 
 /** Whether the marketplace takes payments, who is viewing, and which listings are in their cart: loaded once per page. */
 function loadCartContext(): Promise<CartContext> {
   cartContext ??= api<{ memberId?: string; cartListingIds?: string[]; marketplace?: { checkout?: boolean } }>('/api/me')
     .then((me) => ({ checkout: Boolean(me.marketplace?.checkout), memberId: me.memberId ?? null, inCart: new Set(me.cartListingIds ?? []) }))
-    .catch((): CartContext => { cartContext = null; return { checkout: false, memberId: null, inCart: new Set() }; });
+    .catch((error): CartContext => {
+      cartContext = null;
+      cartLog('warn', 'Couldn’t load /api/me, so Add to cart stays disabled on these cards. It is tried again when more cards load.', error);
+      return { checkout: false, memberId: null, inCart: new Set(), failed: true };
+    });
   return cartContext;
+}
+
+/** The disabled look and its reason, read out by screen readers and shown as a tooltip. */
+function setCartUnavailable(button: HTMLButtonElement) {
+  const label = `${t(button.dataset.choose === undefined ? 'cart.add' : 'cart.chooseOptions')} · ${t('api.checkoutUnavailable')}`;
+  button.setAttribute('aria-disabled', 'true');
+  button.setAttribute('aria-label', label);
+  button.title = t('api.checkoutUnavailable');
 }
 
 /** Once a listing is in the cart, its button shows a check and opens the cart. */
@@ -151,18 +187,42 @@ function setCartState(button: HTMLButtonElement, inCart: boolean) {
   button.innerHTML = icon(inCart ? 'check' : 'cart');
 }
 
-async function bindCartButtons(buttons: HTMLButtonElement[], onError: (message: string) => void) {
-  const context = await loadCartContext();
-  if (!context.checkout) return;
+/** One console summary per batch of cards: what has a button, what is disabled, and why the rest have none. */
+function logCartCards(context: CartContext | null, shown: number, own: number, skipped: HTMLElement[]) {
+  const counts = [`${shown} with Add to cart${context && !context.checkout && shown ? ' (disabled)' : ''}`];
+  if (own) counts.push(`${own} your own (no button)`);
+  if (skipped.length) counts.push(`${skipped.length} not for sale (no button)`);
+  cartLog('info', `${shown + own + skipped.length} listing cards: ${counts.join(', ')}. Checkout ${context ? (context.checkout ? 'on' : 'off') : 'not checked'}${context ? `, viewer ${context.memberId ?? 'signed out'}` : ''}.`);
+  if (context && !context.checkout && !context.failed && !checkoutOffLogged) { checkoutOffLogged = true; cartLog('warn', CHECKOUT_SETUP_HINT); }
+  if (skipped.length) {
+    console.table(skipped.map((card) => ({
+      listing: card.querySelector<HTMLElement>('[data-listing-id]')?.dataset.listingId ?? '',
+      title: card.getElementsByClassName(ui.tileTitle)[0]?.textContent?.trim() ?? '',
+      reason: card.dataset.cartSkip ?? '',
+    })));
+  }
+}
+
+async function bindCartButtons(buttons: HTMLButtonElement[], skipped: HTMLElement[], onError: (message: string) => void) {
+  // Cards that aren't for sale need nothing from the server.
+  const context = buttons.length ? await loadCartContext() : null;
+  let own = 0;
   for (const button of buttons) {
     const id = button.dataset.addCart ?? '', choose = button.dataset.choose;
-    if (context.memberId && button.dataset.seller === context.memberId) continue;
-    if (choose === undefined && context.inCart.has(id)) setCartState(button, true);
-    button.hidden = false;
-    // Makes room in the card text for the button.
-    button.closest('article')?.setAttribute('data-cart', '');
+    if (context?.memberId && button.dataset.seller === context.memberId) {
+      own++;
+      button.closest('article')?.removeAttribute('data-cart');
+      button.remove();
+      continue;
+    }
+    if (context?.checkout) {
+      button.removeAttribute('aria-disabled');
+      if (choose === undefined && context.inCart.has(id)) setCartState(button, true);
+    } else setCartUnavailable(button);
     button.addEventListener('click', async (event) => {
       event.preventDefault(); event.stopPropagation();
+      // Disabled with `aria-disabled`, not `disabled`, so the reason stays reachable by keyboard and tooltip.
+      if (button.getAttribute('aria-disabled') === 'true') { cartLog('info', `Add to cart clicked on listing ${id} while disabled. ${context?.failed ? 'The checkout setting couldn’t be loaded.' : CHECKOUT_SETUP_HINT}`); return; }
       if (choose !== undefined) { trackListingClick(id); go(choose); return; }
       if (button.hasAttribute('data-in-cart')) { go(accountUrl('cart')); return; }
       button.disabled = true;
@@ -171,11 +231,13 @@ async function bindCartButtons(buttons: HTMLButtonElement[], onError: (message: 
       try {
         // No quantity or delivery: one unit, or what is already in the cart; delivery can be changed in the cart.
         const cart = await withSignIn(() => api<CartResponse>('/api/cart', { method: 'POST', body: { listingId: id } }));
-        context.inCart.add(id);
+        context?.inCart.add(id);
+        cartLog('info', `Added listing ${id} to the cart.`);
         setCartState(button, true);
         cartToast(button.closest<HTMLElement>('[data-widget-root]') ?? document.body)();
         window.dispatchEvent(new CustomEvent('marketplace:cart-changed', { detail: cart.items.reduce((total, item) => total + item.quantity, 0) }));
       } catch (error) {
+        cartLog('warn', `Adding listing ${id} to the cart failed. The server decides last (seller payouts, away mode, stock on hold).`, error);
         setCartState(button, false);
         onError(errorMessage(error, t('cart.addFailed')));
       } finally {
@@ -184,6 +246,7 @@ async function bindCartButtons(buttons: HTMLButtonElement[], onError: (message: 
       }
     });
   }
+  logCartCards(context, buttons.length - own, own, skipped);
 }
 
 const cartToasts = new WeakMap<HTMLElement, { toast: HTMLElement; show: () => void }>();

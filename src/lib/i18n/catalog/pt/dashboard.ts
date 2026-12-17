@@ -476,6 +476,8 @@ const messages = {
   'dash.orders.refundDone': "Comprador reembolsado.",
   'dash.orders.closeDone': "Solicitação encerrada.",
   'dash.orders.requestFailed': "Não foi possível atualizar a solicitação.",
+  'dash.orders.updateFailed': "Não foi possível atualizar o pedido.",
+  'dash.orders.teamKept': "Venda própria: o valor fica na sua conta Stripe.",
   'dash.orders.reversalFailed': "Não foi possível recuperar o repasse do vendedor para este reembolso. Estorne a transferência no Stripe.",
   'dash.orders.decisionNote': "Nota para o comprador e o vendedor",
   'dash.orders.closeRequest': "Encerrar sem reembolso",

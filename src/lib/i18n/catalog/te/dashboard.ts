@@ -476,6 +476,8 @@ const messages = {
   'dash.orders.refundDone': "కొనుగోలుదారుకు డబ్బు తిరిగి ఇవ్వబడింది.",
   'dash.orders.closeDone': "అభ్యర్థన మూసివేయబడింది.",
   'dash.orders.requestFailed': "అభ్యర్థనను అప్‌డేట్ చేయలేకపోయాం.",
+  'dash.orders.updateFailed': "ఆర్డర్‌ను అప్‌డేట్ చేయలేకపోయాం.",
+  'dash.orders.teamKept': "మీ స్వంత అమ్మకం: మొత్తం మీ Stripe ఖాతాలోనే ఉంటుంది.",
   'dash.orders.reversalFailed': "ఈ రీఫండ్ కోసం విక్రేత పేఅవుట్‌ను తిరిగి తీసుకోలేకపోయాం. Stripeలో ట్రాన్స్‌ఫర్‌ను రివర్స్ చేయండి.",
   'dash.orders.decisionNote': "కొనుగోలుదారు, విక్రేతలకు గమనిక",
   'dash.orders.closeRequest': "రీఫండ్ లేకుండా మూసివేయి",

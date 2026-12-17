@@ -476,6 +476,8 @@ const messages = {
   'dash.orders.refundDone': "خریدار کو رقم واپس کر دی گئی۔",
   'dash.orders.closeDone': "درخواست بند ہو گئی۔",
   'dash.orders.requestFailed': "درخواست اپ ڈیٹ نہیں ہو سکی۔",
+  'dash.orders.updateFailed': "آرڈر اپ ڈیٹ نہیں ہو سکا۔",
+  'dash.orders.teamKept': "آپ کی اپنی فروخت: رقم آپ کے Stripe اکاؤنٹ میں ہی رہتی ہے۔",
   'dash.orders.reversalFailed': "اس واپسی کے لیے فروخت کنندہ کی ادائیگی واپس نہیں لی جا سکی۔ Stripe میں ٹرانسفر ریورس کریں۔",
   'dash.orders.decisionNote': "خریدار اور فروخت کنندہ کے لیے نوٹ",
   'dash.orders.closeRequest': "رقم واپس کیے بغیر بند کریں",

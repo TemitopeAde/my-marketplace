@@ -476,6 +476,8 @@ const messages = {
   'dash.orders.refundDone': "구매자에게 환불했습니다.",
   'dash.orders.closeDone': "요청을 종료했습니다.",
   'dash.orders.requestFailed': "요청을 업데이트하지 못했습니다.",
+  'dash.orders.updateFailed': "주문을 업데이트할 수 없습니다.",
+  'dash.orders.teamKept': "직접 판매한 상품입니다. 금액은 Stripe 계정에 그대로 남습니다.",
   'dash.orders.reversalFailed': "이 환불에 대한 판매자 대금을 회수하지 못했습니다. Stripe에서 송금을 취소하세요.",
   'dash.orders.decisionNote': "구매자와 판매자에게 남길 메모",
   'dash.orders.closeRequest': "환불 없이 종료",

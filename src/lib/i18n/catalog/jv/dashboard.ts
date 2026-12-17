@@ -476,6 +476,8 @@ const messages = {
   'dash.orders.refundDone': "Dhuwit panuku wis dibalekake.",
   'dash.orders.closeDone': "Panjaluk ditutup.",
   'dash.orders.requestFailed': "Panjaluk ora bisa dianyari.",
+  'dash.orders.updateFailed': "Pesenan ora bisa dianyari.",
+  'dash.orders.teamKept': "Dodolan sampeyan dhewe: dhuwite tetep ana ing akun Stripe sampeyan.",
   'dash.orders.reversalFailed': "Pambayaran penjual ora bisa dijupuk maneh kanggo pambalikan iki. Balekake transfer ing Stripe.",
   'dash.orders.decisionNote': "Cathetan kanggo panuku lan penjual",
   'dash.orders.closeRequest': "Tutup tanpa mbalekake dhuwit",

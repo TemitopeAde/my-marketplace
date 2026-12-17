@@ -476,6 +476,8 @@ const messages = {
   'dash.orders.refundDone': "வாங்குபவருக்குப் பணம் திருப்பித் தரப்பட்டது.",
   'dash.orders.closeDone': "கோரிக்கை மூடப்பட்டது.",
   'dash.orders.requestFailed': "கோரிக்கையைப் புதுப்பிக்க முடியவில்லை.",
+  'dash.orders.updateFailed': "ஆர்டரைப் புதுப்பிக்க முடியவில்லை.",
+  'dash.orders.teamKept': "உங்கள் சொந்த விற்பனை: தொகை உங்கள் Stripe கணக்கிலேயே இருக்கும்.",
   'dash.orders.reversalFailed': "இந்தப் பணத்திருப்பத்துக்கு விற்பனையாளரின் பேஅவுட்டைத் திரும்பப் பெற முடியவில்லை. Stripe இல் பரிமாற்றத்தைத் திருப்புங்கள்.",
   'dash.orders.decisionNote': "வாங்குபவருக்கும் விற்பனையாளருக்கும் குறிப்பு",
   'dash.orders.closeRequest': "பணம் திருப்பாமல் மூடு",

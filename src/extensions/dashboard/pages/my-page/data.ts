@@ -10,6 +10,7 @@ import { defaultCategories } from '@/lib/categories';
 import { formatDate as formatDateIn, formatNumber, t, translateKey, type Params } from '@/lib/i18n';
 import type { PayoutStatus, StripeMode, StripePlatformSummary } from '@/lib/stripe';
 import type { Fulfillment, OrderDispute, OrderIssue, OrderItem, OrderPayout, OrderStatus, ShippingAddress } from '@/lib/commerce';
+import { MARKETPLACE_SELLER_ID } from '@/lib/commerce';
 import { sellerUpdateText, type SellerUpdateDetails } from '@/lib/seller-notifications';
 import type { Locale } from '@/lib/i18n/locales';
 import { inventoryRemovalCondition, type ListingOptions } from '@/lib/inventory';
@@ -322,6 +323,12 @@ async function adminApi<T>(path: string, init: { method?: string; body?: unknown
   return data;
 }
 
+export type TeamFulfillmentAction = 'SHIP' | 'HANDED_OVER' | 'DELIVERED';
+
+/** Ships (with tracking), hands over or delivers the Marketplace team's own items in an order. */
+export const sendTeamItems = (orderId: string, action: TeamFulfillmentAction, tracking: { carrier?: string; trackingNumber?: string; trackingUrl?: string } = {}) =>
+  adminApi<{ order: AdminOrder }>('/api/admin/order-fulfillment', { method: 'POST', body: { orderId, action, ...tracking } }).then((result) => result.order);
+
 /** Settles a buyer's request from the dashboard: refund the seller's items, or close it with a note. */
 export const settleOrderRequest = (orderId: string, issueId: string, action: 'REFUND' | 'CLOSE', note = '') =>
   adminApi<{ order: AdminOrder }>('/api/admin/order-requests', { method: 'POST', body: { orderId, issueId, action, note } }).then((result) => result.order);
@@ -396,7 +403,7 @@ export function setListingStatus(listing: AdminListing, status: ListingStatus, r
     if (status === 'ACTIVE' && listing.status !== 'ACTIVE') {
       await adminApi('/api/admin/listings', { method: 'POST', body: { action: 'PUBLISHED', listingId: listing._id } }).catch((error) => console.warn('Unable to send saved-search alerts', error));
     }
-    if (listing.sellerId && listing.sellerId !== 'site-admin' && listing.status !== status && ['ACTIVE', 'REJECTED'].includes(status)) {
+    if (listing.sellerId && listing.sellerId !== MARKETPLACE_SELLER_ID && listing.status !== status && ['ACTIVE', 'REJECTED'].includes(status)) {
       await notifySeller(listing.sellerId, {
         kind: status === 'ACTIVE' ? 'LISTING_APPROVED' : 'LISTING_REJECTED',
         listingTitle: listing.title, reason: rejectionReason,
@@ -431,7 +438,7 @@ export async function createListing(values: Partial<AdminListing>): Promise<Admi
   const slug = await uniqueListingSlug(values.title ?? '', async (candidate) => (await items.query(COLLECTIONS.listings).eq('slug', candidate).count()) > 0);
   const created = await items.insert(COLLECTIONS.listings, {
     views: 0, favoriteCount: 0, salePending: false,
-    sellerId: 'site-admin', sellerName: t('common.marketplaceTeam'),
+    sellerId: MARKETPLACE_SELLER_ID, sellerName: t('common.marketplaceTeam'),
     ...values,
     slug, searchKeys: listingSearchKeys(values),
     publishedAt: values.status === 'ACTIVE' ? now : null,

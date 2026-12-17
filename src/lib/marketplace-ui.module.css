@@ -55,7 +55,7 @@
 }
 .btn:hover { background: var(--mp-page); border-color: color-mix(in srgb, var(--mp-border) 60%, var(--mp-muted)); }
 .btn:active { transform: translateY(1px); }
-.btn:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+.btn:disabled, .btn[aria-disabled="true"] { opacity: .5; cursor: not-allowed; transform: none; }
 .spinner { display: inline-block; width: 1em; height: 1em; flex: 0 0 auto; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: mpSpin .7s linear infinite; }
 @keyframes mpSpin { to { transform: rotate(360deg); } }
 .primary { background: var(--mp-accent); border-color: var(--mp-accent); color: #fff !important; box-shadow: 0 1px 2px rgb(15 23 42 / 10%), inset 0 1px 0 rgb(255 255 255 / 12%); }
@@ -227,6 +227,8 @@
 .tileCart[hidden] { display: none; }
 .tileCart:hover { background: var(--mp-accent-hover); transform: scale(1.08); }
 .tileCart:disabled { cursor: progress; transform: none; }
+/* Off until the marketplace takes payments (or while that loads): visible, focusable, with the reason as its tooltip. */
+.tileCart[aria-disabled="true"] { background: color-mix(in srgb, var(--mp-muted) 14%, var(--mp-surface)); color: var(--mp-muted); box-shadow: none; cursor: not-allowed; transform: none; }
 .tileCart[data-in-cart] { background: var(--mp-success-soft); color: var(--mp-success); box-shadow: none; }
 .tile[data-cart] .tileBody { padding-right: 58px; }
 .pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; font-size: .75em; font-weight: 700; letter-spacing: .01em; background: color-mix(in srgb, var(--mp-muted) 12%, var(--mp-surface)); color: var(--mp-text); }

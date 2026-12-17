@@ -476,6 +476,8 @@ const messages = {
   'dash.orders.refundDone': "Đã hoàn tiền cho người mua.",
   'dash.orders.closeDone': "Đã đóng yêu cầu.",
   'dash.orders.requestFailed': "Không cập nhật được yêu cầu.",
+  'dash.orders.updateFailed': "Không thể cập nhật đơn hàng.",
+  'dash.orders.teamKept': "Đơn bán của chính bạn: tiền vẫn ở trong tài khoản Stripe của bạn.",
   'dash.orders.reversalFailed': "Không thu hồi được khoản thanh toán của người bán cho lần hoàn tiền này. Hãy đảo ngược chuyển khoản trong Stripe.",
   'dash.orders.decisionNote': "Ghi chú cho người mua và người bán",
   'dash.orders.closeRequest': "Đóng mà không hoàn tiền",

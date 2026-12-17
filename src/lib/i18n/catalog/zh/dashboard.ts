@@ -476,6 +476,8 @@ const messages = {
   'dash.orders.refundDone': "已为买家退款。",
   'dash.orders.closeDone': "申请已关闭。",
   'dash.orders.requestFailed': "无法更新申请。",
+  'dash.orders.updateFailed': "无法更新订单。",
+  'dash.orders.teamKept': "您自己的销售：款项保留在您的 Stripe 账户中。",
   'dash.orders.reversalFailed': "无法收回卖家此次退款对应的结算款。请在 Stripe 中撤销转账。",
   'dash.orders.decisionNote': "给买家和卖家的备注",
   'dash.orders.closeRequest': "关闭且不退款",

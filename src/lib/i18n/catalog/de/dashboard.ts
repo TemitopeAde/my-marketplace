@@ -476,6 +476,8 @@ const messages = {
   'dash.orders.refundDone': "Käufer erstattet.",
   'dash.orders.closeDone': "Anfrage geschlossen.",
   'dash.orders.requestFailed': "Die Anfrage konnte nicht aktualisiert werden.",
+  'dash.orders.updateFailed': "Die Bestellung konnte nicht aktualisiert werden.",
+  'dash.orders.teamKept': "Dein eigener Verkauf: Der Betrag bleibt auf deinem Stripe-Konto.",
   'dash.orders.reversalFailed': "Die Auszahlung des Verkäufers konnte für diese Erstattung nicht zurückgeholt werden. Storniere die Überweisung in Stripe.",
   'dash.orders.decisionNote': "Notiz an Käufer und Verkäufer",
   'dash.orders.closeRequest': "Ohne Erstattung schließen",

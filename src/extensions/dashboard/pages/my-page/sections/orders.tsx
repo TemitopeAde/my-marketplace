@@ -1,11 +1,11 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useState, type ChangeEvent } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { DISPUTE_NEEDS_RESPONSE, OPEN_ISSUE_STATUSES, refundableTotal, sumMoney, toMinorUnits, type OrderIssue, type OrderStatus } from '@/lib/commerce';
+import { DISPUTE_NEEDS_RESPONSE, MARKETPLACE_SELLER_ID, OPEN_ISSUE_STATUSES, refundableTotal, sumMoney, toMinorUnits, type Fulfillment, type OrderIssue, type OrderStatus } from '@/lib/commerce';
 import { formatNumber, getLocale, t } from '@/lib/i18n';
 import { orderQuantity } from '@/lib/inventory';
-import { COLLECTIONS, errorMessage, formatDate, formatPrice, settleOrderRequest, type AdminOrder } from '../data';
-import { DataTable, Empty, FilterTabs, Panel, Section, SortOrderButton, StatusBadge, TablePager, TableSkeleton, TextArea, TextInput, Toolbar, cellClass, rowClass, useServerTable } from '../ui';
+import { COLLECTIONS, errorMessage, formatDate, formatPrice, sendTeamItems, settleOrderRequest, type AdminOrder, type TeamFulfillmentAction } from '../data';
+import { DataTable, Empty, Field, FilterTabs, Panel, Section, SortOrderButton, StatusBadge, TablePager, TableSkeleton, TextArea, TextInput, Toolbar, cellClass, rowClass, useServerTable } from '../ui';
 
 /** ATTENTION: a buyer asked the marketplace to step in, or a chargeback needs a response. */
 type Filter = OrderStatus | 'ALL' | 'ATTENTION';
@@ -54,6 +54,46 @@ function RequestRow({ order, issue, onSaved }: { order: AdminOrder; issue: Order
   );
 }
 
+/**
+ * The Marketplace team's own items in an order: the owner sends them as a seller would, marking
+ * them shipped (with tracking, which can be updated) and then delivered, or handed over at pickup.
+ */
+function TeamShipping({ order, entry, onSaved }: { order: AdminOrder; entry?: Fulfillment; onSaved: (order: AdminOrder) => void }) {
+  const [tracking, setTracking] = useState({ carrier: entry?.carrier ?? '', trackingNumber: entry?.trackingNumber ?? '', trackingUrl: entry?.trackingUrl ?? '' });
+  const [busy, setBusy] = useState<TeamFulfillmentAction | null>(null);
+  const open = (order.items ?? []).filter((item) => item.sellerId === MARKETPLACE_SELLER_ID && !item.refunded);
+  if (!open.length || entry?.status === 'DELIVERED') return null;
+  const send = async (action: TeamFulfillmentAction) => {
+    setBusy(action);
+    try {
+      onSaved(await sendTeamItems(order._id, action, action === 'SHIP' ? tracking : {}));
+      toast.success(t('fulfillment.saved'));
+    } catch (error) { toast.error(errorMessage(error, t('dash.orders.updateFailed')), { duration: 8000 }); }
+    finally { setBusy(null); }
+  };
+  const label = (action: TeamFulfillmentAction, key: Parameters<typeof t>[0]) => (busy === action ? t('dash.saving') : t(key));
+  if (!open.some((item) => item.delivery === 'SHIPPING')) {
+    return (
+      <div className="space-y-2 pt-1">
+        <p className="text-xs text-muted-foreground">{t('fulfillment.handOverHint')}</p>
+        <Button disabled={busy !== null} onClick={() => void send('HANDED_OVER')} size="sm" type="button">{label('HANDED_OVER', 'fulfillment.handedOver')}</Button>
+      </div>
+    );
+  }
+  const field = (key: keyof typeof tracking) => ({ value: tracking[key], onChange: (event: ChangeEvent<HTMLInputElement>) => setTracking((current) => ({ ...current, [key]: event.target.value })) });
+  return (
+    <form className="space-y-2 pt-1" onSubmit={(event) => { event.preventDefault(); void send('SHIP'); }}>
+      <Field label={t('fulfillment.carrier')}><TextInput maxLength={60} placeholder={t('fulfillment.carrierPlaceholder')} {...field('carrier')} /></Field>
+      <Field label={t('fulfillment.trackingNumber')}><TextInput maxLength={100} {...field('trackingNumber')} /></Field>
+      <Field label={t('fulfillment.trackingUrl')}><TextInput maxLength={500} placeholder="https://" type="url" {...field('trackingUrl')} /></Field>
+      <div className="flex flex-wrap gap-2">
+        <Button disabled={busy !== null} size="sm" type="submit">{label('SHIP', entry ? 'fulfillment.updateTracking' : 'fulfillment.markShipped')}</Button>
+        {entry?.status === 'SHIPPED' ? <Button disabled={busy !== null} onClick={() => void send('DELIVERED')} size="sm" type="button" variant="outline">{label('DELIVERED', 'fulfillment.markDelivered')}</Button> : null}
+      </div>
+    </form>
+  );
+}
+
 /** After payment: shipments, buyer requests and any chargeback. */
 function Aftercare({ order, onSaved }: { order: AdminOrder; onSaved: (order: AdminOrder) => void }) {
   const fulfillments = order.fulfillments ?? [], issues = order.issues ?? [], dispute = order.dispute;
@@ -70,6 +110,7 @@ function Aftercare({ order, onSaved }: { order: AdminOrder; onSaved: (order: Adm
             <div className="space-y-0.5" key={sellerId}>
               <p>{sellerName(order, sellerId)}: <span className="text-muted-foreground">{!entry ? t('dash.orders.notSent') : entry.status === 'DELIVERED' ? t('fulfillment.delivered', { date: formatDate(entry.deliveredAt) }) : t('fulfillment.shipped', { date: formatDate(entry.shippedAt) })}</span></p>
               {tracking ? <p className="text-xs text-muted-foreground">{entry?.trackingUrl ? <a className="underline" href={entry.trackingUrl} rel="noopener noreferrer" target="_blank">{tracking}</a> : tracking}</p> : null}
+              {sellerId === MARKETPLACE_SELLER_ID ? <TeamShipping entry={entry} onSaved={onSaved} order={order} /> : null}
             </div>
           );
         })}
@@ -125,6 +166,8 @@ export function OrdersSection({ stripeConnected }: { stripeConnected: boolean })
 
   const detail = (order: AdminOrder) => {
     const address = order.shippingAddress;
+    // The Marketplace team's own sales have no payout: they stay in the owner's Stripe account.
+    const teamKept = sumMoney((order.items ?? []).filter((item) => item.sellerId === MARKETPLACE_SELLER_ID && !item.refunded).map((item) => item.price + item.shippingFee), order.currency ?? '');
     const lines = address ? [address.name, address.line1, address.line2, [address.postalCode, address.city].filter(Boolean).join(' '), address.state, address.country ? countryName(address.country) : '', address.phone].filter(Boolean) : [];
     return (
       <>
@@ -140,7 +183,16 @@ export function OrdersSection({ stripeConnected }: { stripeConnected: boolean })
         </div>
         <div className="space-y-2">
           <p className="font-medium">{t('dash.orders.payouts')}</p>
-          {(order.payouts ?? []).length === 0 ? <p className="text-muted-foreground">—</p> : (order.payouts ?? []).map((payout) => (
+          {teamKept > 0 ? (
+            <div className="space-y-0.5">
+              <div className="flex items-center justify-between gap-3">
+                <span className="min-w-0 truncate">{t('common.marketplaceTeam')}</span>
+                <span className="shrink-0 tabular-nums">{money(order, teamKept)}</span>
+              </div>
+              <p className="text-xs text-muted-foreground">{t('dash.orders.teamKept')}</p>
+            </div>
+          ) : null}
+          {(order.payouts ?? []).length === 0 ? (teamKept > 0 ? null : <p className="text-muted-foreground">—</p>) : (order.payouts ?? []).map((payout) => (
             <div className="space-y-0.5" key={payout.sellerId}>
               <div className="flex items-center justify-between gap-3">
                 <span className="min-w-0 truncate">{order.items?.find((item) => item.sellerId === payout.sellerId)?.sellerName || t('common.seller')}</span>

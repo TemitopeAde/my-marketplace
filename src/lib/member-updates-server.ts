@@ -4,6 +4,7 @@ import type { AppOps } from './stripe-server';
 import { emailSeller } from './seller-email-server';
 import { sellerUpdateText, type SellerUpdateDetails } from './seller-notifications';
 import { formatMoney } from './i18n/core';
+import { MARKETPLACE_SELLER_ID } from './commerce';
 
 export interface MemberUpdateOptions {
   listingId?: string;
@@ -18,7 +19,8 @@ export interface MemberUpdateOptions {
  * logged and never undoes the change that caused it.
  */
 export async function notifyMember(ops: AppOps, memberId: string, details: SellerUpdateDetails, options: MemberUpdateOptions = {}): Promise<void> {
-  if (!memberId) return;
+  // The Marketplace team isn't a member: what it needs to act on shows in the dashboard's Orders instead.
+  if (!memberId || memberId === MARKETPLACE_SELLER_ID) return;
   try {
     const settings = (await ops.db.find(COLLECTIONS.settings))[0];
     const translator = await translatorFor(settings?.language);

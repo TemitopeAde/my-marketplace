@@ -476,6 +476,8 @@ const messages = {
   'dash.orders.refundDone': "खरेदीदाराला परतावा दिला.",
   'dash.orders.closeDone': "विनंती बंद झाली.",
   'dash.orders.requestFailed': "विनंती अपडेट होऊ शकली नाही.",
+  'dash.orders.updateFailed': "ऑर्डर अपडेट करता आली नाही.",
+  'dash.orders.teamKept': "तुमची स्वतःची विक्री: रक्कम तुमच्या Stripe खात्यातच राहते.",
   'dash.orders.reversalFailed': "या परताव्यासाठी विक्रेत्याचे पेआउट परत घेता आले नाही. Stripe मध्ये ट्रान्सफर रिव्हर्स करा.",
   'dash.orders.decisionNote': "खरेदीदार आणि विक्रेत्यासाठी टीप",
   'dash.orders.closeRequest': "परताव्याशिवाय बंद करा",

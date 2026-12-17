@@ -476,6 +476,8 @@ const messages = {
   'dash.orders.refundDone': "ক্রেতাকে টাকা ফেরত দেওয়া হয়েছে।",
   'dash.orders.closeDone': "অনুরোধ বন্ধ হয়েছে।",
   'dash.orders.requestFailed': "অনুরোধ আপডেট করা যায়নি।",
+  'dash.orders.updateFailed': "অর্ডারটি আপডেট করা যায়নি।",
+  'dash.orders.teamKept': "আপনার নিজের বিক্রি: টাকা আপনার Stripe অ্যাকাউন্টেই থাকে।",
   'dash.orders.reversalFailed': "এই রিফান্ডের জন্য বিক্রেতার পেআউট ফেরত নেওয়া যায়নি। Stripe-এ ট্রান্সফার রিভার্স করুন।",
   'dash.orders.decisionNote': "ক্রেতা ও বিক্রেতার জন্য নোট",
   'dash.orders.closeRequest': "টাকা ফেরত না দিয়ে বন্ধ করুন",

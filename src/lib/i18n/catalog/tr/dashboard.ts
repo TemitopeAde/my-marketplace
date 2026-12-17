@@ -476,6 +476,8 @@ const messages = {
   'dash.orders.refundDone': "Alıcıya iade yapıldı.",
   'dash.orders.closeDone': "Talep kapatıldı.",
   'dash.orders.requestFailed': "Talep güncellenemedi.",
+  'dash.orders.updateFailed': "Sipariş güncellenemedi.",
+  'dash.orders.teamKept': "Kendi satışınız: tutar Stripe hesabınızda kalır.",
   'dash.orders.reversalFailed': "Bu iade için satıcının ödemesi geri alınamadı. Transferi Stripe'ta geri çevirin.",
   'dash.orders.decisionNote': "Alıcı ve satıcıya not",
   'dash.orders.closeRequest': "İade yapmadan kapat",

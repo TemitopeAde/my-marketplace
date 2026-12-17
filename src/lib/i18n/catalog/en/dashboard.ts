@@ -511,6 +511,8 @@ const messages = {
   'dash.orders.refundDone': "Buyer refunded.",
   'dash.orders.closeDone': "Request closed.",
   'dash.orders.requestFailed': "The request couldn’t be updated.",
+  'dash.orders.updateFailed': "The order couldn’t be updated.",
+  'dash.orders.teamKept': "Your own sale: it stays in your Stripe account.",
   'dash.orders.reversalFailed': "The seller’s payout couldn’t be reversed for this refund. Reverse the transfer in Stripe.",
   'dash.orders.decisionNote': "Note to the buyer and seller",
   'dash.orders.closeRequest': "Close without refund",

@@ -476,6 +476,8 @@ const messages = {
   'dash.orders.refundDone': "Acheteur remboursé.",
   'dash.orders.closeDone': "Demande clôturée.",
   'dash.orders.requestFailed': "La demande n’a pas pu être mise à jour.",
+  'dash.orders.updateFailed': "La commande n’a pas pu être mise à jour.",
+  'dash.orders.teamKept': "Votre propre vente : le montant reste sur votre compte Stripe.",
   'dash.orders.reversalFailed': "Le versement du vendeur n’a pas pu être repris pour ce remboursement. Annulez le virement dans Stripe.",
   'dash.orders.decisionNote': "Note pour l’acheteur et le vendeur",
   'dash.orders.closeRequest': "Clôturer sans rembourser",

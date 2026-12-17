@@ -507,6 +507,8 @@ const messages = {
   'dash.orders.refundDone': "تم رد المبلغ إلى المشتري.",
   'dash.orders.closeDone': "أُغلق الطلب.",
   'dash.orders.requestFailed': "تعذر تحديث الطلب.",
+  'dash.orders.updateFailed': "تعذّر تحديث الطلب.",
+  'dash.orders.teamKept': "بيعك الخاص: يبقى المبلغ في حسابك على Stripe.",
   'dash.orders.reversalFailed': "تعذر استرداد دفعة البائع لهذا الرد. ألغِ التحويل في Stripe.",
   'dash.orders.decisionNote': "ملاحظة للمشتري والبائع",
   'dash.orders.closeRequest': "إغلاق دون رد المبلغ",

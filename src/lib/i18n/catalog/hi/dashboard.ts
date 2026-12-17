@@ -476,6 +476,8 @@ const messages = {
   'dash.orders.refundDone': "खरीदार को रिफ़ंड हो गया।",
   'dash.orders.closeDone': "अनुरोध बंद हुआ।",
   'dash.orders.requestFailed': "अनुरोध अपडेट नहीं हो सका।",
+  'dash.orders.updateFailed': "ऑर्डर अपडेट नहीं हो सका।",
+  'dash.orders.teamKept': "आपकी अपनी बिक्री: रकम आपके Stripe खाते में ही रहती है।",
   'dash.orders.reversalFailed': "इस रिफ़ंड के लिए विक्रेता का पेआउट वापस नहीं लिया जा सका। Stripe में ट्रांसफ़र रिवर्स करें।",
   'dash.orders.decisionNote': "खरीदार और विक्रेता के लिए नोट",
   'dash.orders.closeRequest': "बिना रिफ़ंड बंद करें",
