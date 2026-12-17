@@ -21,7 +21,7 @@
   --mp-shadow: 0 1px 3px rgb(15 23 42 / 6%), 0 4px 12px -2px rgb(15 23 42 / 6%);
   --mp-shadow-lg: 0 12px 32px -8px rgb(15 23 42 / 18%), 0 4px 8px -4px rgb(15 23 42 / 6%);
   --mp-ring: 0 0 0 4px color-mix(in srgb, var(--mp-accent) 18%, transparent);
-  box-sizing: border-box; width: 100%; min-height: 100%; padding: 24px;
+  box-sizing: border-box; width: 100%; min-width: 0; min-height: 100%; padding: 24px;
   background: var(--mp-root-bg); color: var(--mp-text);
   font-size: 15px; line-height: 1.5;
   /* General font: every element group falls back to this family unless it has its own font. */
@@ -30,6 +30,8 @@
   -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
 }
+/* Wix embeds can be placed in narrow columns, so layouts should also fit
+   component widths rather than relying only on viewport breakpoints. */
 .mpRoot *, .mpRoot *::before, .mpRoot *::after { box-sizing: border-box; }
 .mpRoot [hidden] { display: none !important; }
 .mpRoot h1, .mpRoot h2, .mpRoot h3, .mpRoot p { margin: 0; }
@@ -190,6 +192,10 @@
 .tile:hover { transform: translateY(-3px); box-shadow: var(--mp-shadow-lg); }
 .tileLink { display: flex; flex-direction: column; color: inherit !important; text-decoration: none !important; }
 .tileMedia { position: relative; display: block; aspect-ratio: 1; overflow: hidden; background: color-mix(in srgb, var(--mp-border) 60%, var(--mp-page)); }
+.carouselPrev, .carouselNext { position: absolute; z-index: 2; top: 50%; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; transform: translateY(-50%); border: 0; border-radius: 50%; background: rgb(15 23 42 / 65%); color: #fff; font-size: 25px; line-height: 1; cursor: pointer; }
+.carouselPrev { left: 8px; } .carouselNext { right: 8px; }
+.carouselCount { position: absolute; z-index: 2; right: 8px; bottom: 8px; padding: 3px 8px; border-radius: 999px; background: rgb(15 23 42 / 70%); color: white; font-size: 12px; }
+.detailCarousel { position: relative; min-width: 0; }
 .tileImage { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .45s ease; }
 .tile:hover .tileImage { transform: scale(1.05); }
 .tileBody { display: grid; gap: 3px; padding: 12px 14px 14px; }
@@ -218,8 +224,22 @@
 
 /* ── Listing detail ──────────────────────────────────────── */
 .detail { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr); gap: 28px; align-items: start; }
+.detail .card { border: 0; box-shadow: var(--mp-shadow); }
 @media (max-width: 860px) { .detail { grid-template-columns: 1fr; } }
-.sticky { position: sticky; top: 16px; }
+@media (max-width: 480px) {
+  .mpRoot { padding: 10px; font-size: 14px; }
+  .hero { padding: 16px; }
+  .pad, .formSection { padding: 14px; }
+  .detail { gap: 16px; }
+  .filterBar { padding: 8px; }
+  .tabs { width: 100%; }
+  .tab { padding: 8px 11px; }
+  .statStrip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .statStrip > div + div { border-left: 0; }
+  .statStrip > div:nth-child(even) { border-left: 1px solid var(--mp-border); }
+  .btn { white-space: normal; }
+}
+.sticky { position: sticky; top: 16px; min-width: 0; }
 .gallery { display: grid; gap: 10px; }
 .mainImage { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: contain; background: #0f172a; border-radius: var(--mp-radius); box-shadow: var(--mp-shadow); }
 .thumbs { display: flex; gap: 10px; overflow-x: auto; padding: 2px; scrollbar-width: thin; }
@@ -232,7 +252,7 @@
 .metaLine { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; color: var(--mp-muted); font-size: .88em; }
 .metaLine > span { display: inline-flex; align-items: center; gap: 5px; }
 .specs { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 0; }
-.specs > div { padding: 12px 14px; border-radius: var(--mp-radius-sm); background: var(--mp-page); border: 1px solid var(--mp-border); }
+.specs > div { padding: 12px 14px; border-radius: var(--mp-radius-sm); background: var(--mp-page); box-shadow: var(--mp-shadow-sm); }
 .specs dt { color: var(--mp-muted); font: var(--mp-font-label, 600 .78em/1.5 var(--mp-font-family)); text-transform: uppercase; letter-spacing: .05em; }
 .specs dd { margin: 3px 0 0; font-weight: 600; }
 .description { line-height: 1.65; overflow-wrap: anywhere; }
@@ -333,7 +353,7 @@
 .dangerSolid:hover { background: var(--mp-danger); border-color: var(--mp-danger); filter: brightness(.92); }
 
 @media (max-width: 640px) {
-  .mpRoot { padding: 14px; }
+.mpRoot { padding: 14px; }
   .hero { padding: 20px; }
   .pad { padding: 16px; }
   .formSection { padding: 18px; }

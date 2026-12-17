@@ -86,7 +86,7 @@ class ListingDetailWidget extends HTMLElement {
       <div class="${ui.detail}">
         <div class="${ui.stack}" style="gap:20px">
           <div class="${ui.gallery}">
-            ${images.length ? `<img class="${ui.mainImage}" data-main src="${escapeHtml(images[0])}" alt="${escapeHtml(listing.title ?? t('detail.photo'))}"/>` : `<div class="${ui.mainImage}" style="display:grid;place-items:center;color:#94a3b8">${icon('image')} ${th('detail.noPhotos')}</div>`}
+            ${images.length ? `<div class="${ui.detailCarousel}" data-detail-carousel data-index="0"><img class="${ui.mainImage}" data-main src="${escapeHtml(images[0])}" alt="${escapeHtml(listing.title ?? t('detail.photo'))}"/>${images.length > 1 ? `<button type="button" class="${ui.carouselPrev}" data-detail-step="-1" aria-label="Previous photo">‹</button><button type="button" class="${ui.carouselNext}" data-detail-step="1" aria-label="Next photo">›</button><span class="${ui.carouselCount}" data-detail-count>1 / ${images.length}</span></div>` : `<img class="${ui.mainImage}" data-main src="${escapeHtml(images[0])}" alt="${escapeHtml(listing.title ?? t('detail.photo'))}"/>`}` : `<div class="${ui.mainImage}" style="display:grid;place-items:center;color:#94a3b8">${icon('image')} ${th('detail.noPhotos')}</div>`}
             ${images.length > 1 ? `<div class="${ui.thumbs}">${images.map((image, index) => `<button type="button" class="${ui.thumb}" data-thumb="${escapeHtml(image)}" aria-pressed="${index === 0}" aria-label="${th('common.photoNumber', { number: index + 1 })}"><img src="${escapeHtml(image)}" alt="" loading="lazy"/></button>`).join('')}</div>` : ''}
           </div>
           <div class="${ui.card} ${ui.pad} ${ui.stack}">
@@ -230,7 +230,15 @@ class ListingDetailWidget extends HTMLElement {
     const main = this.$('[data-main]') as HTMLImageElement | null;
     this.querySelectorAll<HTMLButtonElement>('[data-thumb]').forEach((thumb) => thumb.addEventListener('click', () => {
       if (main) main.src = thumb.dataset.thumb ?? '';
-      this.querySelectorAll('[data-thumb]').forEach((other) => other.setAttribute('aria-pressed', String(other === thumb)));
+      const thumbs = [...this.querySelectorAll<HTMLButtonElement>('[data-thumb]')];
+      thumbs.forEach((other) => other.setAttribute('aria-pressed', String(other === thumb)));
+      const carousel = this.$('[data-detail-carousel]'); if (carousel) { const index = thumbs.indexOf(thumb); carousel.dataset.index = String(index); const count = this.$('[data-detail-count]'); if (count) count.textContent = `${index + 1} / ${thumbs.length}`; }
+    }));
+    this.querySelectorAll<HTMLButtonElement>('[data-detail-step]').forEach((button) => button.addEventListener('click', () => {
+      const thumbs = [...this.querySelectorAll<HTMLButtonElement>('[data-thumb]')]; if (!thumbs.length) return;
+      const carousel = this.$('[data-detail-carousel]'); if (!carousel) return;
+      const index = (Number(carousel.dataset.index ?? 0) + Number(button.dataset.detailStep) + thumbs.length) % thumbs.length;
+      thumbs[index].click();
     }));
     this.$('[data-share]')?.addEventListener('click', async () => {
       const url = await pageUrl(), title = listing.title ?? t('detail.shareTitle');

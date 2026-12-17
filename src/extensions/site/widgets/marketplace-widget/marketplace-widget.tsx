@@ -1,7 +1,7 @@
 import ui from '../../../../lib/marketplace-ui.module.css';
 import { applyWidgetEditorSettings, customCopy, EDITOR_ATTRIBUTES, EDITOR_COPY_ATTRIBUTES } from '../../../../lib/widget-editor-settings';
 import {
-  CONDITIONS, PAGES, type Category, type ListingSummary, type SearchArea, accountUrl, api, conditionLabel, currentPosition, errorMessage, escapeHtml, geocode, go, loadCategories, loadSearchArea, queryParam, saveSearchArea, withSignIn,
+  CONDITIONS, PAGES, type Category, type ListingSummary, type SearchArea, accountUrl, api, conditionLabel, errorMessage, escapeHtml, geocode, go, loadCategories, loadSearchArea, queryParam, saveSearchArea, withSignIn,
 } from '../../../../lib/site-client';
 import { cleanSearchParams, hasCriteria, type SavedSearchParams } from '../../../../lib/saved-searches';
 import { t, th } from '../../../../lib/i18n';
@@ -74,7 +74,6 @@ class MarketplaceWidget extends HTMLElement {
           <select class="${ui.select}" name="radius" aria-label="${th('browse.distance')}">
             <option value="">${th('browse.anyDistance')}</option>${RADIUS_OPTIONS_KM.map((km) => `<option value="${km}" ${this.area?.radiusKm === km ? 'selected' : ''}>${th('browse.withinKm', { distance: km })}</option>`).join('')}
           </select>
-          <button type="button" class="${ui.btn} ${ui.ghost}" data-near-me>${icon('locate')}${th('browse.nearMe')}</button>
         </form>
         <span class="${ui.filterSep}" aria-hidden="true"></span>
         <form data-filters>
@@ -97,6 +96,7 @@ class MarketplaceWidget extends HTMLElement {
 
     applyWidgetEditorSettings(this);
     await this.readUrl();
+    this.syncNearestSort();
 
     this.$('[data-search]')?.addEventListener('submit', (event) => {
       event.preventDefault();
@@ -110,7 +110,6 @@ class MarketplaceWidget extends HTMLElement {
     this.$('[data-filters]')?.addEventListener('submit', (event) => { event.preventDefault(); this.readFilters(); });
     this.$('[data-area]')?.addEventListener('change', () => void this.applyArea());
     this.$('[data-area]')?.addEventListener('submit', (event) => { event.preventDefault(); void this.applyArea(); });
-    this.$('[data-near-me]')?.addEventListener('click', () => void this.useMyLocation());
     this.$('[data-more]')?.addEventListener('click', () => void this.loader?.next());
     this.$('[data-sell]')?.addEventListener('click', () => go(PAGES.sell));
     this.$('[data-account]')?.addEventListener('click', () => go(accountUrl('selling')));
@@ -191,7 +190,6 @@ class MarketplaceWidget extends HTMLElement {
   private readFilters() {
     const form = this.$('[data-filters]') as HTMLFormElement, data = new FormData(form);
     Object.assign(this.filters, { minPrice: String(data.get('minPrice') ?? ''), maxPrice: String(data.get('maxPrice') ?? ''), condition: String(data.get('condition') ?? ''), sort: String(data.get('sort') ?? 'newest') });
-    if (this.filters.sort === 'nearest' && !this.area) { void this.useMyLocation(); return; }
     void this.reload();
   }
 
@@ -201,6 +199,7 @@ class MarketplaceWidget extends HTMLElement {
     const place = String(data.get('place') ?? '').trim(), radiusKm = Number(data.get('radius')) || 0;
     if (!place || !radiusKm) {
       this.area = null; saveSearchArea(null);
+      this.syncNearestSort();
       this.filters.city = radiusKm ? '' : place;
       if (radiusKm && !place) return this.showError(t('browse.typeCity'));
       return void this.reload();
@@ -215,21 +214,14 @@ class MarketplaceWidget extends HTMLElement {
       } catch (error) { return this.showError(errorMessage(error)); }
     }
     this.filters.city = ''; saveSearchArea(this.area);
+    this.syncNearestSort();
     void this.reload();
   }
 
-  private async useMyLocation() {
-    const form = this.$('[data-area]') as HTMLFormElement;
-    const radiusSelect = form.elements.namedItem('radius') as HTMLSelectElement, placeInput = form.elements.namedItem('place') as HTMLInputElement;
-    this.setStatus(t('browse.findingYou'));
-    try {
-      const position = await currentPosition();
-      const radiusKm = Number(radiusSelect.value) || 40;
-      radiusSelect.value = String(radiusKm); placeInput.value = position.label;
-      this.area = { ...position, radiusKm }; this.filters.city = '';
-      saveSearchArea(this.area);
-      void this.reload();
-    } catch (error) { this.showError(errorMessage(error)); }
+  private syncNearestSort() {
+    const option = this.querySelector<HTMLOptionElement>('[name="sort"] option[value="nearest"]');
+    if (option) option.disabled = !this.area;
+    if (!this.area && this.filters.sort === 'nearest') this.setSort(this.filters.search ? 'relevance' : 'newest');
   }
 
   private setStatus(message: string) {

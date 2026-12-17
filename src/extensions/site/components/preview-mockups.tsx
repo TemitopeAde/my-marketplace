@@ -130,7 +130,6 @@ export const MarketplaceMock: FC<ThemeProps & { heading?: string; searchPlacehol
     <div className={`${ui.card} ${ui.filterBar}`}>
       <span className={ui.withIcon}><Icon name="pin" /><span className={ui.input} style={{ display: 'flex', alignItems: 'center', color: 'var(--mp-muted)' }}>{t('browse.placePlaceholder')}</span></span>
       <span className={ui.select} style={{ display: 'flex', alignItems: 'center' }}>{t('browse.withinKm', { distance: 25 })}</span>
-      <span className={`${ui.btn} ${ui.ghost}`}><Icon name="locate" />{t('browse.nearMe')}</span>
       <span className={ui.filterSep} />
       <span className={ui.select} style={{ display: 'flex', alignItems: 'center' }}>{t('browse.anyCondition')}</span>
       <span className={ui.select} style={{ display: 'flex', alignItems: 'center' }}>{t('sort.newest')}</span>

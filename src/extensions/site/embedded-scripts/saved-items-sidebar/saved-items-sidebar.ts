@@ -35,6 +35,7 @@ if (!config || config.dataset.enabled !== 'true') throw new Error('Saved items s
 const appOrigin = new URL(import.meta.url).origin;
 const favoritesUrl = new URL('/api/favorites', appOrigin).href;
 const favoritesExpandedUrl = favoritesUrl + '?expand=1';
+const favoritesCountUrl = favoritesUrl + '?expand=0';
 
 async function initializeSavedItems() {
   if (document.getElementById('marketplace-saved-items-host')) return;
@@ -60,6 +61,7 @@ async function initializeSavedItems() {
       .toggle:active { transform: scale(.92); }
       .heart { fill: transparent; transition: fill .2s ease; }
       .toggle[data-saved="true"] .heart { fill: currentColor; }
+      .count { position: absolute; inset-block-start: 2px; inset-inline-end: 2px; display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border: 2px solid #fff; border-radius: 999px; background: #e11d48; color: #fff; font: 700 10px/1 system-ui, sans-serif; }
       @media (prefers-reduced-motion: no-preference) {
         .toggle:is(:hover, :focus-visible) .heart { animation: heartbeat .55s ease-out; }
         @keyframes heartbeat {
@@ -104,6 +106,7 @@ async function initializeSavedItems() {
       <svg class="heart" aria-hidden="true" width="27" height="27" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round">
         <path d="M12 21 3.7 12.8a5.8 5.8 0 0 1 8.3-8.1 5.8 5.8 0 0 1 8.3 8.1Z"/>
       </svg>
+      <span class="count" aria-hidden="true">0</span>
     </button>
     <div class="backdrop" data-open="false" aria-hidden="true">
       <aside class="drawer" role="dialog" aria-modal="true" aria-label="Saved items">
@@ -116,10 +119,12 @@ async function initializeSavedItems() {
   const backdrop = root.querySelector<HTMLDivElement>('.backdrop')!;
   const content = root.querySelector<HTMLDivElement>('.content')!;
   const heart = root.querySelector<SVGSVGElement>('.heart')!;
+  const countBadge = root.querySelector<HTMLSpanElement>('.count')!;
   let savedCount = 0;
   function updateHeart(total: number, complete = true) {
     toggle.dataset.saved = String(total > 0);
     toggle.setAttribute('aria-label', complete ? 'Open saved items (' + total + ')' : 'Open saved items');
+    countBadge.textContent = total > 99 ? '99+' : String(total);
     if (total > 0 && !savedCount && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       heart.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.3)' }, { transform: 'scale(.9)' }, { transform: 'scale(1)' }],
         { duration: 450, easing: 'ease-out' });
@@ -140,6 +145,15 @@ async function initializeSavedItems() {
   const showMessage = (text: string, signIn = false) => {
     content.innerHTML = `<p class="message">${escapeHtml(text)}${signIn ? ' <a class="signin" href="/my-marketplace?tab=saved">Sign in</a>' : ''}</p>`;
   };
+
+  async function refreshSavedCount() {
+    try {
+      const response = await httpClient.fetchWithAuth(favoritesCountUrl);
+      if (!response.ok) return;
+      const data = await response.json() as { favorites?: unknown[] };
+      if (Array.isArray(data.favorites)) updateHeart(data.favorites.length);
+    } catch { /* Keep the last known count if the request is temporarily unavailable. */ }
+  }
 
   let displayed: Listing[] = [];
   let nextOffset = 0;
@@ -173,7 +187,6 @@ async function initializeSavedItems() {
 
   function renderListings(items: Listing[]) {
     displayed = items;
-    updateHeart(items.length, !hasMore);
     if (!items.length) { showMessage('You have no saved items yet. Tap a heart on a listing to save it.'); return; }
     content.innerHTML = listingRows(items);
   }
@@ -292,8 +305,13 @@ async function initializeSavedItems() {
         return;
       }
     }
+    void refreshSavedCount();
     void refresh();
   });
+  window.addEventListener('storage', (event) => {
+    if (event.key === 'marketplace:favorites-changed') void refreshSavedCount();
+  });
+  void refreshSavedCount();
   void refresh();
 }
 

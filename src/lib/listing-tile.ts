@@ -30,10 +30,12 @@ export function listingTile(listing: ListingSummary, options: { saved?: boolean;
   const pill = statusPill(listing) || (options.promoted ? `<span class="${ui.pill} ${ui.pillPending}">${icon('sparkle')} ${th('listing.promoted')}</span>` : '');
   const meta = [listing.city, formatDistance(listing.distanceKm)].filter(Boolean).join(' · ');
   const heart = options.showHeart === false ? '' : heartButton(listing._id, Boolean(options.saved));
+  const images = [listing.coverImage, ...(listing.images ?? [])].filter((image, index, all): image is string => Boolean(image) && all.indexOf(image) === index);
   return `<article class="${ui.tile}"${options.promoted ? ' data-promoted' : ''}>
     <a class="${ui.tileLink}" href="${escapeHtml(listingUrl(listing))}" data-open data-listing-id="${escapeHtml(listing._id)}">
-      <span class="${ui.tileMedia}">
-        <img class="${ui.tileImage}" loading="lazy" src="${escapeHtml(listingImage(listing))}" alt="${escapeHtml(listing.title ?? t('common.listing'))}"/>
+      <span class="${ui.tileMedia}" data-carousel data-images="${escapeHtml(JSON.stringify(images))}" data-index="0">
+        <img class="${ui.tileImage}" loading="lazy" src="${escapeHtml(images[0] ?? listingImage(listing))}" alt="${escapeHtml(listing.title ?? t('common.listing'))}"/>
+        ${images.length > 1 ? `<button type="button" class="${ui.carouselPrev}" data-carousel-step="-1" aria-label="Previous photo">‹</button><button type="button" class="${ui.carouselNext}" data-carousel-step="1" aria-label="Next photo">›</button><span class="${ui.carouselCount}" data-carousel-count>1 / ${images.length}</span>` : ''}
         ${pill ? `<span class="${ui.tileBadge}">${pill}</span>` : ''}
       </span>
       <span class="${ui.tileBody}">
@@ -98,6 +100,15 @@ export function bindTiles(container: HTMLElement, saved: Set<string>, onError: (
       button.setAttribute('aria-label', t(wasSaved ? 'listing.save' : 'listing.removeFromSaved'));
     } catch (error) { onError(errorMessage(error, t('error.savedItems'))); }
     finally { button.disabled = false; }
+  }));
+  unbound<HTMLButtonElement>('[data-carousel-step]').forEach((button) => button.addEventListener('click', (event) => {
+    event.preventDefault(); event.stopPropagation();
+    const media = button.closest<HTMLElement>('[data-carousel]'); if (!media) return;
+    const images = JSON.parse(media.dataset.images ?? '[]') as string[]; if (images.length < 2) return;
+    const index = (Number(media.dataset.index ?? 0) + Number(button.dataset.carouselStep) + images.length) % images.length;
+    media.dataset.index = String(index);
+    const img = media.querySelector('img'); if (img) img.src = images[index];
+    const count = media.querySelector('[data-carousel-count]'); if (count) count.textContent = `${index + 1} / ${images.length}`;
   }));
 }
 
