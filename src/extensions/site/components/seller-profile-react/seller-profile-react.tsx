@@ -1,3 +1,4 @@
+import { displayAttributes } from '../../../../lib/widget-display';
 import React from 'react';
 import type { FC } from 'react';
 import classNames from 'classnames';
@@ -14,6 +15,11 @@ const SellerProfileReact: FC<SellerProfileReactProps> = (props) => {
     <div {...wix?.presetsWrapperProps}>
       <section id={id} dir={direction} {...(a11y && convertA11yKeysToHtmlFormat(a11y))} className={classNames('seller-profile-react', styles.root, styles.fallbackDirection, className)}>
         <WidgetRuntime tagName="seller-profile-react-widget-runtime" loadWidget={loadWidget} attributes={{
+        ...displayAttributes(props),
+        'editor-copy-submit-rating': props.submitRating,
+        'editor-copy-active-listings': props.activeListings,
+        'editor-copy-items-sold': props.itemsSold,
+        'editor-copy-member-since': props.memberSince,
         'editor-radius': cornerRadius,
         'editor-font-size': fontSize,
         'editor-padding': padding,

@@ -1,3 +1,4 @@
+import { displayAttributes } from '../../../../lib/widget-display';
 import React from 'react';
 import type { FC } from 'react';
 import classNames from 'classnames';
@@ -14,6 +15,15 @@ const AddListingReact: FC<AddListingReactProps> = (props) => {
     <div {...wix?.presetsWrapperProps}>
       <section id={id} dir={direction} {...(a11y && convertA11yKeysToHtmlFormat(a11y))} className={classNames('add-listing-react', styles.root, styles.fallbackDirection, className)}>
         <WidgetRuntime tagName="add-listing-react-widget-runtime" loadWidget={loadWidget} attributes={{
+        ...displayAttributes(props),
+        'editor-copy-photos-heading': props.photosHeading,
+        'editor-copy-details-heading': props.detailsHeading,
+        'editor-copy-location-heading': props.locationHeading,
+        'editor-copy-add-photos': props.addPhotos,
+        'editor-copy-use-location': props.useLocation,
+        'editor-copy-item-name': props.itemName,
+        'editor-copy-description-label': props.descriptionLabel,
+        'editor-copy-save-changes': props.saveChanges,
         'editor-radius': cornerRadius,
         'editor-font-size': fontSize,
         'editor-padding': padding,

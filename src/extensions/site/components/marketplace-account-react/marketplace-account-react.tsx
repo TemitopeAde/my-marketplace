@@ -1,3 +1,4 @@
+import { displayAttributes } from '../../../../lib/widget-display';
 import React from 'react';
 import type { FC } from 'react';
 import classNames from 'classnames';
@@ -14,6 +15,13 @@ const MarketplaceAccountReact: FC<MarketplaceAccountReactProps> = (props) => {
     <div {...wix?.presetsWrapperProps}>
       <section id={id} dir={direction} {...(a11y && convertA11yKeysToHtmlFormat(a11y))} className={classNames('marketplace-account-react', styles.root, styles.fallbackDirection, className)}>
         <WidgetRuntime tagName="marketplace-account-react-widget-runtime" loadWidget={loadWidget} attributes={{
+        ...displayAttributes(props),
+        'editor-copy-eyebrow': props.eyebrow,
+        'editor-copy-selling-label': props.sellingLabel,
+        'editor-copy-cart-label': props.cartLabel,
+        'editor-copy-orders-label': props.ordersLabel,
+        'editor-copy-saved-label': props.savedLabel,
+        'editor-copy-updates-label': props.updatesLabel,
         'editor-radius': cornerRadius,
         'editor-font-size': fontSize,
         'editor-padding': padding,

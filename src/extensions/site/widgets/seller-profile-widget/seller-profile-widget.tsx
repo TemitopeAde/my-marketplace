@@ -80,14 +80,14 @@ class SellerProfileWidget extends HTMLElement {
               ${profile.ratingCount ? `<span><span class="${ui.stars}">${stars(profile.ratingAverage)}</span><strong style="color:var(--mp-text)">${rating}</strong> ${th('seller.ratingCount', { count: profile.ratingCount })}</span>` : `<span>${icon('star')}${th('seller.noRatings')}</span>`}
               ${profile.city ? `<span>${icon('pin')}${escapeHtml(profile.city)}</span>` : ''}
             </div>
-            ${profile.bio ? `<p style="max-width:640px">${escapeHtml(profile.bio)}</p>` : ''}
+            ${profile.bio ? `<p data-bio style="max-width:640px">${escapeHtml(profile.bio)}</p>` : ''}
           </div>
         </div>
         <div class="${ui.statStrip}">
           <div><span class="${ui.muted}">${th('seller.rating')}</span><strong>${profile.ratingCount ? `${rating} ★` : '—'}</strong></div>
-          <div><span class="${ui.muted}">${th('seller.activeListings')}</span><strong>${formatNumber(profile.activeCount)}</strong></div>
-          <div><span class="${ui.muted}">${th('seller.itemsSold')}</span><strong>${formatNumber(profile.soldCount)}</strong></div>
-          <div><span class="${ui.muted}">${th('seller.memberSince')}</span><strong>${escapeHtml(joined)}</strong></div>
+          <div><span class="${ui.muted}"><span data-editor-text="active-listings">${th('seller.activeListings')}</span></span><strong>${formatNumber(profile.activeCount)}</strong></div>
+          <div><span class="${ui.muted}"><span data-editor-text="items-sold">${th('seller.itemsSold')}</span></span><strong>${formatNumber(profile.soldCount)}</strong></div>
+          <div><span class="${ui.muted}"><span data-editor-text="member-since">${th('seller.memberSince')}</span></span><strong>${escapeHtml(joined)}</strong></div>
         </div>
       </div>
       <p class="${ui.status}" data-status role="status" aria-live="polite" style="margin-top:12px"></p>
@@ -96,16 +96,16 @@ class SellerProfileWidget extends HTMLElement {
       <div class="${ui.state}" data-more-wrap hidden><button type="button" class="${ui.btn}" data-more-listings>${th('seller.showMore')}</button></div>
       <div class="${ui.sectionHead}" data-editor-section="reviews"><h2 class="${ui.sectionTitle}" data-editor-text="reviews">${th('seller.reviews')}</h2></div>
       <div class="${ui.stack}" data-editor-section="reviews">
-        ${isSelf ? '' : blocked ? `<div class="${ui.card} ${ui.pad} ${ui.stackSm}"><strong>${th('seller.rate', { name: profile.displayName })}</strong><span class="${ui.hint}">${rateHint}</span></div>` : `<form class="${ui.card} ${ui.pad} ${ui.stack}" data-review-form>
+        ${isSelf ? '' : blocked ? `<div data-review-blocked class="${ui.card} ${ui.pad} ${ui.stackSm}"><strong>${th('seller.rate', { name: profile.displayName })}</strong><span class="${ui.hint}">${rateHint}</span></div>` : `<form class="${ui.card} ${ui.pad} ${ui.stack}" data-review-form>
           <div class="${ui.stackSm}"><strong>${myReview ? th('seller.updateRating') : th('seller.rate', { name: profile.displayName })}</strong><span class="${ui.hint}">${rateHint}</span></div>
           <div class="${ui.ratingPicker}" role="radiogroup" aria-label="${th('seller.rating')}">${[1, 2, 3, 4, 5].map((value) => `<button type="button" class="${ui.ratingStar}" data-rating="${value}" role="radio" aria-checked="${myReview?.rating === value}" aria-label="${th('seller.stars', { count: value })}" data-on="${(myReview?.rating ?? 0) >= value}">${icon('star')}</button>`).join('')}</div>
           <textarea class="${ui.textarea}" name="comment" maxlength="1000" placeholder="${th('seller.reviewPlaceholder')}">${escapeHtml(myReview?.comment ?? '')}</textarea>
-          <div><button type="submit" class="${ui.btn} ${ui.primary}">${th('seller.submitRating')}</button></div>
+          <div><button type="submit" class="${ui.btn} ${ui.primary}"><span data-editor-text="submit-rating">${th('seller.submitRating')}</span></button></div>
         </form>`}
         ${reviews.length ? `<div class="${ui.card}">${reviews.map((review) => `<div class="${ui.pad} ${ui.review}" style="border-bottom:1px solid var(--mp-border)">
           <div class="${ui.reviewHead}">${avatar(review.reviewerName)}<div class="${ui.stackSm}" style="gap:0;flex:1"><strong>${escapeHtml(review.reviewerName)}</strong><span class="${ui.muted}">${escapeHtml(timeAgo(review.createdAt))}${review.verified ? ` · <span style="color:var(--mp-success, inherit)">${icon('check')} ${th('seller.verifiedPurchase')}</span>` : ''}</span></div><span class="${ui.stars}">${stars(review.rating)}</span></div>
           ${review.comment ? `<p>${escapeHtml(review.comment)}</p>` : ''}
-          ${review.reply ? `<div class="${ui.dialog}" style="margin-top:8px"><strong style="font-size:.9em">${th('seller.replyFrom', { name: profile.displayName })}</strong><span style="white-space:pre-line">${escapeHtml(review.reply)}</span></div>` : ''}
+          ${review.reply ? `<div class="${ui.dialog}" data-reply-text style="margin-top:8px"><strong style="font-size:.9em">${th('seller.replyFrom', { name: profile.displayName })}</strong><span style="white-space:pre-line">${escapeHtml(review.reply)}</span></div>` : ''}
           ${isSelf ? `<button type="button" class="${ui.btn} ${ui.small} ${ui.ghost}" data-reply-open="${escapeHtml(review._id)}" style="margin-top:6px">${icon('message')}${th(review.reply ? 'seller.editReply' : 'seller.reply')}</button>
             <form class="${ui.stackSm}" data-reply-form="${escapeHtml(review._id)}" hidden style="margin-top:6px">
               <textarea class="${ui.textarea}" name="reply" maxlength="${REPLY_MAX}" placeholder="${th('seller.replyPlaceholder')}">${escapeHtml(review.reply ?? '')}</textarea>

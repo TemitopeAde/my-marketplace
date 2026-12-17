@@ -129,17 +129,17 @@ class AddListingWidget extends HTMLElement {
     root.innerHTML = `<div class="${ui.narrow}">
       <div class="${ui.pageHead}"><div class="${ui.stackSm}"><span class="${ui.eyebrow}">${icon('tag')} ${th(listing ? 'sell.editListing' : 'sell.eyebrow')}</span><h1 class="${ui.title}" ${listing ? '' : 'data-editor-text="heading"'}>${th(listing ? 'sell.editListing' : 'sell.heading')}</h1><p class="${ui.lead}">${intro}</p></div></div>
       <form class="${ui.card}" data-form novalidate>
-        ${section(th('sell.photos'), th('sell.photosHint', { max: maxListingImages }), `
-          <label class="${ui.dropzone}">${icon('camera')}<strong>${th('sell.addPhotos')}</strong><span>${th('sell.uploadHint')}</span>
+        ${section(`<span data-editor-text="photos-heading">${th('sell.photos')}</span>`, th('sell.photosHint', { max: maxListingImages }), `
+          <label class="${ui.dropzone}">${icon('camera')}<strong><span data-editor-text="add-photos">${th('sell.addPhotos')}</span></strong><span>${th('sell.uploadHint')}</span>
             <input type="file" accept="image/*" multiple data-files aria-label="${th('sell.addPhotos')}"/></label>
           <div class="${ui.previews}" data-previews></div>`)}
-        ${section(th('detail.details'), th('sell.detailsHint'), `
-          <label class="${ui.field}">${th('sell.itemName')}<input class="${ui.input}" name="title" required maxlength="120" placeholder="${th('sell.itemNamePlaceholder')}" value="${escapeHtml(listing?.title ?? '')}"/></label>
+        ${section(`<span data-editor-text="details-heading">${th('detail.details')}</span>`, th('sell.detailsHint'), `
+          <label class="${ui.field}"><span data-editor-text="item-name">${th('sell.itemName')}</span><input class="${ui.input}" name="title" required maxlength="120" placeholder="${th('sell.itemNamePlaceholder')}" value="${escapeHtml(listing?.title ?? '')}"/></label>
           <div class="${ui.formGrid}">
             <label class="${ui.field}">${currency ? th('sell.priceWithCurrency', { currency }) : th('sell.price')}<input class="${ui.input}" name="price" required min="0" step="${amountStep(currency)}" type="number" inputmode="decimal" placeholder="${th('sell.pricePlaceholder')}" value="${listing?.price ?? ''}"/></label>
             <label class="${ui.field}" data-stock-field ${options ? 'hidden' : ''}>${th('sell.stockQuantity')}<input class="${ui.input}" name="stockQuantity" required min="0" max="${MAX_STOCK_QUANTITY}" step="1" type="number" inputmode="numeric" value="${stockQuantity(listing ?? {})}"/><span class="${ui.hint}">${th('sell.stockQuantityHint')}</span></label>
           </div>
-          <div class="${ui.field}">
+          <div class="${ui.field}" data-product-options>
             <label class="${ui.row}" style="gap:8px;font-weight:600"><input type="checkbox" data-options-toggle ${options ? 'checked' : ''}/>${th('options.toggle')}</label>
             <span class="${ui.hint}">${th('options.hint')}</span>
             <div class="${ui.stackSm}" data-options-editor ${options ? '' : 'hidden'}>
@@ -156,18 +156,18 @@ class AddListingWidget extends HTMLElement {
           <div class="${ui.formGrid}">
             <label class="${ui.field}">${th('sell.condition')}<select class="${ui.select}" name="condition">${CONDITIONS.map((value) => option(value, conditionLabel(value), listing?.condition ?? 'GOOD')).join('')}</select></label>
           </div>
-          <div class="${ui.field}"><span id="listing-description-label">${th('sell.description')}</span>
+          <div class="${ui.field}"><span id="listing-description-label"><span data-editor-text="description-label">${th('sell.description')}</span></span>
             <div class="${ui.richEditor}" data-description>
               <textarea>${escapeHtml(richTextForEditor(listing?.description))}</textarea>
             </div>
           </div>`)}
-        ${section(th('sell.locationSection'), th('sell.locationHint'), `
+        ${section(`<span data-editor-text="location-heading">${th('sell.locationSection')}</span>`, th('sell.locationHint'), `
           <div class="${ui.formGrid}">
             <label class="${ui.field}">${th('sell.area')}<input class="${ui.input}" name="location" maxlength="200" placeholder="${th('sell.areaPlaceholder')}" value="${escapeHtml(listing?.location && listing.location !== listing.city ? listing.location : '')}"/></label>
             <label class="${ui.field}">${th('sell.city')}<input class="${ui.input}" name="city" required maxlength="100" placeholder="${th('sell.cityPlaceholder')}" value="${escapeHtml(listing?.city ?? '')}"/></label>
             <label class="${ui.field}">${th('sell.country')}<select class="${ui.select}" name="country" required>${option('', th('sell.countryPlaceholder'), countryCode(listing?.country))}${listingCountries.map(({ code, name }) => option(code, name, countryCode(listing?.country))).join('')}</select></label>
           </div>
-          <div class="${ui.row}"><button type="button" class="${ui.btn} ${ui.small}" data-use-location>${icon('locate')}${th('sell.useLocation')}</button><span class="${ui.hint}" data-location-note>${listing && isValidCoordinates({ latitude: listing.latitude, longitude: listing.longitude }) ? th('sell.onMap') : ''}</span></div>
+          <div class="${ui.row}"><button type="button" class="${ui.btn} ${ui.small}" data-use-location>${icon('locate')}<span data-editor-text="use-location">${th('sell.useLocation')}</span></button><span class="${ui.hint}" data-location-note>${listing && isValidCoordinates({ latitude: listing.latitude, longitude: listing.longitude }) ? th('sell.onMap') : ''}</span></div>
           <div class="${ui.formGrid}">
             <label class="${ui.field}">${th('sell.delivery')}<select class="${ui.select}" name="deliveryMethod" data-delivery-select>${DELIVERY_METHODS.map((value) => option(value, t(`delivery.option.${value}`), listing?.deliveryMethod ?? 'PICKUP')).join('')}</select></label>
             <label class="${ui.field}" data-shipping-field ${(listing?.deliveryMethod ?? 'PICKUP') === 'PICKUP' ? 'hidden' : ''}>${currency ? th('sell.shippingFeeWithCurrency', { currency }) : th('sell.shippingFee')}<input class="${ui.input}" name="shippingFee" min="0" step="${amountStep(currency)}" type="number" inputmode="decimal" placeholder="0" value="${listing?.shippingFee || ''}"/><span class="${ui.hint}">${th('sell.shippingFeeHint')}</span></label>
@@ -176,7 +176,7 @@ class AddListingWidget extends HTMLElement {
           <p class="${ui.status}" data-status role="status" aria-live="polite"></p>
           <div class="${ui.row}" style="margin-inline-start:auto">
             <button type="button" class="${ui.btn} ${ui.ghost}" data-cancel data-editor-text="cancel">${th('common.cancel')}</button>
-            <button type="submit" class="${ui.btn} ${ui.primary} ${ui.large}" ${listing ? '' : 'data-editor-text="submit"'}>${th(listing ? 'sell.saveChanges' : 'sell.publish')}</button>
+            <button type="submit" class="${ui.btn} ${ui.primary} ${ui.large}" ${listing ? 'data-editor-text="save-changes"' : 'data-editor-text="submit"'}>${th(listing ? 'sell.saveChanges' : 'sell.publish')}</button>
           </div>
         </div>
       </form>

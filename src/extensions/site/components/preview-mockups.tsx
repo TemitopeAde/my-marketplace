@@ -1,9 +1,15 @@
+import type { MarketplaceAccountReactProps } from './marketplace-account-react/marketplace-account-react.props';
+import type { AddListingReactProps } from './add-listing-react/add-listing-react.props';
+import type { SellerProfileReactProps } from './seller-profile-react/seller-profile-react.props';
+import type { ListingDetailReactProps } from './listing-detail-react/listing-detail-react.props';
+import type { MarketplaceReactProps } from './marketplace-react/marketplace-react.props';
 /**
  * Static mockups shown in the Wix editor for each marketplace component. They use the same
  * design system as the live widgets, with sample data, so site owners see the real look
  * (and their theme and copy edits) while designing the page. All text, sample content included,
  * is shown in the marketplace language chosen in the dashboard.
  */
+import { displayAttributes, hiddenSections } from '../../../lib/widget-display';
 import React, { useEffect, useState } from 'react';
 import type { CSSProperties, FC, ReactNode } from 'react';
 import { httpClient } from '@wix/essentials';
@@ -36,7 +42,8 @@ const Icon: FC<{ name: IconName; style?: CSSProperties }> = ({ name, style }) =>
 
 const Root: FC<{ theme: ThemeProps; children: ReactNode }> = ({ theme, children }) => {
   const { locale, dir } = useSiteLocale();
-  return <div className={ui.mpRoot} data-widget-root="" lang={locale} dir={dir} style={{ ...themeStyle(theme), pointerEvents: 'none' }}><div className={ui.inner}>{children}</div></div>;
+  const settings = displayAttributes(theme);
+  return <div className={ui.mpRoot} data-widget-root="" data-editor-hidden={hiddenSections((name) => settings[name])} lang={locale} dir={dir} style={{ ...themeStyle(theme), pointerEvents: 'none' }}><div className={ui.inner}>{children}</div></div>;
 };
 
 /** Soft gradient "photos" so the mockups look finished without loading remote images. */
@@ -84,15 +91,17 @@ const SamplePrice: FC<{ price: number }> = ({ price }) => <>{formatPrice(price, 
 const Tile: FC<{ index: number; saved?: boolean; badge?: ReactNode }> = ({ index, saved, badge }) => {
   const item = SAMPLE_ITEMS[index % SAMPLE_ITEMS.length];
   return (
-    <article className={ui.tile}>
+    <article className={ui.tile} data-cart="">
       <span className={ui.tileLink}>
-        <span className={ui.tileMedia}><Photo index={index} className={ui.tileImage} />{badge ? <span className={ui.tileBadge}>{badge}</span> : null}</span>
+        <span className={ui.tileMedia}><Photo index={index} className={ui.tileImage} />
+          {index % 2 === 0 && <><span className={ui.carouselCount}>1 / 3</span><span className={ui.carouselPrev} style={{ visibility: 'visible', opacity: 1 }}>‹</span><span className={ui.carouselNext} style={{ visibility: 'visible', opacity: 1 }}>›</span></>}{badge ? <span className={ui.tileBadge}>{badge}</span> : null}</span>
         <span className={ui.tileBody}>
           <span className={ui.tilePrice}><SamplePrice price={item.price} /></span>
           <span className={ui.tileTitle}>{t(item.title)}</span>
-          <span className={ui.tileMeta}><Icon name="pin" /><span>{item.city} · {t('distance.km', { distance: 2 + index })}</span></span>
+          <span className={ui.tileMeta}><Icon name="pin" /><span>{item.city}</span></span>
         </span>
       </span>
+      <span className={ui.tileCart}><Icon name="cart" /></span>
       <span className={ui.heart} aria-pressed={saved ? 'true' : 'false'}><Icon name="heart" /></span>
     </article>
   );
@@ -106,52 +115,59 @@ const Avatar: FC<{ name: string; large?: boolean }> = ({ name, large }) => <span
 
 // ───────────────────────────── Browse ─────────────────────────────
 
-export const MarketplaceMock: FC<ThemeProps & { heading?: string; searchPlaceholder?: string; createButton?: string; accountButton?: string }> = (props) => (
+export const MarketplaceMock: FC<Partial<MarketplaceReactProps>> = (props) => (
   <Root theme={props}>
     <header className={ui.hero}>
       <div className={ui.heroTop}>
         <div className={ui.stackSm}>
-          <span className={ui.eyebrow} style={{ color: 'rgb(255 255 255 / 85%)' }}><Icon name="store" /> {t('common.marketplace')}</span>
-          <h1 className={ui.heroTitle}>{t('browse.title')}</h1>
+          <span className={ui.eyebrow} style={{ color: 'rgb(255 255 255 / 85%)' }}><Icon name="store" /> {copy(props.eyebrow, 'common.marketplace')}</span>
+          <h1 className={ui.heroTitle}>{copy(props.bannerTitle, 'browse.title')}</h1>
         </div>
-        <div className={ui.heroActions}>
-          <span className={ui.btn}><Icon name="tag" />{copy(props.accountButton, 'browse.account')}</span>
-          <span className={`${ui.btn} ${ui.primary}`}><Icon name="plus" />{copy(props.createButton, 'common.createListing')}</span>
+        <div className={ui.heroActions} data-editor-section="actions">
+          <span className={ui.btn} data-account=""><Icon name="tag" />{copy(props.accountButton, 'browse.account')}</span>
+          <span data-sell="" className={`${ui.btn} ${ui.primary}`}><Icon name="plus" />{copy(props.createButton, 'common.createListing')}</span>
         </div>
       </div>
       <div className={ui.heroSearch}>
         <span className={ui.withIcon}><Icon name="search" /><span className={ui.input} style={{ display: 'flex', alignItems: 'center', color: 'var(--mp-muted)' }}>{copy(props.searchPlaceholder, 'browse.searchPlaceholder')}</span></span>
-        <span className={`${ui.btn} ${ui.primary}`}>{t('common.search')}</span>
+        <span className={`${ui.btn} ${ui.primary}`}>{copy(props.searchButton, 'common.search')}</span>
       </div>
     </header>
     <div className={ui.chips}>
       {(['browse.all', 'browse.free', 'category.home-garden-furniture', 'category.electronics', 'category.vehicles', 'category.home-garden', 'category.clothing-accessories', 'category.hobbies-sports-and-fitness'] as MessageKey[]).map((key, index) => <span key={key} className={ui.chip} aria-pressed={index === 0 ? 'true' : 'false'}>{t(key)}</span>)}
     </div>
     <div className={`${ui.card} ${ui.filterBar}`}>
-      <span className={ui.withIcon}><Icon name="pin" /><span className={ui.input} style={{ display: 'flex', alignItems: 'center', color: 'var(--mp-muted)' }}>{t('browse.placePlaceholder')}</span></span>
-      <span className={ui.select} style={{ display: 'flex', alignItems: 'center' }}>{t('browse.withinKm', { distance: 25 })}</span>
+      <span data-city="" className={ui.withIcon}><Icon name="pin" /><span className={ui.input} style={{ display: 'flex', alignItems: 'center', color: 'var(--mp-muted)' }}>{copy(props.cityPlaceholder, 'browse.placePlaceholder')}</span></span>
       <span className={ui.filterSep} />
-      <span className={ui.select} style={{ display: 'flex', alignItems: 'center' }}>{t('browse.anyCondition')}</span>
-      <span className={ui.select} style={{ display: 'flex', alignItems: 'center' }}>{t('sort.newest')}</span>
+      <input className={ui.input} name="minPrice" readOnly placeholder={t('browse.minPrice')} />
+      <input className={ui.input} name="maxPrice" readOnly placeholder={t('browse.maxPrice')} />
+      <select className={ui.select} name="condition"><option>{t('browse.anyCondition')}</option></select>
+      <select className={ui.select} name="sort"><option>{t('sort.newest')}</option></select>
     </div>
-    <div className={ui.sectionHead}><h2 className={ui.sectionTitle}>{copy(props.heading, 'browse.heading')}</h2></div>
+    <div className={ui.sectionHead}><h2 data-heading="" className={ui.sectionTitle}>{copy(props.heading, 'browse.heading')}</h2>
+      <span className={ui.btn} data-save-search=""><Icon name="bookmark" />{copy(props.saveSearch, 'saved.saveSearch')}</span></div>
     <Grid count={8} />
   </Root>
 );
 
 // ───────────────────────────── Listing detail ─────────────────────────────
 
-export const ListingDetailMock: FC<ThemeProps & { backButton?: string; saveButton?: string; reportButton?: string }> = (props) => (
+export const ListingDetailMock: FC<Partial<ListingDetailReactProps>> = (props) => (
   <Root theme={props}>
     <span className={ui.backLink}><Icon name="back" />{copy(props.backButton, 'common.backToMarketplace')}</span>
     <div className={ui.detail}>
       <div className={ui.stack} style={{ gap: 20 }}>
         <div className={ui.gallery}>
-          <Photo index={0} className={ui.mainImage} />
+          <div className={ui.detailCarousel}>
+            <Photo index={0} className={ui.mainImage} />
+            <span className={ui.carouselPrev} style={{ visibility: 'visible', opacity: 1 }}>‹</span>
+            <span className={ui.carouselNext} style={{ visibility: 'visible', opacity: 1 }}>›</span>
+            <span className={ui.carouselCount}>1 / 4</span>
+          </div>
           <div className={ui.thumbs}>{[0, 3, 6, 1].map((index, position) => <span key={index} className={ui.thumb} aria-pressed={position === 0 ? 'true' : 'false'}><Photo index={index} style={{ width: '100%', height: '100%' }} /></span>)}</div>
         </div>
-        <div className={`${ui.card} ${ui.pad} ${ui.stack}`}>
-          <h2 className={ui.sectionTitle}>{t('detail.details')}</h2>
+        <div data-details="" className={`${ui.card} ${ui.pad} ${ui.stack}`}>
+          <h2 className={ui.sectionTitle}>{copy(props.detailsHeading, 'detail.details')}</h2>
           <dl className={ui.specs}>
             <div><dt>{t('detail.condition')}</dt><dd>{t('condition.LIKE_NEW')}</dd></div>
             <div><dt>{t('detail.category')}</dt><dd><a>{t('category.home-garden-furniture')}</a></dd></div>
@@ -166,27 +182,30 @@ export const ListingDetailMock: FC<ThemeProps & { backButton?: string; saveButto
             <h1 className={ui.title}>{t('preview.sample.armchair')}</h1>
             <p className={ui.price}><SamplePrice price={180} /></p>
           </div>
-          <div className={ui.metaLine}><span><Icon name="clock" />{t('detail.listed', { time: ago(2 * 24 * 60) })}</span><span><Icon name="pin" />Brooklyn, NY</span></div>
+          <div data-meta="" className={ui.metaLine}><span><Icon name="clock" />{t('detail.listed', { time: ago(2 * 24 * 60) })}</span><span><Icon name="pin" />Brooklyn, NY</span></div>
           <hr className={ui.divider} />
-          <div className={ui.row} style={{ gap: 6 }}>
-            <span className={`${ui.btn} ${ui.small}`}><Icon name="heart" />{copy(props.saveButton, 'common.save')}</span>
-            <span className={`${ui.btn} ${ui.small}`}><Icon name="share" />{t('common.share')}</span>
-            <span className={`${ui.btn} ${ui.small} ${ui.ghost}`} style={{ marginInlineStart: 'auto' }}><Icon name="flag" />{copy(props.reportButton, 'common.report')}</span>
+          <div data-buy=""><span className={`${ui.btn} ${ui.primary} ${ui.block}`}><Icon name="cart" />{copy(props.addToCart, 'cart.add')}</span></div>
+          <div data-editor-section="actions" className={ui.row} style={{ gap: 6 }}>
+            <span data-save="" className={`${ui.btn} ${ui.small}`}><Icon name="heart" />{copy(props.saveButton, 'common.save')}</span>
+            <span data-share="" className={`${ui.btn} ${ui.small}`}><Icon name="share" />{copy(props.shareButton, 'common.share')}</span>
+            <span data-report-toggle="" className={`${ui.btn} ${ui.small} ${ui.ghost}`} style={{ marginInlineStart: 'auto' }}><Icon name="flag" />{copy(props.reportButton, 'common.report')}</span>
           </div>
         </div>
-        <div className={`${ui.card} ${ui.pad} ${ui.stack}`}>
-          <span className={ui.eyebrow}>{t('common.seller')}</span>
+        <div data-seller="" className={`${ui.card} ${ui.pad} ${ui.stack}`}>
+          <span className={ui.eyebrow}>{copy(props.sellerHeading, 'common.seller')}</span>
           <span className={ui.sellerCard}><Avatar name="Maya Chen" /><span className={ui.stackSm} style={{ gap: 2, flex: 1 }}><strong>Maya Chen</strong><span className={ui.muted}><span className={ui.stars}>★</span> {t('seller.ratingSummary', { rating: formatNumber(4.9), count: 38 })} · {t('seller.joined', { year: '2021' })}</span></span><Icon name="next" /></span>
         </div>
-        <div className={ui.trust}><Icon name="shield" /><span>{t('detail.safety')}</span></div>
+        <div className={ui.trust}><Icon name="shield" /><span>{copy(props.safety, 'detail.safety')}</span></div>
       </aside>
     </div>
+    <div className={ui.sectionHead} data-similar-title=""><h2 className={ui.sectionTitle}>{copy(props.similarHeading, 'detail.similar')}</h2></div>
+    <div data-similar=""><Grid count={4} /></div>
   </Root>
 );
 
 // ───────────────────────────── Seller profile ─────────────────────────────
 
-export const SellerProfileMock: FC<ThemeProps & { backButton?: string; listingsHeading?: string; reviewsHeading?: string }> = (props) => (
+export const SellerProfileMock: FC<Partial<SellerProfileReactProps>> = (props) => (
   <Root theme={props}>
     <span className={ui.backLink}><Icon name="back" />{copy(props.backButton, 'common.backToMarketplace')}</span>
     <div className={`${ui.card} ${ui.profile}`}>
@@ -201,15 +220,15 @@ export const SellerProfileMock: FC<ThemeProps & { backButton?: string; listingsH
       </div>
       <div className={ui.statStrip}>
         <div><span className={ui.muted}>{t('seller.rating')}</span><strong>{formatNumber(4.9)} ★</strong></div>
-        <div><span className={ui.muted}>{t('seller.activeListings')}</span><strong>{formatNumber(12)}</strong></div>
-        <div><span className={ui.muted}>{t('seller.itemsSold')}</span><strong>{formatNumber(57)}</strong></div>
-        <div><span className={ui.muted}>{t('seller.memberSince')}</span><strong>{formatDate(new Date(2021, 2, 15), { month: 'short', year: 'numeric' })}</strong></div>
+        <div><span className={ui.muted}>{copy(props.activeListings, 'seller.activeListings')}</span><strong>{formatNumber(12)}</strong></div>
+        <div><span className={ui.muted}>{copy(props.itemsSold, 'seller.itemsSold')}</span><strong>{formatNumber(57)}</strong></div>
+        <div><span className={ui.muted}>{copy(props.memberSince, 'seller.memberSince')}</span><strong>{formatDate(new Date(2021, 2, 15), { month: 'short', year: 'numeric' })}</strong></div>
       </div>
     </div>
-    <div className={ui.sectionHead}><h2 className={ui.sectionTitle}>{copy(props.listingsHeading, 'seller.listings')}</h2></div>
-    <Grid count={4} offset={2} />
-    <div className={ui.sectionHead}><h2 className={ui.sectionTitle}>{copy(props.reviewsHeading, 'seller.reviews')}</h2></div>
-    <div className={ui.card}>
+    <div className={ui.sectionHead}><h2 data-editor-text="listings" className={ui.sectionTitle}>{copy(props.listingsHeading, 'seller.listings')}</h2></div>
+    <div data-listings=""><Grid count={4} offset={2} /></div>
+    <div data-editor-section="reviews" className={ui.sectionHead}><h2 className={ui.sectionTitle}>{copy(props.reviewsHeading, 'seller.reviews')}</h2></div>
+    <div data-editor-section="reviews" className={ui.card}>
       {([['Jordan P.', 'preview.review1', ago(7 * 24 * 60)], ['Sam R.', 'preview.review2', ago(21 * 24 * 60)]] as [string, MessageKey, string][]).map(([name, text, when]) => (
         <div key={name} className={`${ui.pad} ${ui.review}`} style={{ borderBottom: '1px solid var(--mp-border)' }}>
           <div className={ui.reviewHead}><Avatar name={name} /><div className={ui.stackSm} style={{ gap: 0, flex: 1 }}><strong>{name}</strong><span className={ui.muted}>{when}</span></div><span className={ui.stars}>★★★★★</span></div>
@@ -231,23 +250,23 @@ const SamplePriceField: FC = () => {
   return <MockField label={currency ? t('sell.priceWithCurrency', { currency }) : t('sell.price')} value={formatNumber(180)} />;
 };
 
-export const AddListingMock: FC<ThemeProps & { heading?: string; submitButton?: string; cancelButton?: string }> = (props) => (
+export const AddListingMock: FC<Partial<AddListingReactProps>> = (props) => (
   <Root theme={props}>
     <div className={ui.narrow}>
       <div className={ui.pageHead}><div className={ui.stackSm}><span className={ui.eyebrow}><Icon name="tag" /> {t('sell.eyebrow')}</span><h1 className={ui.title}>{copy(props.heading, 'sell.heading')}</h1><p className={ui.lead}>{t('sell.introLive')}</p></div></div>
       <div className={ui.card}>
         <section className={ui.formSection}>
-          <div className={ui.formSectionHead}><h2>{t('sell.photos')}</h2><span className={ui.hint}>{t('sell.photosHint', { max: 12 })}</span></div>
+          <div className={ui.formSectionHead}><h2>{copy(props.photosHeading, 'sell.photos')}</h2><span className={ui.hint}>{t('sell.photosHint', { max: 12 })}</span></div>
           <div className={ui.previews}>{[0, 3, 6].map((index, position) => <span key={index} className={ui.preview}><Photo index={index} style={{ width: '100%', height: '100%', borderRadius: 'var(--mp-radius-sm)' }} />{position === 0 ? <span className={ui.coverTag}>{t('sell.cover')}</span> : null}</span>)}
-            <span className={ui.dropzone} style={{ aspectRatio: '1', padding: 8 }}><Icon name="camera" /><strong>{t('preview.add')}</strong></span>
+            <span className={ui.dropzone} style={{ aspectRatio: '1', padding: 8 }}><Icon name="camera" /><strong>{copy(props.addPhotos, 'sell.addPhotos')}</strong></span>
           </div>
         </section>
         <section className={ui.formSection}>
-          <div className={ui.formSectionHead}><h2>{t('detail.details')}</h2><span className={ui.hint}>{t('sell.detailsHint')}</span></div>
-          <MockField label={t('sell.itemName')} value={t('preview.sample.armchair')} />
+          <div className={ui.formSectionHead}><h2>{copy(props.detailsHeading, 'detail.details')}</h2><span className={ui.hint}>{t('sell.detailsHint')}</span></div>
+          <MockField label={copy(props.itemName, 'sell.itemName')} value={t('preview.sample.armchair')} />
           <div className={ui.formGrid}><SamplePriceField /></div>
-          <div className={ui.formGrid}><MockField label={t('sell.category')} value={t('category.home-garden-furniture')} select /><MockField label={t('sell.condition')} value={t('condition.LIKE_NEW')} select /></div>
-          <span className={ui.field}>{t('sell.description')}
+          <div className={ui.formGrid}><MockField label={t('sell.category')} value={t('category.home-garden-furniture')} select /><span data-condition=""><MockField label={t('sell.condition')} value={t('condition.LIKE_NEW')} select /></span></div>
+          <span className={ui.field}>{copy(props.descriptionLabel, 'sell.description')}
             <span className={ui.richEditor}>
               <span className={ui.richToolbar} role="toolbar" aria-label={t('sell.descriptionToolbar')}>
                 <span className={ui.richButton} aria-label={t('editor.bold')} title={t('editor.bold')}><strong>B</strong></span>
@@ -261,13 +280,13 @@ export const AddListingMock: FC<ThemeProps & { heading?: string; submitButton?: 
           </span>
         </section>
         <section className={ui.formSection}>
-          <div className={ui.formSectionHead}><h2>{t('sell.locationSection')}</h2><span className={ui.hint}>{t('sell.locationHint')}</span></div>
+          <div className={ui.formSectionHead}><h2>{copy(props.locationHeading, 'sell.locationSection')}</h2><span className={ui.hint}>{t('sell.locationHint')}</span></div>
           <div className={ui.formGrid}><MockField label={t('sell.city')} value="Brooklyn" /><MockField label={t('sell.country')} value={t('preview.country')} /></div>
           <MockField label={t('sell.delivery')} value={t('delivery.option.BOTH')} select />
         </section>
         <div className={ui.formFooter}>
           <span />
-          <div className={ui.row}><span className={`${ui.btn} ${ui.ghost}`}>{copy(props.cancelButton, 'common.cancel')}</span><span className={`${ui.btn} ${ui.primary} ${ui.large}`}>{copy(props.submitButton, 'sell.publish')}</span></div>
+          <div className={ui.row}><span data-cancel="" className={`${ui.btn} ${ui.ghost}`}>{copy(props.cancelButton, 'common.cancel')}</span><span className={`${ui.btn} ${ui.primary} ${ui.large}`}>{copy(props.submitButton, 'sell.publish')}</span></div>
         </div>
       </div>
     </div>
@@ -276,17 +295,23 @@ export const AddListingMock: FC<ThemeProps & { heading?: string; submitButton?: 
 
 // ───────────────────────────── Account hub ─────────────────────────────
 
-export const AccountMock: FC<ThemeProps & { heading?: string; browseButton?: string; createButton?: string }> = (props) => (
+export const AccountMock: FC<Partial<MarketplaceAccountReactProps>> = (props) => (
   <Root theme={props}>
     <div className={ui.pageHead}>
-      <div className={ui.stackSm}><span className={ui.eyebrow}><Icon name="user" /> {t('account.eyebrow')}</span><h1 className={ui.title}>{copy(props.heading, 'account.heading')}</h1></div>
-      <div className={ui.row}><span className={ui.btn}><Icon name="store" />{copy(props.browseButton, 'common.browse')}</span><span className={`${ui.btn} ${ui.primary}`}><Icon name="plus" />{copy(props.createButton, 'common.createListing')}</span></div>
+      <div className={ui.stackSm}><span className={ui.eyebrow}><Icon name="user" /> {copy(props.eyebrow, 'account.eyebrow')}</span><h1 className={ui.title}>{copy(props.heading, 'account.heading')}</h1></div>
+      <div data-editor-section="actions" className={ui.row}><span data-browse="" className={ui.btn}><Icon name="store" />{copy(props.browseButton, 'common.browse')}</span><span data-sell="" className={`${ui.btn} ${ui.primary}`}><Icon name="plus" />{copy(props.createButton, 'common.createListing')}</span></div>
     </div>
     <div className={ui.tabs}>
-      {([['account.tab.selling', 'tag', ''], ['account.tab.saved', 'heart', ''], ['account.tab.updates', 'bell', '']] as [MessageKey, IconName, string][]).map(([label, name, count], index) => (
-        <span key={label} className={ui.tab} aria-selected={index === 0 ? 'true' : 'false'}><Icon name={name} />{t(label)}<span className={ui.tabCount}>{count}</span></span>
+      {([
+        [props.showSellingTab, copy(props.sellingLabel, 'account.tab.selling'), 'tag'],
+        [props.showCartTab, copy(props.cartLabel, 'account.tab.cart'), 'cart'],
+        [props.showOrdersTab, copy(props.ordersLabel, 'account.tab.orders'), 'receipt'],
+        [props.showSavedTab, copy(props.savedLabel, 'account.tab.saved'), 'heart'],
+        [props.showUpdatesTab, copy(props.updatesLabel, 'account.tab.updates'), 'bell'],
+      ] as const).filter(([visible]) => visible !== false).map(([, label, name], index) => (
+        <span key={name} className={ui.tab} aria-selected={index === 0}><Icon name={name} />{label}<span className={ui.tabCount}>{name === 'cart' ? 2 : ''}</span></span>
       ))}
     </div>
-    <Grid count={4} />
+    {(props.showSellingTab !== false || props.showSavedTab !== false) && <Grid count={4} />}
   </Root>
 );

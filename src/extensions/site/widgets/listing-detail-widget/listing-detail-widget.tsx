@@ -110,8 +110,8 @@ class ListingDetailWidget extends HTMLElement {
             ${images.length ? `<div class="${ui.detailCarousel}" data-detail-carousel data-index="0"><img class="${ui.mainImage}" data-main src="${escapeHtml(images[0])}" alt="${escapeHtml(listing.title ?? t('detail.photo'))}"/>${images.length > 1 ? `<button type="button" class="${ui.carouselPrev}" data-detail-step="-1" aria-label="Previous photo">‹</button><button type="button" class="${ui.carouselNext}" data-detail-step="1" aria-label="Next photo">›</button><span class="${ui.carouselCount}" data-detail-count>1 / ${images.length}</span></div>` : `<img class="${ui.mainImage}" data-main src="${escapeHtml(images[0])}" alt="${escapeHtml(listing.title ?? t('detail.photo'))}"/>`}` : `<div class="${ui.mainImage}" style="display:grid;place-items:center;color:#94a3b8">${icon('image')} ${th('detail.noPhotos')}</div>`}
             ${images.length > 1 ? `<div class="${ui.thumbs}">${images.map((image, index) => `<button type="button" class="${ui.thumb}" data-thumb="${escapeHtml(image)}" aria-pressed="${index === 0}" aria-label="${th('common.photoNumber', { number: index + 1 })}"><img src="${escapeHtml(image)}" alt="" loading="lazy"/></button>`).join('')}</div>` : ''}
           </div>
-          <div class="${ui.card} ${ui.pad} ${ui.stack}">
-            <h2 class="${ui.sectionTitle}">${th('detail.details')}</h2>
+          <div class="${ui.card} ${ui.pad} ${ui.stack}" data-details>
+            <h2 class="${ui.sectionTitle}"><span data-editor-text="details-heading">${th('detail.details')}</span></h2>
             <dl class="${ui.specs}">
               <div><dt>${th('detail.condition')}</dt><dd>${escapeHtml(conditionLabel(listing.condition) || t('detail.notSpecified'))}</dd></div>
               <div><dt>${th('detail.category')}</dt><dd>${category ? `<a href="${PAGES.browse}?category=${encodeURIComponent(category.slug)}" data-nav>${escapeHtml(category.title)}</a>${subcategory ? ` › <a href="${PAGES.browse}?category=${encodeURIComponent(category.slug)}&subcategory=${encodeURIComponent(subcategory.slug)}" data-nav>${escapeHtml(subcategory.title)}</a>` : ''}` : escapeHtml(listing.categoryId ?? '—')}</dd></div>
@@ -123,28 +123,28 @@ class ListingDetailWidget extends HTMLElement {
         </div>
         <aside class="${ui.stack} ${ui.sticky}">
           <div class="${ui.card} ${ui.padLg} ${ui.stack}">
-            ${statusPill(listing) ? `<div class="${ui.row}">${statusPill(listing)}</div>` : ''}
+            ${statusPill(listing) ? `<div class="${ui.row}" data-listing-status>${statusPill(listing)}</div>` : ''}
             <div class="${ui.stackSm}">
               <h1 class="${ui.title}">${escapeHtml(listing.title ?? t('listing.untitled'))}</h1>
               <p class="${ui.price}">${escapeHtml(formatPrice(listing.price, listing.currency))}</p>
             </div>
-            <div class="${ui.metaLine}"><span>${icon('clock')}${th('detail.listed', { time: timeAgo(listing._createdDate) })}</span>${where ? `<span>${icon('pin')}${escapeHtml(where)}</span>` : ''}</div>
+            <div class="${ui.metaLine}" data-meta><span>${icon('clock')}${th('detail.listed', { time: timeAgo(listing._createdDate) })}</span>${where ? `<span>${icon('pin')}${escapeHtml(where)}</span>` : ''}</div>
             <hr class="${ui.divider}"/>
             ${isOwner ? this.ownerPanel(listing) : this.buyerPanel(listing, available)}
             <p class="${ui.status}" data-feedback role="status" aria-live="polite"></p>
           </div>
           <div class="${ui.card} ${ui.pad} ${ui.stack}" data-seller data-editor-section="profile">
-            <span class="${ui.eyebrow}">${th('common.seller')}</span>
+            <span class="${ui.eyebrow}" data-editor-text="seller-heading">${th('common.seller')}</span>
             <a class="${ui.sellerCard} ${ui.sellerLink}" href="${escapeHtml(sellerUrl(listing.sellerId ?? ''))}" data-nav>
               ${avatar(listing.sellerName ?? t('common.seller'), listing.sellerPhoto)}
               <span class="${ui.stackSm}" style="gap:2px;flex:1;min-width:0"><strong>${escapeHtml(listing.sellerName ?? t('common.seller'))}</strong><span class="${ui.muted}" data-seller-meta>${th('detail.viewSeller')}</span></span>
               ${icon('next')}
             </a>
           </div>
-          ${isOwner ? '' : `<div class="${ui.trust}">${icon('shield')}<span>${th('detail.safety')}</span></div>`}
+          ${isOwner ? '' : `<div class="${ui.trust}">${icon('shield')}<span><span data-editor-text="safety">${th('detail.safety')}</span></span></div>`}
         </aside>
       </div>
-      <div class="${ui.sectionHead}" data-similar-title hidden><h2 class="${ui.sectionTitle}">${th('detail.similar')}</h2></div>
+      <div class="${ui.sectionHead}" data-similar-title hidden><h2 class="${ui.sectionTitle}"><span data-editor-text="similar-heading">${th('detail.similar')}</span></h2></div>
       <div class="${ui.grid}" data-similar></div>
     </div>`;
 
@@ -159,8 +159,8 @@ class ListingDetailWidget extends HTMLElement {
     const coordinates = { latitude: listing.latitude, longitude: listing.longitude };
     if (!isValidCoordinates(coordinates)) return '';
 
-    return `<div class="${ui.card} ${ui.pad} ${ui.stack}">
-      <h2 class="${ui.sectionTitle}">${th('detail.location')}</h2>
+    return `<div class="${ui.card} ${ui.pad} ${ui.stack}" data-map>
+      <h2 class="${ui.sectionTitle}"><span data-editor-text="map-heading">${th('detail.location')}</span></h2>
       <iframe class="${ui.mapFrame}" title="${th('detail.mapTitle', { title: listing.title ?? t('detail.theItem') })}" src="${escapeHtml(mapEmbedUrl(coordinates.latitude, coordinates.longitude))}" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
       <p class="${ui.muted}">${icon('pin')} ${escapeHtml(where || t('detail.approximateArea'))} · ${th('detail.mapNote', { link: { html: '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>' } })}</p>
     </div>`;
@@ -199,9 +199,9 @@ class ListingDetailWidget extends HTMLElement {
         ${optionPicker}
         ${choice}
         ${quantity}
-        ${purchase.inCart ? `<button type="button" class="${ui.btn} ${ui.small} ${ui.ghost}" data-view-cart>${icon('check')}${th('cart.inCart')} · ${th('cart.viewCart')}</button>` : ''}
+        ${purchase.inCart ? `<button type="button" class="${ui.btn} ${ui.small} ${ui.ghost}" data-view-cart>${icon('check')}${th('cart.inCart')} · <span data-editor-text="view-cart">${th('cart.viewCart')}</span></button>` : ''}
         ${purchase.reason === 'RESERVED' ? `<p class="${ui.muted}">${th('cart.reservedNote')}</p>` : ''}
-        <button type="button" class="${ui.btn} ${ui.primary} ${ui.block} ${ui.large}" data-add-cart>${icon('cart')}${th('cart.add')}</button>
+        <button type="button" class="${ui.btn} ${ui.primary} ${ui.block} ${ui.large}" data-add-cart>${icon('cart')}<span data-editor-text="add-to-cart">${th('cart.add')}</span></button>
       </div>
       <hr class="${ui.divider}"/>`;
   }
@@ -212,7 +212,7 @@ class ListingDetailWidget extends HTMLElement {
       : `<span>${icon('truck')}${purchase.shippingFee > 0 ? th('cart.shippingCost', { price: formatPrice(purchase.shippingFee, listing.currency) }) : th('cart.freeShipping')}</span>`;
     return `<div class="${ui.stack}" style="gap:10px" data-buy>
         ${shipping ? `<div class="${ui.metaLine}">${shipping}</div>` : ''}
-        <button type="button" class="${ui.btn} ${ui.primary} ${ui.block} ${ui.large}" data-add-cart aria-disabled="true" aria-describedby="mp-checkout-off">${icon('cart')}${th('cart.add')}</button>
+        <button type="button" class="${ui.btn} ${ui.primary} ${ui.block} ${ui.large}" data-add-cart aria-disabled="true" aria-describedby="mp-checkout-off">${icon('cart')}<span data-editor-text="add-to-cart">${th('cart.add')}</span></button>
         <p class="${ui.muted}" id="mp-checkout-off">${th('api.checkoutUnavailable')}</p>
       </div>
       <hr class="${ui.divider}"/>`;
@@ -221,7 +221,7 @@ class ListingDetailWidget extends HTMLElement {
   private inCartPanel(): string {
     return `<div class="${ui.stack}" style="gap:10px" data-buy>
         <div class="${ui.dialog}"><strong style="display:flex;align-items:center;gap:8px">${icon('check')} ${th('cart.inCart')}</strong></div>
-        <button type="button" class="${ui.btn} ${ui.primary} ${ui.block} ${ui.large}" data-view-cart>${icon('cart')}${th('cart.viewCart')}</button>
+        <button type="button" class="${ui.btn} ${ui.primary} ${ui.block} ${ui.large}" data-view-cart>${icon('cart')}<span data-editor-text="view-cart">${th('cart.viewCart')}</span></button>
       </div>
       <hr class="${ui.divider}"/>`;
   }
@@ -234,16 +234,16 @@ class ListingDetailWidget extends HTMLElement {
       ? `<div class="${ui.dialog}"><strong style="display:flex;align-items:center;gap:8px">${icon('calendar')} ${th('away.notice')}</strong>${this.purchase.awayMessage ? `<span class="${ui.muted}" style="white-space:pre-line">${escapeHtml(this.purchase.awayMessage)}</span>` : ''}</div>` : '';
     const unavailable = available ? '' : `<div class="${ui.dialog}"><strong>${th(listing.status === 'SOLD' ? 'detail.sold' : 'detail.notAvailable')}</strong><span class="${ui.muted}">${th('detail.browseSimilar')}</span></div>`;
     return `${away}${buy}${unavailable}
-      <div class="${ui.row}" style="gap:6px">
-        <button type="button" class="${ui.btn} ${ui.small}" data-editor-section="actions" data-save="${escapeHtml(listing._id)}" aria-pressed="${isSaved}">${icon('heart')}<span data-save-label data-editor-text="save">${th(isSaved ? 'common.saved' : 'common.save')}</span></button>
-        <button type="button" class="${ui.btn} ${ui.small}" data-share>${icon('share')}${th('common.share')}</button>
-        <button type="button" class="${ui.btn} ${ui.small} ${ui.ghost}" data-editor-section="actions" data-report-toggle style="margin-inline-start:auto">${icon('flag')}<span data-editor-text="report">${th('common.report')}</span></button>
+      <div class="${ui.row}" data-editor-section="actions" style="gap:6px">
+        <button type="button" class="${ui.btn} ${ui.small}" data-save="${escapeHtml(listing._id)}" aria-pressed="${isSaved}">${icon('heart')}<span data-save-label data-editor-text="save">${th(isSaved ? 'common.saved' : 'common.save')}</span></button>
+        <button type="button" class="${ui.btn} ${ui.small}" data-share>${icon('share')}<span data-editor-text="share-button">${th('common.share')}</span></button>
+        <button type="button" class="${ui.btn} ${ui.small} ${ui.ghost}" data-report-toggle style="margin-inline-start:auto">${icon('flag')}<span data-editor-text="report">${th('common.report')}</span></button>
       </div>
       <form class="${ui.dialog}" data-report hidden>
-        <strong>${th('detail.reportTitle')}</strong>
+        <strong><span data-editor-text="report-heading">${th('detail.reportTitle')}</span></strong>
         <select class="${ui.select}" name="reason" required><option value="">${th('detail.chooseReason')}</option>${REPORT_REASONS.map((reason) => `<option value="${reason}">${th(`report.reason.${reason}`)}</option>`).join('')}</select>
         <textarea class="${ui.textarea}" name="description" maxlength="1000" placeholder="${th('detail.reportDetails')}" style="min-height:72px"></textarea>
-        <div class="${ui.row}"><button type="submit" class="${ui.btn} ${ui.primary} ${ui.small}">${th('detail.submitReport')}</button><button type="button" class="${ui.btn} ${ui.small} ${ui.ghost}" data-report-cancel>${th('common.cancel')}</button></div>
+        <div class="${ui.row}"><button type="submit" class="${ui.btn} ${ui.primary} ${ui.small}"><span data-editor-text="submit-report">${th('detail.submitReport')}</span></button><button type="button" class="${ui.btn} ${ui.small} ${ui.ghost}" data-report-cancel>${th('common.cancel')}</button></div>
       </form>`;
   }
 
@@ -266,7 +266,7 @@ class ListingDetailWidget extends HTMLElement {
       <div class="${ui.row}" style="gap:6px">
         <button type="button" class="${ui.btn} ${ui.small}" data-edit>${icon('edit')}${th('common.edit')}</button>
         <button type="button" class="${ui.btn} ${ui.small}" data-manage>${icon('grid')}${th('detail.allYourListings')}</button>
-        <button type="button" class="${ui.btn} ${ui.small}" data-share>${icon('share')}${th('common.share')}</button>
+        <button type="button" class="${ui.btn} ${ui.small}" data-share>${icon('share')}<span data-editor-text="share-button">${th('common.share')}</span></button>
       </div>`;
   }
 
@@ -302,8 +302,8 @@ class ListingDetailWidget extends HTMLElement {
       dialog.className = ui.shareDialog;
       dialog.setAttribute('aria-labelledby', 'mp-share-title');
       dialog.innerHTML = `<div class="${ui.shareHead}">
-        <h2 id="mp-share-title">Share listing</h2>
-        <button type="button" class="${ui.iconOnly} ${ui.btn}" data-share-close aria-label="Close">${icon('x')}</button>
+        <h2 id="mp-share-title" data-editor-text="share-heading">${th('detail.shareHeading')}</h2>
+        <button type="button" class="${ui.iconOnly} ${ui.btn}" data-share-close aria-label="${th('common.close')}">${icon('x')}</button>
       </div>
       <div class="${ui.shareOptions}">
         ${links.map(([name, style, logo, href]) => `<a class="${ui.shareOption} ${style}" href="${escapeHtml(href)}" ${href.startsWith('mailto:') ? '' : 'target="_blank" rel="noopener noreferrer"'}>
@@ -311,8 +311,9 @@ class ListingDetailWidget extends HTMLElement {
         </a>`).join('')}
         <button type="button" class="${ui.shareOption} ${ui.shareInstagram}" data-copy-share><span>${brandIcon(faInstagram)}</span>Instagram</button>
       </div>
-      <button type="button" class="${ui.btn} ${ui.block}" data-copy-share>Copy listing link</button>`;
+      <button type="button" class="${ui.btn} ${ui.block}" data-copy-share data-editor-text="copy-link">${th('detail.copyLink')}</button>`;
       (this.$('[data-widget-root]') ?? this).append(dialog);
+      applyWidgetEditorSettings(this);
       dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
       dialog.querySelector('[data-share-close]')?.addEventListener('click', () => dialog.close());
       dialog.querySelectorAll('[data-copy-share]').forEach((copyButton) => copyButton.addEventListener('click', async () => { try { await navigator.clipboard.writeText(url); dialog.close(); this.setStatus(t('detail.linkCopied'), 'success'); } catch { this.setStatus(url, ''); } }));
@@ -346,7 +347,7 @@ class ListingDetailWidget extends HTMLElement {
       const submit = reportForm.querySelector<HTMLButtonElement>('button[type="submit"]');
       if (submit?.disabled) return;
       const originalContent = submit?.innerHTML;
-      if (submit) { submit.disabled = true; submit.setAttribute('aria-busy', 'true'); submit.innerHTML = `<span class="${ui.spinner}" aria-hidden="true"></span>${th('detail.submitReport')}`; }
+      if (submit) { submit.disabled = true; submit.setAttribute('aria-busy', 'true'); submit.innerHTML = `<span class="${ui.spinner}" aria-hidden="true"></span>${originalContent}`; }
       const form = new FormData(reportForm);
       try {
         await withSignIn(() => api('/api/reports', { method: 'POST', body: { listingId: listing._id, reason: form.get('reason'), description: form.get('description') } }));
@@ -383,6 +384,7 @@ class ListingDetailWidget extends HTMLElement {
         const panel = this.$('[data-buy]');
         // The divider after the panel stays; only the panel is swapped.
         if (panel) panel.outerHTML = this.inCartPanel().replace(/<hr[^>]*>\s*$/, '');
+        applyWidgetEditorSettings(this);
         this.$('[data-view-cart]')?.addEventListener('click', () => go(accountUrl('cart')));
         this.setStatus(t('cart.added'), 'success');
       } catch (error) { this.setStatus(errorMessage(error, t('cart.addFailed')), 'error'); add.disabled = false; }

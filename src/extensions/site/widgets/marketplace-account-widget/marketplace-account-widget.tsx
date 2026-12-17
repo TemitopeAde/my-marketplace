@@ -77,7 +77,24 @@ type MyListingsPage = { listings: MyListing[]; hasMore: boolean; nextOffset: num
 /** A member's marketplace hub: their listings, and saved items. */
 class MarketplaceAccountWidget extends HTMLElement {
   static get observedAttributes() { return [...EDITOR_ATTRIBUTES, ...EDITOR_COPY_ATTRIBUTES]; }
-  attributeChangedCallback() { applyWidgetEditorSettings(this); }
+  attributeChangedCallback(name: string) {
+    applyWidgetEditorSettings(this);
+    if (name.endsWith('-tab') && this.$('[data-panel]')) this.syncTabs();
+  }
+
+  private syncTabs() {
+    const buttons = [...this.querySelectorAll<HTMLButtonElement>('[data-tab]')];
+    for (const button of buttons) {
+      const key = button.dataset.tab === 'notifications' ? 'updates' : button.dataset.tab;
+      button.hidden = this.getAttribute('editor-show-' + key + '-tab') === 'false';
+    }
+    const active = buttons.find((button) => !button.hidden && button.dataset.tab === this.tab);
+    const first = buttons.find((button) => !button.hidden);
+    const panel = this.$('[data-panel]'), tabs = this.$('[role="tablist"]');
+    if (tabs) tabs.hidden = !first;
+    if (panel) panel.hidden = !first && !this.checkoutReturn && !this.promotionReturn;
+    if (!active && first && !this.checkoutReturn && !this.promotionReturn) first.click();
+  }
 
   private tab: Tab = 'selling';
   /** Selling tab: loads more of the member's listings as they scroll. */
@@ -132,10 +149,10 @@ class MarketplaceAccountWidget extends HTMLElement {
     this.promotionReturn = promotion ? { result: promotion, promotionId } : null;
     this.innerHTML = `<section class="${ui.mpRoot}" data-widget-root><div class="${ui.inner}">
       <div class="${ui.pageHead}">
-        <div class="${ui.stackSm}"><span class="${ui.eyebrow}">${icon('user')} ${th('account.eyebrow')}</span><h1 class="${ui.title}" data-editor-text="heading">${th('account.heading')}</h1></div>
+        <div class="${ui.stackSm}"><span class="${ui.eyebrow}">${icon('user')} <span data-editor-text="eyebrow">${th('account.eyebrow')}</span></span><h1 class="${ui.title}" data-editor-text="heading">${th('account.heading')}</h1></div>
         <div class="${ui.row}" data-editor-section="actions"><button type="button" class="${ui.btn}" data-browse>${icon('store')}<span data-editor-text="browse">${th('common.browse')}</span></button><button type="button" class="${ui.btn} ${ui.primary}" data-sell>${icon('plus')}<span data-editor-text="create-listing">${th('common.createListing')}</span></button></div>
       </div>
-      <div class="${ui.tabs}" role="tablist">${tabs.map(([id, label, iconName]) => `<button type="button" role="tab" class="${ui.tab}" data-tab="${id}" aria-selected="${id === this.tab}">${icon(iconName)}${th(label)}<span class="${ui.tabCount}" data-tab-count="${id}"></span></button>`).join('')}</div>
+      <div class="${ui.tabs}" role="tablist">${tabs.map(([id, label, iconName]) => `<button type="button" role="tab" class="${ui.tab}" data-tab="${id}" aria-selected="${id === this.tab}">${icon(iconName)}<span data-editor-text="${id === 'notifications' ? 'updates' : id}-label">${th(label)}</span><span class="${ui.tabCount}" data-tab-count="${id}"></span></button>`).join('')}</div>
       <p class="${ui.status}" data-status role="status" aria-live="polite" style="margin-bottom:10px"></p>
       <div data-panel><div class="${ui.card} ${ui.pad} ${ui.stack}" aria-busy="true"><div class="${ui.skeleton}" style="height:18px;width:35%"></div><div class="${ui.skeleton}" style="height:64px"></div><div class="${ui.skeleton}" style="height:64px"></div></div></div>
     </div></section>`;
@@ -148,7 +165,9 @@ class MarketplaceAccountWidget extends HTMLElement {
       void this.showTab();
     }));
     this.setCartCount(me.cartCount ?? 0);
-    await this.showTab();
+    const initial = this.tab;
+    this.syncTabs();
+    if (this.tab === initial && !this.$('[data-panel]')?.hidden) await this.showTab();
   }
 
   private async showTab() {

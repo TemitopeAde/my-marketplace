@@ -1,3 +1,4 @@
+import type { DisplayKey } from '../../../lib/widget-display';
 import React, { type FC, useCallback, useEffect, useRef, useState } from 'react';
 import { inputs, widget } from '@wix/editor';
 import { Accordion, Box, Button, Checkbox, Dropdown, FillPreview, FormField, InfoIcon, Input, SidePanel, Text, WixDesignSystemProvider } from '@wix/design-system';
@@ -12,6 +13,7 @@ import '@wix/design-system/styles.global.css';
  * follows the marketplace language chosen in the dashboard.
  */
 export type Setting = {
+  group?: MessageKey;
   key: string; label: MessageKey; fallback: string; info?: MessageKey; type?: 'color' | 'font' | 'number' | 'toggle';
   /** Text fields only: the widget's own text, shown as the placeholder while the field is empty. */
   defaultText?: MessageKey;
@@ -61,6 +63,16 @@ const fonts: Setting[] = [
   ...FONT_GROUPS.map(({ key, label }): Setting => ({ key: `editor-font-${key}`, label, fallback: '', type: 'font', info: FONT_INFO[key] })),
 ];
 
+export function toggles(group: MessageKey, ...keys: DisplayKey[]): Setting[] {
+  return keys.map((key) => ({
+    key: 'editor-show-' + key, group, type: 'toggle', fallback: 'true',
+    label: ('panel.element.' + key.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase())) as MessageKey,
+  }));
+}
+
+export const cardSettings = toggles('panel.group.cards',
+  'card-images', 'card-arrows', 'card-counter', 'card-title', 'card-price', 'card-location', 'card-save', 'card-cart', 'card-badges');
+
 const Panel: FC<{ widgetTitle: MessageKey; sections?: Setting[] }> = ({ widgetTitle, sections = [] }) => {
   const { locale } = useSiteLocale();
   const [values, setValues] = useState<Record<string, string>>({});
@@ -72,7 +84,9 @@ const Panel: FC<{ widgetTitle: MessageKey; sections?: Setting[] }> = ({ widgetTi
     { title: t('panel.group.layout'), items: layout },
     { title: t('panel.group.fonts'), items: fonts },
     { title: t('panel.group.text'), items: text },
-    { title: t('panel.group.visibility'), items: visibility },
+    ...Array.from(new Set(visibility.map((field) => field.group ?? 'panel.group.visibility')), (group) => ({
+      title: t(group), items: visibility.filter((field) => (field.group ?? 'panel.group.visibility') === group),
+    })),
   ].filter((group) => group.items.length);
   const settings = groups.flatMap((group) => group.items);
 
@@ -82,7 +96,7 @@ const Panel: FC<{ widgetTitle: MessageKey; sections?: Setting[] }> = ({ widgetTi
         const value = await widget.getProp(setting.key);
         // Old English defaults count as "not customised", so the field shows the translated default instead.
         const shown = setting.defaultText && isLegacyDefaultCopy(value) ? '' : value;
-        setValues((current) => ({ ...current, [setting.key]: shown ?? setting.fallback }));
+        setValues((current) => (setting.key in current ? current : { ...current, [setting.key]: shown || setting.fallback }));
       } catch (error) { console.error(`Failed to load ${setting.key}:`, error); }
     }));
   }, []);

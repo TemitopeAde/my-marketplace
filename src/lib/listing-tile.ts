@@ -27,26 +27,32 @@ export function heartButton(id: string, saved: boolean): string {
   return `<button type="button" class="${ui.heart}" data-heart="${escapeHtml(id)}" aria-pressed="${saved ? 'true' : 'false'}" aria-label="${th(saved ? 'listing.removeFromSaved' : 'listing.save')}">${icon('heart')}</button>`;
 }
 
-/** Why a card has no Add to cart button, or null when the listing looks for sale. For the console only. */
+/** Why a card has no Add to cart button at all: the listing isn't live (its status pill says so). For the console. */
 function cartSkipReason(listing: ListingSummary): string | null {
   if (listing.status !== 'ACTIVE') return `status is ${listing.status ?? 'missing'}`;
   if (listing.salePending) return 'sale pending';
-  if (!((listing.price ?? 0) > 0)) return 'no price';
-  if (!listing.currency) return 'no currency';
   if (listing.stockQuantity === 0) return 'out of stock';
   return null;
 }
 
+/** Why a live listing can't be bought online whatever the checkout: no price or no currency. For the console. */
+function notForSaleReason(listing: ListingSummary): string | null {
+  if (!((listing.price ?? 0) > 0)) return 'no price';
+  if (!listing.currency) return 'no currency';
+  return null;
+}
+
 /**
- * The card's Add to cart button, for a listing that looks for sale from its own data. It starts
- * disabled: `bindTiles` turns it on once it knows the marketplace takes payments, keeps it disabled
- * (with the reason) while Stripe isn't connected, and removes it from the viewer's own listings.
- * The server still has the final say (seller payouts, away mode, units on hold).
- * A listing with options opens its page, where the buyer picks one.
+ * The card's Add to cart button, on every live listing. It starts disabled: `bindTiles` turns it
+ * on once it knows the marketplace takes payments and the listing has a price and currency, keeps
+ * it disabled with the reason otherwise (Stripe not connected yet, or not for sale online), and
+ * removes it from the viewer's own listings. The server still has the final say (seller payouts,
+ * away mode, units on hold). A listing with options opens its page, where the buyer picks one.
  */
 function cartButton(listing: ListingSummary): string {
   const choose = Boolean(listingOptions(listing)), label = th(choose ? 'cart.chooseOptions' : 'cart.add');
-  return `<button type="button" class="${ui.tileCart}" data-add-cart="${escapeHtml(listing._id)}" data-seller="${escapeHtml(listing.sellerId ?? '')}"${choose ? ` data-choose="${escapeHtml(listingUrl(listing))}"` : ''} aria-label="${label}" title="${label}" aria-disabled="true">${icon('cart')}</button>`;
+  const notForSale = notForSaleReason(listing);
+  return `<button type="button" class="${ui.tileCart}" data-add-cart="${escapeHtml(listing._id)}" data-seller="${escapeHtml(listing.sellerId ?? '')}"${choose ? ` data-choose="${escapeHtml(listingUrl(listing))}"` : ''}${notForSale ? ` data-not-for-sale="${escapeHtml(notForSale)}"` : ''} aria-label="${label}" title="${label}" aria-disabled="true">${icon('cart')}</button>`;
 }
 
 export function listingTile(listing: ListingSummary, options: { saved?: boolean; showHeart?: boolean; promoted?: boolean } = {}): string {
@@ -171,11 +177,11 @@ function loadCartContext(): Promise<CartContext> {
 }
 
 /** The disabled look and its reason, read out by screen readers and shown as a tooltip. */
-function setCartUnavailable(button: HTMLButtonElement) {
-  const label = `${t(button.dataset.choose === undefined ? 'cart.add' : 'cart.chooseOptions')} · ${t('api.checkoutUnavailable')}`;
+function setCartUnavailable(button: HTMLButtonElement, reasonKey: 'api.checkoutUnavailable' | 'cart.reason.NOT_FOR_SALE') {
+  const reason = t(reasonKey);
   button.setAttribute('aria-disabled', 'true');
-  button.setAttribute('aria-label', label);
-  button.title = t('api.checkoutUnavailable');
+  button.setAttribute('aria-label', `${t(button.dataset.choose === undefined ? 'cart.add' : 'cart.chooseOptions')} · ${reason}`);
+  button.title = reason;
 }
 
 /** Once a listing is in the cart, its button shows a check and opens the cart. */
@@ -187,42 +193,57 @@ function setCartState(button: HTMLButtonElement, inCart: boolean) {
   button.innerHTML = icon(inCart ? 'check' : 'cart');
 }
 
-/** One console summary per batch of cards: what has a button, what is disabled, and why the rest have none. */
-function logCartCards(context: CartContext | null, shown: number, own: number, skipped: HTMLElement[]) {
-  const counts = [`${shown} with Add to cart${context && !context.checkout && shown ? ' (disabled)' : ''}`];
-  if (own) counts.push(`${own} your own (no button)`);
-  if (skipped.length) counts.push(`${skipped.length} not for sale (no button)`);
-  cartLog('info', `${shown + own + skipped.length} listing cards: ${counts.join(', ')}. Checkout ${context ? (context.checkout ? 'on' : 'off') : 'not checked'}${context ? `, viewer ${context.memberId ?? 'signed out'}` : ''}.`);
+/** A card whose Add to cart is off or missing, for the console table. */
+type CardNote = { listing: string; title: string; button: 'disabled' | 'none'; reason: string };
+const cardNote = (card: Element | null, button: CardNote['button'], reason: string): CardNote => ({
+  listing: card?.querySelector<HTMLElement>('[data-listing-id]')?.dataset.listingId ?? '',
+  title: card?.getElementsByClassName(ui.tileTitle)[0]?.textContent?.trim() ?? '',
+  button, reason,
+});
+
+/**
+ * One console summary per batch of cards: how many buttons work, are disabled or are missing, and
+ * a table of the cards with a reason of their own (Stripe not connected is said once, not per card).
+ */
+function logCartCards(context: CartContext | null, total: number, enabled: number, disabled: number, notes: CardNote[]) {
+  const none = notes.filter((note) => note.button === 'none').length;
+  cartLog('info', `${total} listing cards: ${enabled} with Add to cart on, ${disabled} disabled, ${none} without a button. Checkout ${context ? (context.checkout ? 'on' : 'off') : 'not checked'}${context ? `, viewer ${context.memberId ?? 'signed out'}` : ''}.`);
   if (context && !context.checkout && !context.failed && !checkoutOffLogged) { checkoutOffLogged = true; cartLog('warn', CHECKOUT_SETUP_HINT); }
-  if (skipped.length) {
-    console.table(skipped.map((card) => ({
-      listing: card.querySelector<HTMLElement>('[data-listing-id]')?.dataset.listingId ?? '',
-      title: card.getElementsByClassName(ui.tileTitle)[0]?.textContent?.trim() ?? '',
-      reason: card.dataset.cartSkip ?? '',
-    })));
-  }
+  if (notes.length) console.table(notes);
 }
 
 async function bindCartButtons(buttons: HTMLButtonElement[], skipped: HTMLElement[], onError: (message: string) => void) {
-  // Cards that aren't for sale need nothing from the server.
+  // Cards without a button need nothing from the server.
   const context = buttons.length ? await loadCartContext() : null;
-  let own = 0;
+  const notes = skipped.map((card) => cardNote(card, 'none', card.dataset.cartSkip ?? ''));
+  let enabled = 0, disabled = 0;
   for (const button of buttons) {
-    const id = button.dataset.addCart ?? '', choose = button.dataset.choose;
+    const id = button.dataset.addCart ?? '', choose = button.dataset.choose, notForSale = button.dataset.notForSale;
+    const card = button.closest('article');
     if (context?.memberId && button.dataset.seller === context.memberId) {
-      own++;
-      button.closest('article')?.removeAttribute('data-cart');
+      notes.push(cardNote(card, 'none', 'your own listing'));
+      card?.removeAttribute('data-cart');
       button.remove();
       continue;
     }
-    if (context?.checkout) {
+    if (context?.checkout && !notForSale) {
+      enabled++;
       button.removeAttribute('aria-disabled');
       if (choose === undefined && context.inCart.has(id)) setCartState(button, true);
-    } else setCartUnavailable(button);
+    } else {
+      disabled++;
+      // While Stripe isn't connected that is the reason on every card; after, only a missing price or currency.
+      setCartUnavailable(button, context?.checkout ? 'cart.reason.NOT_FOR_SALE' : 'api.checkoutUnavailable');
+      if (notForSale) notes.push(cardNote(card, 'disabled', `${notForSale}: can’t be bought online, even once Stripe is connected`));
+    }
     button.addEventListener('click', async (event) => {
       event.preventDefault(); event.stopPropagation();
       // Disabled with `aria-disabled`, not `disabled`, so the reason stays reachable by keyboard and tooltip.
-      if (button.getAttribute('aria-disabled') === 'true') { cartLog('info', `Add to cart clicked on listing ${id} while disabled. ${context?.failed ? 'The checkout setting couldn’t be loaded.' : CHECKOUT_SETUP_HINT}`); return; }
+      if (button.getAttribute('aria-disabled') === 'true') {
+        const why = !context?.checkout ? (context?.failed ? 'The checkout setting couldn’t be loaded.' : CHECKOUT_SETUP_HINT) : `It has ${notForSale}, so it can’t be bought online.`;
+        cartLog('info', `Add to cart clicked on listing ${id} while disabled. ${why}`);
+        return;
+      }
       if (choose !== undefined) { trackListingClick(id); go(choose); return; }
       if (button.hasAttribute('data-in-cart')) { go(accountUrl('cart')); return; }
       button.disabled = true;
@@ -246,7 +267,7 @@ async function bindCartButtons(buttons: HTMLButtonElement[], skipped: HTMLElemen
       }
     });
   }
-  logCartCards(context, buttons.length - own, own, skipped);
+  logCartCards(context, buttons.length + skipped.length, enabled, disabled, notes);
 }
 
 const cartToasts = new WeakMap<HTMLElement, { toast: HTMLElement; show: () => void }>();

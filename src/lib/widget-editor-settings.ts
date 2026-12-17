@@ -1,3 +1,4 @@
+import { displayKeys, hiddenSections } from './widget-display';
 import { applyLanguageTo } from './i18n';
 
 export type EditorFont = { font: string; textDecoration?: string };
@@ -121,6 +122,8 @@ const COLOR_PROPERTIES: Record<string, string | string[]> = {
   'editor-border': '--mp-border',
 };
 
+const originalText = new WeakMap<HTMLElement, string>();
+
 export function applyWidgetEditorSettings(host: HTMLElement) {
   const root = host.querySelector<HTMLElement>('[data-widget-root]');
   if (!root) return;
@@ -135,36 +138,33 @@ export function applyWidgetEditorSettings(host: HTMLElement) {
     }
   }
 
-  const radius = Number(host.getAttribute('editor-radius'));
+  for (const property of ['--mp-radius', '--mp-gap', 'padding', 'font-size']) root.style.removeProperty(property);
+  const radius = Number(host.getAttribute('editor-radius') ?? NaN);
   if (Number.isFinite(radius) && radius >= 0 && radius <= 32) root.style.setProperty('--mp-radius', `${radius}px`);
   applyEditorFont(root, host.getAttribute('editor-font-family'));
   applyElementFonts(host, root);
-  const fontSize = Number(host.getAttribute('editor-font-size'));
+  const fontSize = Number(host.getAttribute('editor-font-size') ?? NaN);
   if (Number.isFinite(fontSize) && fontSize >= 12 && fontSize <= 24) root.style.fontSize = `${fontSize}px`;
-  const padding = Number(host.getAttribute('editor-padding'));
+  const padding = Number(host.getAttribute('editor-padding') ?? NaN);
   if (Number.isFinite(padding) && padding >= 0 && padding <= 48) root.style.padding = `${padding}px`;
-  const gap = Number(host.getAttribute('editor-gap'));
+  const gap = Number(host.getAttribute('editor-gap') ?? NaN);
   if (Number.isFinite(gap) && gap >= 4 && gap <= 40) root.style.setProperty('--mp-gap', `${gap}px`);
 
-  for (const [attribute, selector] of [
-    ['editor-show-search', '[data-editor-section="search"]'],
-    ['editor-show-filters', '[data-editor-section="filters"]'],
-    ['editor-show-actions', '[data-editor-section="actions"]'],
-    ['editor-show-profile', '[data-editor-section="profile"]'],
-    ['editor-show-reviews', '[data-editor-section="reviews"]'],
-  ]) {
-    const visible = host.getAttribute(attribute);
-    root.querySelectorAll<HTMLElement>(selector).forEach((element) => {
-      element.hidden = visible === 'false';
-    });
-  }
+  // Keep application state (e.g. hidden until data arrives) independent of editor visibility.
+  root.dataset.editorHidden = hiddenSections((name) => host.getAttribute(name));
 
-  for (const attribute of EDITOR_COPY_ATTRIBUTES) {
-    const value = customCopy(host, attribute);
-    if (!value) continue;
-    const key = attribute.slice('editor-copy-'.length);
-    root.querySelectorAll<HTMLElement>(`[data-editor-text=\"${key}\"]`).forEach((element) => { element.textContent = value; });
-    if (key === 'search-placeholder') root.querySelectorAll<HTMLInputElement>('[data-editor-placeholder=\"search\"]').forEach((input) => { input.placeholder = value; input.setAttribute('aria-label', value); });
+  for (const element of root.querySelectorAll<HTMLElement>('[data-editor-text]')) {
+    const value = customCopy(host, 'editor-copy-' + element.dataset.editorText);
+    if (value && !originalText.has(element)) originalText.set(element, element.textContent ?? '');
+    if (value) element.textContent = value;
+    else if (originalText.has(element)) {
+      element.textContent = originalText.get(element) ?? '';
+      originalText.delete(element);
+    }
+  }
+  for (const input of root.querySelectorAll<HTMLInputElement>('[data-editor-placeholder]')) {
+    input.dataset.originalPlaceholder ??= input.placeholder;
+    input.placeholder = customCopy(host, 'editor-copy-' + input.dataset.editorPlaceholder + '-placeholder') || input.dataset.originalPlaceholder;
   }
 }
 
@@ -190,12 +190,23 @@ export function customCopy(host: Element, attribute: string): string {
 export const EDITOR_ATTRIBUTES = [
   'editor-accent', 'editor-accent-hover', 'editor-accent-soft', 'editor-text', 'editor-muted',
   'editor-page', 'editor-surface', 'editor-border', 'editor-radius', 'editor-font-size',
-  'editor-padding', 'editor-gap', 'editor-font-family', 'editor-show-search', 'editor-show-filters',
-  'editor-show-actions', 'editor-show-profile', 'editor-show-reviews',
+  'editor-padding', 'editor-gap', 'editor-font-family', 
+  ...displayKeys.map((key) => 'editor-show-' + key),
   ...FONT_GROUPS.map(({ key }) => `editor-font-${key}`),
 ];
 
 export const EDITOR_COPY_ATTRIBUTES = [
+  'editor-copy-active-listings', 'editor-copy-add-photos', 'editor-copy-add-to-cart',
+  'editor-copy-banner-title', 'editor-copy-cart-label', 'editor-copy-city-placeholder',
+  'editor-copy-copy-link', 'editor-copy-description-label', 'editor-copy-details-heading',
+  'editor-copy-eyebrow', 'editor-copy-item-name', 'editor-copy-items-sold',
+  'editor-copy-location-heading', 'editor-copy-map-heading', 'editor-copy-member-since',
+  'editor-copy-orders-label', 'editor-copy-photos-heading', 'editor-copy-report-heading',
+  'editor-copy-safety', 'editor-copy-save-changes', 'editor-copy-save-search',
+  'editor-copy-saved-label', 'editor-copy-search-button', 'editor-copy-seller-heading',
+  'editor-copy-selling-label', 'editor-copy-share-button', 'editor-copy-share-heading',
+  'editor-copy-similar-heading', 'editor-copy-submit-rating', 'editor-copy-submit-report',
+  'editor-copy-updates-label', 'editor-copy-use-location', 'editor-copy-view-cart',
   'editor-copy-heading', 'editor-copy-search-placeholder', 'editor-copy-create-listing',
   'editor-copy-account', 'editor-copy-back', 'editor-copy-save',
   'editor-copy-report', 'editor-copy-listings', 'editor-copy-reviews', 'editor-copy-submit',

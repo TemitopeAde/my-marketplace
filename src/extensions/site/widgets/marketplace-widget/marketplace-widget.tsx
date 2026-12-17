@@ -50,8 +50,8 @@ class MarketplaceWidget extends HTMLElement {
       <header class="${ui.hero}">
         <div class="${ui.heroTop}">
           <div class="${ui.stackSm}">
-            <span class="${ui.eyebrow}" style="color:rgb(255 255 255 / 85%)">${icon('store')} ${th('common.marketplace')}</span>
-            <h1 class="${ui.heroTitle}">${th('browse.title')}</h1>
+            <span class="${ui.eyebrow}" style="color:rgb(255 255 255 / 85%)">${icon('store')} <span data-editor-text="eyebrow">${th('common.marketplace')}</span></span>
+            <h1 class="${ui.heroTitle}"><span data-editor-text="banner-title">${th('browse.title')}</span></h1>
           </div>
           <div class="${ui.heroActions}" data-editor-section="actions">
             <button type="button" class="${ui.btn}" data-account>${icon('tag')}<span data-editor-text="account">${th('browse.account')}</span></button>
@@ -60,14 +60,14 @@ class MarketplaceWidget extends HTMLElement {
         </div>
         <form class="${ui.heroSearch}" data-editor-section="search" data-search role="search">
           <label class="${ui.withIcon}">${icon('search')}<input class="${ui.input}" name="search" type="search" placeholder="${th('browse.searchPlaceholder')}" aria-label="${th('browse.searchLabel')}" data-editor-placeholder="search"/></label>
-          <button type="submit" class="${ui.btn} ${ui.primary}">${th('common.search')}</button>
+          <button type="submit" class="${ui.btn} ${ui.primary}"><span data-editor-text="search-button">${th('common.search')}</span></button>
         </form>
       </header>
       <div class="${ui.chips}" data-categories role="toolbar" aria-label="${th('browse.categories')}"></div>
       <div class="${ui.chips}" data-subcategories role="toolbar" aria-label="${th('browse.subcategories')}" hidden></div>
       <div class="${ui.card} ${ui.filterBar}" data-editor-section="filters">
         <form data-city>
-          <label class="${ui.withIcon}">${icon('pin')}<input class="${ui.input}" name="city" placeholder="${th('browse.placePlaceholder')}" aria-label="${th('browse.location')}"/></label>
+          <label class="${ui.withIcon}">${icon('pin')}<input class="${ui.input}" name="city" data-editor-placeholder="city" placeholder="${th('browse.placePlaceholder')}" aria-label="${th('browse.location')}"/></label>
         </form>
         <span class="${ui.filterSep}" aria-hidden="true"></span>
         <form data-filters>
@@ -81,7 +81,7 @@ class MarketplaceWidget extends HTMLElement {
           </select>
         </form>
       </div>
-      <div class="${ui.sectionHead}"><h2 class="${ui.sectionTitle}" data-heading data-editor-text="heading">${th('browse.heading')}</h2><span class="${ui.row}"><span class="${ui.status}" data-status role="status"></span><button type="button" class="${ui.btn} ${ui.small}" data-save-search hidden>${icon('bookmark')}${th('saved.saveSearch')}</button></span></div>
+      <div class="${ui.sectionHead}"><h2 class="${ui.sectionTitle}" data-heading data-editor-text="heading">${th('browse.heading')}</h2><span class="${ui.row}"><span class="${ui.status}" data-status role="status"></span><button type="button" class="${ui.btn} ${ui.small}" data-save-search hidden>${icon('bookmark')}<span data-editor-text="save-search">${th('saved.saveSearch')}</span></button></span></div>
       <div class="${ui.grid}" data-grid></div>
       <div data-empty hidden>${emptyState(t('browse.emptyTitle'), th('browse.emptyMessage'))}</div>
       <div data-sentinel aria-hidden="true"></div>
