@@ -10,6 +10,7 @@ import { DEFAULT_LOCALE, toLocale, type Locale } from './i18n/locales';
 import type { SiteKey } from './i18n/types';
 
 import { COLLECTIONS } from './collections';
+import { toPromotionDays } from './promotions';
 
 export { COLLECTIONS };
 
@@ -75,9 +76,9 @@ export const elevatedUpdate = auth.elevate(items.update);
 export const elevatedRemove = auth.elevate(items.remove);
 export const elevatedPatch = auth.elevate(items.patch);
 
-type FieldModification = { fieldPath: string; action: 'SET_FIELD' | 'INCREMENT_FIELD'; setFieldOptions?: { value: unknown }; incrementFieldOptions?: { value: number } };
-export const setField = (fieldPath: string, value: unknown): FieldModification => ({ fieldPath, action: 'SET_FIELD', setFieldOptions: { value } });
-export const incrementField = (fieldPath: string, by: number): FieldModification => ({ fieldPath, action: 'INCREMENT_FIELD', incrementFieldOptions: { value: by } });
+export const setField = (fieldPath: string, value: unknown) => ({ fieldPath, action: 'SET_FIELD' as const, value });
+export const incrementField = (fieldPath: string, by: number) => ({ fieldPath, action: 'INCREMENT_FIELD' as const, value: by });
+type FieldModification = ReturnType<typeof setField> | ReturnType<typeof incrementField>;
 
 /**
  * Partial, server-side update: only the listed fields change, and increments are applied atomically
@@ -85,7 +86,7 @@ export const incrementField = (fieldPath: string, by: number): FieldModification
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Wix Data items are schemaless records
 export async function patchItem(collectionId: string, id: string, modifications: FieldModification[], condition?: Record<string, unknown>): Promise<Record<string, any>> {
-  return elevatedPatch(collectionId, id, modifications as never, condition ? { condition } : undefined);
+  return elevatedPatch(collectionId, id, modifications, condition ? { condition } : undefined);
 }
 
 /** Sets several fields at once, leaving the item's other fields untouched. */
@@ -105,7 +106,12 @@ export interface MarketplaceSettings {
   siteCurrency: string;
   /** Language chosen in the dashboard sidebar; drives the dashboard, widgets, editor components and emails. */
   language: Locale;
+  /** Paid promotions: sellers pay `promotionPrice` (marketplace currency) to feature a listing for `promotionDays`. */
+  promotionsEnabled: boolean; promotionPrice: number; promotionDays: number;
 }
+
+/** Promotion length the owner may set, in days. */
+export { PROMOTION_DAYS, toPromotionDays } from './promotions';
 
 /** A saved commission: a number from 0 to 100 with at most two decimals; anything else is 0. */
 export const toCommissionPercent = (value: unknown): number =>
@@ -172,6 +178,9 @@ export async function getSettings(): Promise<MarketplaceSettings> {
     defaultCurrency: isCurrencyCode(row.defaultCurrency) ? row.defaultCurrency : site,
     siteCurrency: site,
     language,
+    promotionsEnabled: row.promotionsEnabled === true,
+    promotionPrice: typeof row.promotionPrice === 'number' && Number.isFinite(row.promotionPrice) && row.promotionPrice > 0 ? row.promotionPrice : 0,
+    promotionDays: toPromotionDays(row.promotionDays),
   };
 }
 
@@ -186,9 +195,9 @@ export async function bumpCounter(collectionId: string, id: string, field: strin
  * paying for it and their order.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Wix Data items are schemaless records
-export function publicListing<T extends Record<string, any>>(listing: T): Omit<T, 'reservedBy' | 'reservedFor' | 'soldOrderId'> {
+export function publicListing<T extends Record<string, any>>(listing: T): Omit<T, 'reservedBy' | 'reservedFor' | 'reservedUntil' | 'soldOrderId' | 'inventoryRevision' | 'inventoryHolds' | 'searchKeys' | 'priceAlertedAt'> {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped on purpose
-  const { reservedBy, reservedFor, soldOrderId, ...rest } = listing;
+  const { reservedBy, reservedFor, reservedUntil, soldOrderId, inventoryRevision, inventoryHolds, searchKeys, priceAlertedAt, ...rest } = listing;
   return rest;
 }
 

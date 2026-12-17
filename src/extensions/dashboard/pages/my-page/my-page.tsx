@@ -33,11 +33,23 @@ import { AuditLogSection } from './sections/audit-log';
 import { PerformanceSection } from './sections/performance';
 import { VendorApplicationsSection } from './sections/vendor-applications';
 import { OrdersSection } from './sections/orders';
-import type { StripePlatformSummary } from '@/lib/stripe';
+import type { StripeMode, StripePlatformSummary } from '@/lib/stripe';
 import { FloatingChecklist, useChecklistMode, type ChecklistItem } from './checklist';
 import { Select, type Icon } from './ui';
 
-export type SectionId = 'overview' | 'performance' | 'listings' | 'reports' | 'conversations' | 'categories' | 'applications' | 'sellers' | 'orders' | 'activity' | 'settings';
+const SECTIONS = ['overview', 'performance', 'listings', 'reports', 'conversations', 'categories', 'applications', 'sellers', 'orders', 'activity', 'settings'] as const;
+export type SectionId = typeof SECTIONS[number];
+
+const SECTION_STORAGE_KEY = 'marketplace-dashboard:section';
+
+function readSection(): SectionId {
+  try {
+    const saved = window.sessionStorage.getItem(SECTION_STORAGE_KEY);
+    return SECTIONS.find((section) => section === saved) ?? 'overview';
+  } catch {
+    return 'overview';
+  }
+}
 
 /** `null` while creating a new listing; a listing while editing one. */
 type Editor = { listing: AdminListing | null } | null;
@@ -78,7 +90,7 @@ export default function DashboardPage() {
   const [data, setData] = useState<Data>(emptyData);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<{ items: (keyof Data)[]; reason: unknown } | null>(null);
-  const [section, setSection] = useState<SectionId>('overview');
+  const [section, setSection] = useState<SectionId>(readSection);
   const [listingFilter, setListingFilter] = useState<ListingFilter>('ALL');
   const [listingSearch, setListingSearch] = useState('');
   const [editor, setEditor] = useState<Editor>(null);
@@ -114,6 +126,9 @@ export default function DashboardPage() {
 
   useEffect(() => { setDashboardLanguage(rememberedLanguage()); }, []);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    try { window.sessionStorage.setItem(SECTION_STORAGE_KEY, section); } catch { /* storage unavailable */ }
+  }, [section]);
 
   /**
    * Switches the dashboard right away and saves the choice on the marketplace settings, which
@@ -297,11 +312,11 @@ export default function DashboardPage() {
   };
 
   /** Saves the site owner's Stripe key. False when Stripe or the app refused it (shown as a toast). */
-  const saveStripeKey = async (secretKey: string): Promise<boolean> => {
+  const saveStripeKey = async (secretKey: string, mode: StripeMode): Promise<boolean> => {
     setStripeBusy(true);
     try {
       return await attempt('stripe', async () => {
-        const stripe = await connectStripe(secretKey);
+        const stripe = await connectStripe(secretKey, mode);
         setData((current) => ({ ...current, stripe }));
       }, t('dash.toast.stripeConnected'), t('dash.toast.stripeConnectFailed'));
     } finally { setStripeBusy(false); }

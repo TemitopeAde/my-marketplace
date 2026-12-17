@@ -5,7 +5,7 @@ import { confirmDialog } from '../../../../lib/confirm-dialog';
 import { applyWidgetEditorSettings, EDITOR_ATTRIBUTES, EDITOR_COPY_ATTRIBUTES } from '../../../../lib/widget-editor-settings';
 import {
   PAGES, type ListingSummary, api, browserAlertsEnabled, browserAlertsSupported, enableBrowserAlerts, errorMessage, escapeHtml, formatPrice, go, listingImage, listingUrl, promptSignIn,
-  pageUrl, queryParam, sellerUrl, timeAgo, watchUnread, ApiClientError,
+  openCheckout, pageUrl, queryParam, sellerUrl, timeAgo, watchUnread, ApiClientError,
 } from '../../../../lib/site-client';
 import { bindTiles, emptyState, listingTile, statusPill } from '../../../../lib/listing-tile';
 import { icon, type IconName } from '../../../../lib/icons';
@@ -13,18 +13,25 @@ import { InfiniteLoader, supportsInfiniteScroll } from '../../../../lib/infinite
 import { clickRate, formatDate, formatNumber, t, th, type MessageKey } from '../../../../lib/i18n';
 import { loadSiteLanguage } from '../../../../lib/i18n/site';
 import { isSellerUpdateKind, sellerUpdateText } from '../../../../lib/seller-notifications';
-import { CHECKOUT_PARAM, ORDER_PARAM, type CartItemView, type CartResponse, type OrderView, type ShippingAddress } from '../../../../lib/commerce';
+import { CHECKOUT_PARAM, ORDER_PARAM, fromMinorUnits, toMinorUnits, type CartItemView, type CartResponse, type OrderView, type ShippingAddress } from '../../../../lib/commerce';
+import { orderQuantity, stockQuantity } from '../../../../lib/inventory';
 import type { SellerAccess } from '../../../../lib/vendor';
 import { countryName, openStripeDashboard, payoutPill, testModePill } from '../../../../lib/payouts-ui';
+import { PROMOTION_ID_PARAM, PROMOTION_PARAM, isPromoted, type PromotionOffer } from '../../../../lib/promotions';
+import type { OfferEvent } from '../../../../lib/offers';
+import { bindOrderProgress, orderProgress } from '../../../../lib/account/order-progress';
+import { mountOfferBar } from '../../../../lib/account/offer-bar';
+import { bindSellerTools, sellerToolsHtml } from '../../../../lib/account/seller-tools';
+import { showSavedSearches } from '../../../../lib/account/saved-searches-ui';
 
 type Tab = 'inbox' | 'selling' | 'cart' | 'orders' | 'saved' | 'notifications';
-type Me = { signedIn: boolean; cartCount?: number; seller?: SellerAccess; marketplace?: { checkout?: boolean } };
+type Me = { signedIn: boolean; cartCount?: number; seller?: SellerAccess; marketplace?: { checkout?: boolean; defaultCurrency?: string } };
 type ConversationRow = {
   _id: string; listingId: string; listingTitle?: string; listingImage?: string; role: 'BUYER' | 'SELLER';
   otherName?: string; sellerId: string; lastMessage?: string; lastMessageAt?: string; lastSenderId?: string; unread: number;
 };
-type MessageRow = { _id: string; senderId: string; message: string; createdAt: string; readAt?: string | null };
-type MyListing = ListingSummary & { views?: number; impressions?: number; clicks?: number; favoriteCount?: number; messageCount?: number; rejectionReason?: string; _createdDate?: string };
+type MessageRow = { _id: string; senderId: string; message: string; createdAt: string; readAt?: string | null; offerEvent?: OfferEvent; amount?: number; currency?: string };
+type MyListing = ListingSummary & { views?: number; impressions?: number; clicks?: number; favoriteCount?: number; messageCount?: number; rejectionReason?: string; _createdDate?: string; promotedUntil?: string | null };
 
 const TABS: [Tab, MessageKey, IconName][] = [
   ['inbox', 'common.inbox', 'inbox'], ['selling', 'account.tab.selling', 'tag'], ['cart', 'account.tab.cart', 'cart'], ['orders', 'account.tab.orders', 'receipt'],
@@ -97,6 +104,10 @@ class MarketplaceAccountWidget extends HTMLElement {
   private me: Me = { signedIn: false };
   /** Set when Stripe Checkout sent the buyer back: the order to settle, or that they cancelled. */
   private checkoutReturn: { result: string; orderId: string } | null = null;
+  /** Set when a seller is back from paying for a promotion. */
+  private promotionReturn: { result: string; promotionId: string } | null = null;
+  /** Whether sellers can promote listings, and for how much. */
+  private promotion: PromotionOffer | null = null;
 
   connectedCallback() {
     void this.start();
@@ -122,14 +133,16 @@ class MarketplaceAccountWidget extends HTMLElement {
   async start() {
     this.stopPolling();
     await loadSiteLanguage();
-    const [tab, conversation, checkout, orderId, me] = await Promise.all([
-      queryParam('tab'), queryParam('c'), queryParam(CHECKOUT_PARAM), queryParam(ORDER_PARAM), api<Me>('/api/me').catch((): Me => ({ signedIn: false })),
+    const [tab, conversation, checkout, orderId, promotion, promotionId, me] = await Promise.all([
+      queryParam('tab'), queryParam('c'), queryParam(CHECKOUT_PARAM), queryParam(ORDER_PARAM), queryParam(PROMOTION_PARAM), queryParam(PROMOTION_ID_PARAM),
+      api<Me>('/api/me').catch((): Me => ({ signedIn: false })),
     ]);
     this.me = me;
     const tabs = TABS.filter(([id]) => me.marketplace?.checkout || !CHECKOUT_TABS.includes(id));
     this.tab = tabs.some(([id]) => id === tab) ? tab as Tab : 'inbox';
     this.activeConversation = conversation;
     this.checkoutReturn = checkout ? { result: checkout, orderId } : null;
+    this.promotionReturn = promotion ? { result: promotion, promotionId } : null;
     this.innerHTML = `<section class="${ui.mpRoot}" data-widget-root><div class="${ui.inner}">
       <div class="${ui.pageHead}">
         <div class="${ui.stackSm}"><span class="${ui.eyebrow}">${icon('user')} ${th('account.eyebrow')}</span><h1 class="${ui.title}" data-editor-text="heading">${th('account.heading')}</h1></div>
@@ -257,6 +270,7 @@ class MarketplaceAccountWidget extends HTMLElement {
         <a class="${ui.btn} ${ui.small}" href="${escapeHtml(listingUrl(conversation.listingId))}" data-nav>${icon('eye')}${th('inbox.viewListing')}</a>
         ${isBuyer ? `<a class="${ui.btn} ${ui.small}" href="${escapeHtml(sellerUrl(conversation.sellerId))}" data-nav>${icon('star')}${th('inbox.rateSeller')}</a>` : ''}
       </div>
+      <div data-offer-bar hidden style="padding:8px 12px 0"></div>
       <div class="${ui.messages}" data-messages aria-live="polite"><div class="${ui.state}">${th('inbox.loadingMessages')}</div></div>
       ${isBuyer ? '' : `<div class="${ui.quickReplies}">${REPLIES.map((key) => `<button type="button" class="${ui.chip}" data-reply="${th(key)}">${th(key)}</button>`).join('')}</div>`}
       <form class="${ui.composer}" data-composer>
@@ -291,6 +305,16 @@ class MarketplaceAccountWidget extends HTMLElement {
     await this.loadMessages(conversationId);
     conversation.unread = 0;
     this.renderConversationList();
+    // Price offers on this listing, when the marketplace takes payments.
+    const offerBar = this.$('[data-offer-bar]');
+    if (offerBar && this.me.marketplace?.checkout) {
+      void mountOfferBar(offerBar, {
+        query: { conversationId }, listingId: conversation.listingId, currency: this.me.marketplace.defaultCurrency ?? '',
+        canOffer: isBuyer, otherName: conversation.otherName ?? '',
+        setStatus: (message, tone) => this.setStatus(message, tone),
+        onChange: (_offer, cart) => { this.lastMessageId = ''; void this.loadMessages(conversationId); if (cart) this.setCartCount(cart.items.reduce((total, item) => total + item.quantity, 0)); },
+      });
+    }
   }
 
   private async loadMessages(conversationId: string) {
@@ -305,7 +329,11 @@ class MarketplaceAccountWidget extends HTMLElement {
       this.lastMessageId = latestKey; box.dataset.loaded = 'true';
       if (!data.messages.length) { box.innerHTML = `<div class="${ui.state}">${th('inbox.sayHello')} 👋</div>`; return; }
       const lastMine = [...data.messages].reverse().find((message) => message.senderId === this.memberId);
-      box.innerHTML = data.messages.map((message) => `<div class="${ui.bubble} ${message.senderId === this.memberId ? ui.mine : ''}" title="${escapeHtml(formatDate(message.createdAt, { dateStyle: 'medium', timeStyle: 'short' }))}">${escapeHtml(message.message)}</div>`).join('')
+      // Offer moves read in the viewer's language from their event and amount.
+      const text = (message: MessageRow) => (message.offerEvent
+        ? `${icon('tag')} ${th(`offer.event.${message.offerEvent}`, { amount: formatPrice(message.amount, message.currency) })}`
+        : escapeHtml(message.message));
+      box.innerHTML = data.messages.map((message) => `<div class="${ui.bubble} ${message.senderId === this.memberId ? ui.mine : ''}" ${message.offerEvent ? 'data-offer-message style="font-weight:600"' : ''} title="${escapeHtml(formatDate(message.createdAt, { dateStyle: 'medium', timeStyle: 'short' }))}">${text(message)}</div>`).join('')
         + (lastMine && lastMine === latest ? `<span class="${ui.bubbleMeta}">${th(lastMine.readAt ? 'inbox.seen' : 'inbox.sent')} · ${escapeHtml(timeAgo(lastMine.createdAt))}</span>` : '');
       box.scrollTop = box.scrollHeight;
     } catch { /* keep the current messages; the next poll will retry */ }
@@ -316,14 +344,23 @@ class MarketplaceAccountWidget extends HTMLElement {
   private async showSelling() {
     const request = ++this.sellingRequest;
     this.sellingOffset = 0;
+    // Back from paying for a promotion: settle it now rather than wait for Stripe's webhook.
+    const promotionReturn = this.promotionReturn;
+    this.promotionReturn = null;
+    const sync = promotionReturn?.result === 'success' && promotionReturn.promotionId ? `?sync=${encodeURIComponent(promotionReturn.promotionId)}` : '';
     // Totals cover every listing; the list itself arrives a page at a time.
-    const [statsData, first] = await Promise.all([
+    const [statsData, first, promotion] = await Promise.all([
       api<SellingStatsResponse>('/api/listings/stats').catch(() => null),
       this.fetchMyListings(),
+      this.me.marketplace?.checkout ? api<PromotionOffer & { paid?: boolean }>(`/api/promotions${sync}`).catch(() => null) : Promise.resolve(null),
     ]);
+    this.promotion = promotion?.enabled ? promotion : null;
+    if (promotionReturn) this.setStatus(t(promotionReturn.result !== 'success' ? 'promo.cancelled' : promotion?.paid ? 'promo.thanks' : 'promo.processing'), promotion?.paid ? 'success' : '');
     const panel = this.$('[data-panel]');
     if (!panel || request !== this.sellingRequest) return;
+    const tools = this.me.seller?.approved ? sellerToolsHtml({ discounts: Boolean(this.me.marketplace?.checkout) }) : '';
     panel.innerHTML = `${this.payoutsCard()}
+      ${tools}
       <div class="${ui.statsRow}" data-selling-stats>${sellingStatCards(statsData?.stats ?? null)}</div>
       ${sellingTrend(statsData?.daily ?? [])}
       ${first.listings.length ? `<div class="${ui.card}" data-selling-list></div>
@@ -332,6 +369,7 @@ class MarketplaceAccountWidget extends HTMLElement {
     this.$('[data-first-listing]')?.addEventListener('click', () => go(PAGES.sell));
     this.$('[data-payouts-setup]')?.addEventListener('click', () => go(`${PAGES.sell}?payouts=1`));
     this.$('[data-stripe-dashboard]')?.addEventListener('click', () => openStripeDashboard().catch((error) => this.setStatus(errorMessage(error), 'error')));
+    bindSellerTools(panel, (message, tone) => this.setStatus(message, tone), () => void this.showSelling());
     if (!first.listings.length) return;
     this.appendMyListings(first);
     this.sellingLoader?.stop();
@@ -411,6 +449,7 @@ class MarketplaceAccountWidget extends HTMLElement {
       item.status === 'SOLD' || item.status === 'ARCHIVED' || item.salePending ? `<button type="button" class="${ui.btn} ${ui.small}" data-action="MARK_AVAILABLE" data-id="${id}">${th(item.status === 'ARCHIVED' ? 'selling.relist' : 'selling.markAvailable')}</button>` : '',
       `<a class="${ui.btn} ${ui.small}" href="${PAGES.sell}?edit=${encodeURIComponent(item._id)}" data-nav>${icon('edit')}${th('common.edit')}</a>`,
       item.status !== 'ARCHIVED' && item.status !== 'PENDING' ? `<button type="button" class="${ui.btn} ${ui.small}" data-action="ARCHIVE" data-id="${id}">${th('selling.hide')}</button>` : '',
+      live && this.promotion ? `<button type="button" class="${ui.btn} ${ui.small}" data-action="PROMOTE" data-id="${id}">${icon('sparkle')}${th(isPromoted(item) ? 'promo.extend' : 'promo.promote')}</button>` : '',
       `<button type="button" class="${ui.btn} ${ui.small} ${ui.danger}" data-action="DELETE" data-id="${id}" aria-label="${th('selling.deleteListing')}">${icon('trash')}</button>`,
     ].join('');
     const note = item.status === 'REJECTED' && item.rejectionReason ? `<span class="${ui.muted}" style="color:var(--mp-danger)">${th('selling.reason', { reason: item.rejectionReason })}</span>` : '';
@@ -418,7 +457,8 @@ class MarketplaceAccountWidget extends HTMLElement {
       <img src="${escapeHtml(listingImage(item))}" alt=""/>
       <div class="${ui.manageInfo}">
         <a class="${ui.manageTitle}" href="${escapeHtml(listingUrl(item))}" data-nav>${escapeHtml(item.title ?? t('listing.untitled'))}</a>
-        <div class="${ui.row}"><strong>${escapeHtml(formatPrice(item.price, item.currency))}</strong> ${statusPill(item) || `<span class="${ui.pill} ${ui.pillActive}">${th('pill.active')}</span>`}</div>
+        <div class="${ui.row}"><strong>${escapeHtml(formatPrice(item.price, item.currency))}</strong> ${statusPill(item) || `<span class="${ui.pill} ${ui.pillActive}">${th('pill.active')}</span>`}${isPromoted(item) ? `<span class="${ui.pill} ${ui.pillPending}">${icon('sparkle')} ${th('promo.until', { date: formatDate(item.promotedUntil ?? '', { dateStyle: 'medium' }) })}</span>` : ''}</div>
+        <span class="${ui.muted}">${th('inventory.stockCount', { count: stockQuantity(item) })}</span>
         ${note}
         <div class="${ui.metaLine}" style="font-size:.8em"><span>${icon('clock')}${escapeHtml(timeAgo(item._createdDate))}</span><span title="${th('stats.impressions')}">${icon('chart')}${formatNumber(item.impressions ?? 0)}</span><span title="${th('selling.clicksTitle', { rate: clickRate(item.clicks ?? 0, item.impressions ?? 0) })}">${icon('next')}${th('trend.clicks', { count: item.clicks ?? 0 })}</span><span title="${th('stats.listingViews')}">${icon('eye')}${formatNumber(item.views ?? 0)}</span><span title="${th('stats.savesLabel')}">${icon('heart')}${formatNumber(item.favoriteCount ?? 0)}</span><span title="${th('stats.chatsLabel')}">${icon('message')}${formatNumber(item.messageCount ?? 0)}</span></div>
       </div>
@@ -428,6 +468,7 @@ class MarketplaceAccountWidget extends HTMLElement {
 
   private async listingAction(button: HTMLButtonElement) {
     const id = button.dataset.id ?? '', action = button.dataset.action ?? '';
+    if (action === 'PROMOTE') return this.promote(button, id);
     if (action === 'DELETE') {
       const title = button.closest(`.${ui.manageRow}`)?.querySelector('a[data-nav]')?.textContent?.trim() || t('selling.thisListing');
       const confirmed = await confirmDialog(this.querySelector('[data-widget-root]') ?? this, {
@@ -454,6 +495,25 @@ class MarketplaceAccountWidget extends HTMLElement {
     } catch (error) { this.setStatus(errorMessage(error, t('error.updateListing')), 'error'); button.disabled = false; }
   }
 
+  /** Pays for a promotion of one listing with Stripe Checkout. */
+  private async promote(button: HTMLButtonElement, listingId: string) {
+    const offer = this.promotion;
+    if (!offer) return;
+    const title = button.closest(`.${ui.manageRow}`)?.querySelector('a[data-nav]')?.textContent?.trim() || t('selling.thisListing');
+    const confirmed = await confirmDialog(this.querySelector('[data-widget-root]') ?? this, {
+      title: t('promo.confirmTitle'),
+      message: t('promo.confirmMessage', { title, price: formatPrice(offer.price, offer.currency), duration: t('promo.days', { count: offer.days }) }),
+      confirmLabel: t('promo.pay', { price: formatPrice(offer.price, offer.currency) }),
+    });
+    if (!confirmed) return;
+    button.disabled = true;
+    this.setStatus(t('cart.openingCheckout'));
+    try {
+      const { url } = await api<{ url: string }>('/api/promotions', { method: 'POST', body: { listingId, returnUrl: await pageUrl() } });
+      window.location.assign(url);
+    } catch (error) { this.setStatus(errorMessage(error), 'error'); button.disabled = false; }
+  }
+
   // ───────────────────────────── Cart ──────────────────────────────
 
   private setCartCount(count: number) {
@@ -462,32 +522,46 @@ class MarketplaceAccountWidget extends HTMLElement {
   }
 
   private async showCart() {
-    const cart = await api<CartResponse>('/api/cart');
-    if (this.checkoutReturn?.result === 'cancel') { this.setStatus(t('cart.checkoutCancelled')); this.checkoutReturn = null; }
-    this.renderCart(cart);
+    if (this.checkoutReturn?.result === 'cancel') {
+      const { orderId } = this.checkoutReturn;
+      this.checkoutReturn = null;
+      this.setStatus(t('cart.checkoutCancelled'));
+      if (orderId) await api('/api/checkout?' + new URLSearchParams({ [ORDER_PARAM]: orderId }), { method: 'DELETE' }).catch(() => undefined);
+    }
+    this.renderCart(await api<CartResponse>('/api/cart'));
   }
 
   private cartRow(item: CartItemView, currency: string): string {
-    const id = escapeHtml(item.listingId);
+    const id = escapeHtml(item.key), listing = `data-listing="${escapeHtml(item.listingId)}" data-option="${escapeHtml(item.option)}"`;
+    const total = fromMinorUnits(toMinorUnits(item.price, item.currency) * item.quantity - toMinorUnits(item.discount, item.currency), item.currency);
+    const quantity = item.availableQuantity > 1 || item.quantity > 1
+      ? `<label class="${ui.field}" style="width:max-content">${th('inventory.quantity')}<input class="${ui.input}" style="width:7em" type="number" inputmode="numeric" required min="1" max="${item.availableQuantity}" step="1" value="${item.quantity}" data-cart-quantity="${id}" ${listing} ${item.availableQuantity < 1 ? 'disabled' : ''}/></label>` : '';
     const delivery = item.deliveryMethod === 'BOTH' && !item.reason
-      ? `<select class="${ui.select}" style="min-height:32px;padding-block:4px;width:auto" data-cart-delivery="${id}" aria-label="${th('cart.delivery')}">${(['PICKUP', 'SHIPPING'] as const).map((value) => `<option value="${value}" ${value === item.delivery ? 'selected' : ''}>${th(`delivery.${value}`)}${value === 'SHIPPING' && item.listingShippingFee > 0 ? ` (+${escapeHtml(formatPrice(item.listingShippingFee, item.currency))})` : ''}</option>`).join('')}</select>`
+      ? `<select class="${ui.select}" style="min-height:32px;padding-block:4px;width:auto" data-cart-delivery="${id}" ${listing} aria-label="${th('cart.delivery')}">${(['PICKUP', 'SHIPPING'] as const).map((value) => `<option value="${value}" ${value === item.delivery ? 'selected' : ''}>${th(`delivery.${value}`)}${value === 'SHIPPING' && item.listingShippingFee > 0 ? ` (+${escapeHtml(formatPrice(item.listingShippingFee, item.currency))})` : ''}</option>`).join('')}</select>`
       : `<span>${icon(item.delivery === 'SHIPPING' ? 'truck' : 'pin')}${th(`delivery.${item.delivery}`)}${item.delivery === 'SHIPPING' ? ` · ${item.shippingFee > 0 ? escapeHtml(formatPrice(item.shippingFee, item.currency)) : th('cart.freeShipping')}` : ''}</span>`;
     const note = item.reason ? `<span class="${ui.muted}" style="color:var(--mp-warning)">${th(`cart.reason.${item.reason}`, { currency: item.currency || currency })}</span>` : '';
+    const extras = [
+      item.option ? `<span>${escapeHtml(`${item.optionName}: ${item.option}`)}</span>` : '',
+      item.offerId ? `<span class="${ui.pill} ${ui.pillActive}">${icon('tag')} ${th('cart.offerPrice', { date: formatDate(item.offerUntil ?? '', { dateStyle: 'medium', timeStyle: 'short' }) })}</span>` : '',
+      item.discount > 0 ? `<span style="color:var(--mp-success, inherit)">${th('cart.discountLine', { amount: formatPrice(item.discount, item.currency), code: item.discountCode })}</span>` : '',
+    ].filter(Boolean).join('');
     return `<div class="${ui.manageRow}" data-cart-row="${id}" style="${item.reason ? 'opacity:.75' : ''}">
       <img src="${escapeHtml(item.image)}" alt=""/>
       <div class="${ui.manageInfo}">
         <a class="${ui.manageTitle}" href="${escapeHtml(listingUrl(item.listingId))}" data-nav>${escapeHtml(item.title || t('listing.untitled'))}</a>
-        <div class="${ui.row}"><strong>${escapeHtml(formatPrice(item.price, item.currency))}</strong><span class="${ui.muted}">${th('cart.soldBy', { name: item.sellerName || t('common.seller') })}</span></div>
+        <div class="${ui.row}"><strong>${escapeHtml(formatPrice(total, item.currency))}</strong><span class="${ui.muted}">${th('cart.soldBy', { name: item.sellerName || t('common.seller') })}</span></div>
+        ${extras ? `<div class="${ui.metaLine}" style="font-size:.85em">${extras}</div>` : ''}
         <div class="${ui.metaLine}" style="font-size:.85em">${delivery}</div>
+        ${quantity}
         ${note}
       </div>
-      <div class="${ui.manageActions}"><button type="button" class="${ui.btn} ${ui.small} ${ui.ghost}" data-cart-remove="${id}">${icon('trash')}${th('cart.remove')}</button></div>
+      <div class="${ui.manageActions}"><button type="button" class="${ui.btn} ${ui.small} ${ui.ghost}" data-cart-remove="${id}" ${listing}>${icon('trash')}${th('cart.remove')}</button></div>
     </div>`;
   }
 
   private renderCart(cart: CartResponse) {
     const panel = this.$('[data-panel]');
-    this.setCartCount(cart.items.length);
+    this.setCartCount(cart.items.reduce((total, item) => total + item.quantity, 0));
     if (!panel) return;
     if (!cart.items.length) {
       panel.innerHTML = `<div class="${ui.card}">${emptyState(t('cart.emptyTitle'), th('cart.emptyMessage'), 'cart', `<button type="button" class="${ui.btn} ${ui.primary}" data-browse-items>${icon('store')}${th('common.browse')}</button>`)}</div>`;
@@ -495,9 +569,19 @@ class MarketplaceAccountWidget extends HTMLElement {
       return;
     }
     const line = (label: string, value: string, strong = false) => `<div class="${ui.spread}">${strong ? `<strong>${label}</strong><strong>${value}</strong>` : `<span class="${ui.muted}">${label}</span><span>${value}</span>`}</div>`;
+    const codes = (cart.discounts ?? []).map((entry) => `<div class="${ui.spread}" style="font-size:.9em">
+        <span><strong style="font-family:monospace">${escapeHtml(entry.code)}</strong> · ${th('cart.discountFrom', { name: entry.sellerName || t('common.seller'), percent: formatNumber(entry.percentOff) })}${entry.valid ? '' : ` · <span style="color:var(--mp-warning)">${th('cart.discountNotValid')}</span>`}</span>
+        <button type="button" class="${ui.btn} ${ui.small} ${ui.ghost}" data-discount-remove="${escapeHtml(entry.sellerId)}" aria-label="${th('cart.removeDiscount', { code: entry.code })}">${icon('x')}</button>
+      </div>`).join('');
     panel.innerHTML = `<div class="${ui.card}" data-cart-list>${cart.items.map((item) => this.cartRow(item, cart.currency)).join('')}</div>
       <div class="${ui.card} ${ui.pad} ${ui.stack}" style="margin-top:16px;max-width:420px;margin-inline-start:auto">
+        <form class="${ui.row}" data-discount-form style="flex-wrap:nowrap">
+          <input class="${ui.input}" name="code" maxlength="20" autocomplete="off" placeholder="${th('cart.discountCode')}" aria-label="${th('cart.discountCode')}" style="text-transform:uppercase;flex:1"/>
+          <button type="submit" class="${ui.btn}">${th('cart.applyDiscount')}</button>
+        </form>
+        ${codes}
         ${line(th('cart.subtotal'), escapeHtml(formatPrice(cart.subtotal, cart.currency)))}
+        ${cart.discount > 0 ? line(th('cart.discount'), `−${escapeHtml(formatPrice(cart.discount, cart.currency))}`) : ''}
         ${line(th('cart.shipping'), cart.shipping > 0 ? escapeHtml(formatPrice(cart.shipping, cart.currency)) : th('cart.freeShipping'))}
         <hr class="${ui.divider}"/>
         ${line(th('cart.total'), escapeHtml(formatPrice(cart.total, cart.currency)), true)}
@@ -506,17 +590,36 @@ class MarketplaceAccountWidget extends HTMLElement {
         <span class="${ui.hint}" style="text-align:center">${th('cart.secureNote')}</span>
       </div>`;
     panel.querySelectorAll<HTMLAnchorElement>('[data-nav]').forEach((link) => link.addEventListener('click', (event) => { event.preventDefault(); go(link.getAttribute('href') ?? PAGES.browse); }));
-    panel.querySelectorAll<HTMLButtonElement>('[data-cart-remove]').forEach((button) => button.addEventListener('click', () => void this.updateCart(button, () =>
-      api<CartResponse>(`/api/cart?listingId=${encodeURIComponent(button.dataset.cartRemove ?? '')}`, { method: 'DELETE' }))));
-    panel.querySelectorAll<HTMLSelectElement>('[data-cart-delivery]').forEach((select) => select.addEventListener('change', () => void this.updateCart(select, () =>
-      api<CartResponse>('/api/cart', { method: 'POST', body: { listingId: select.dataset.cartDelivery, delivery: select.value } }))));
+    // Rows are a listing plus the option chosen; both go with every change.
+    const row = (element: HTMLElement) => ({ listingId: element.dataset.listing ?? '', option: element.dataset.option || undefined });
+    panel.querySelectorAll<HTMLButtonElement>('[data-cart-remove]').forEach((button) => button.addEventListener('click', () => void this.updateCart(() =>
+      api<CartResponse>(`/api/cart?${new URLSearchParams({ listingId: row(button).listingId, option: row(button).option ?? '' })}`, { method: 'DELETE' }))));
+    panel.querySelectorAll<HTMLSelectElement>('[data-cart-delivery]').forEach((select) => select.addEventListener('change', () => void this.updateCart(() =>
+      api<CartResponse>('/api/cart', { method: 'POST', body: { ...row(select), delivery: select.value } }))));
+    panel.querySelectorAll<HTMLInputElement>('[data-cart-quantity]').forEach((input) => input.addEventListener('change', () => {
+      if (!input.reportValidity()) return;
+      void this.updateCart(() => api<CartResponse>('/api/cart', { method: 'POST', body: { ...row(input), quantity: input.valueAsNumber } }));
+    }));
+    this.$('[data-discount-form]')?.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const code = String(new FormData(event.currentTarget as HTMLFormElement).get('code') ?? '').trim();
+      if (code) void this.updateCart(() => api<CartResponse>('/api/cart', { method: 'POST', body: { code } }), t('cart.discountApplied'));
+    });
+    panel.querySelectorAll<HTMLButtonElement>('[data-discount-remove]').forEach((button) => button.addEventListener('click', () => void this.updateCart(() =>
+      api<CartResponse>(`/api/cart?discountSeller=${encodeURIComponent(button.dataset.discountRemove ?? '')}`, { method: 'DELETE' }))));
     this.$('[data-checkout]')?.addEventListener('click', (event) => void this.checkout(event.currentTarget as HTMLButtonElement));
   }
 
-  private async updateCart(control: HTMLButtonElement | HTMLSelectElement, change: () => Promise<CartResponse>) {
-    control.disabled = true;
-    try { this.renderCart(await change()); this.setStatus(''); }
-    catch (error) { this.setStatus(errorMessage(error), 'error'); control.disabled = false; }
+  private async updateCart(change: () => Promise<CartResponse>, done = '') {
+    const controls = [...this.querySelectorAll<HTMLButtonElement | HTMLSelectElement | HTMLInputElement>('[data-panel] :is(button, select, input):enabled')];
+    controls.forEach((control) => { control.disabled = true; });
+    try { this.renderCart(await change()); this.setStatus(done, done ? 'success' : ''); }
+    catch (error) {
+      this.setStatus(errorMessage(error), 'error');
+      await api<CartResponse>('/api/cart').then((cart) => this.renderCart(cart)).catch(() => {
+        controls.forEach((control) => { control.disabled = false; });
+      });
+    }
   }
 
   /** Opens Stripe Checkout for everything in the cart that can be paid for now. */
@@ -524,8 +627,7 @@ class MarketplaceAccountWidget extends HTMLElement {
     button.disabled = true;
     this.setStatus(t('cart.openingCheckout'));
     try {
-      const { url } = await api<{ url: string }>('/api/checkout', { method: 'POST', body: { returnUrl: await pageUrl() } });
-      window.location.assign(url);
+      await openCheckout(await pageUrl());
     } catch (error) {
       this.setStatus(errorMessage(error, t('cart.checkoutFailed')), 'error');
       // Something in the cart may have changed (sold, reserved): show it as it is now.
@@ -557,7 +659,20 @@ class MarketplaceAccountWidget extends HTMLElement {
     const section = (title: string, orders: OrderView[]) => (orders.length
       ? `<div class="${ui.sectionHead}" style="margin-top:8px"><h2 class="${ui.sectionTitle}">${title}</h2></div><div class="${ui.stack}">${orders.map((order) => this.orderCard(order)).join('')}</div>` : '');
     panel.innerHTML = section(th('orders.purchases'), purchases.orders) + section(th('orders.sales'), sales.orders);
-    panel.querySelectorAll<HTMLAnchorElement>('[data-nav]').forEach((link) => link.addEventListener('click', (event) => { event.preventDefault(); go(link.getAttribute('href') ?? PAGES.browse); }));
+    const cards = panel.querySelectorAll<HTMLElement>('[data-order-card]');
+    [...purchases.orders, ...sales.orders].forEach((order, index) => { if (cards[index]) this.wireOrderCard(cards[index], order); });
+  }
+
+  /** Links and shipment/request controls of one order card; a change renders the card again. */
+  private wireOrderCard(card: HTMLElement, order: OrderView) {
+    card.querySelectorAll<HTMLAnchorElement>('[data-nav]').forEach((link) => link.addEventListener('click', (event) => { event.preventDefault(); go(link.getAttribute('href') ?? PAGES.browse); }));
+    bindOrderProgress(card, order, (saved) => {
+      const template = document.createElement('template');
+      template.innerHTML = this.orderCard(saved);
+      const next = template.content.firstElementChild as HTMLElement;
+      card.replaceWith(next);
+      this.wireOrderCard(next, saved);
+    }, (message, tone) => this.setStatus(message, tone));
   }
 
   private orderCard(order: OrderView): string {
@@ -566,6 +681,8 @@ class MarketplaceAccountWidget extends HTMLElement {
         <img src="${escapeHtml(item.image)}" alt="" style="width:48px;height:48px;object-fit:cover;border-radius:var(--mp-radius-sm);flex:0 0 auto"/>
         <div class="${ui.stackSm}" style="gap:2px;flex:1;min-width:0">
           <a href="${escapeHtml(listingUrl(item.listingId))}" data-nav><strong>${escapeHtml(item.title || t('listing.untitled'))}</strong></a>
+          ${item.option ? `<span class="${ui.muted}">${escapeHtml(item.option)}</span>` : ''}
+          ${orderQuantity(item.quantity) > 1 ? `<span class="${ui.muted}">${th('inventory.orderQuantity', { count: orderQuantity(item.quantity) })}</span>` : ''}
           <span class="${ui.muted}">${order.role === 'BUYER' ? `${th('cart.soldBy', { name: item.sellerName || t('common.seller') })} · ` : ''}${th(`delivery.${item.delivery}`)}${item.delivery === 'SHIPPING' && item.shippingFee > 0 ? ` (+${money(item.shippingFee)})` : ''}</span>
         </div>
         ${item.refunded ? `<span class="${ui.pill} ${ui.pillRejected}">${th('orders.refunded')}</span>` : ''}
@@ -577,7 +694,7 @@ class MarketplaceAccountWidget extends HTMLElement {
         ? `<span>${th('orders.payoutAmount', { amount: formatPrice(order.payout.amount, order.currency), commission: formatPrice(order.payout.commission, order.currency) })}</span>`
         : `<span style="color:var(--mp-danger)">${th('orders.payoutFailed')}</span>`}</div>${(order.payout.reversed ?? 0) > 0
         ? `<span style="color:var(--mp-danger);text-align:end">${th('orders.payoutReversed', { amount: formatPrice(order.payout.reversed ?? 0, order.currency) })}</span>` : ''}` : '';
-    return `<article class="${ui.card} ${ui.pad} ${ui.stack}">
+    return `<article class="${ui.card} ${ui.pad} ${ui.stack}" data-order-card="${escapeHtml(order._id)}">
       <div class="${ui.spread}"><strong style="display:flex;align-items:center;gap:8px">${icon('receipt')} ${th('orders.number', { number: order.number })}</strong><span class="${ui.muted}">${escapeHtml(formatDate(order.paidAt ?? order.createdAt, { dateStyle: 'medium' }))}</span></div>
       ${order.role === 'SELLER' ? `<span class="${ui.muted}">${th('orders.buyer', { name: order.buyerName || t('common.member') })}</span>` : ''}
       ${items}
@@ -587,6 +704,7 @@ class MarketplaceAccountWidget extends HTMLElement {
       ${order.refunded > 0 ? `<div class="${ui.spread}"><span class="${ui.muted}">${th('orders.refunded')}</span><span>${money(order.refunded)}</span></div>` : ''}
       ${payout}
       ${address.length ? `<div class="${ui.dialog}"><strong>${th(order.role === 'SELLER' ? 'orders.shipTo' : 'orders.shippingTo')}</strong><span class="${ui.muted}" style="white-space:pre-line">${escapeHtml(address.join('\n'))}</span></div>` : ''}
+      ${orderProgress(order)}
     </article>`;
   }
 
@@ -596,9 +714,12 @@ class MarketplaceAccountWidget extends HTMLElement {
     const data = await api<{ listings: ListingSummary[] }>('/api/favorites?expand=1');
     const panel = this.$('[data-panel]');
     if (!panel) return;
-    if (!data.listings.length) { panel.innerHTML = `<div class="${ui.card}">${emptyState(t('saved.emptyTitle'), th('saved.emptyMessage'), 'heart')}</div>`; return; }
+    panel.innerHTML = `<div data-saved-searches></div><div data-saved-listings></div>`;
+    const searches = this.$('[data-saved-searches]') as HTMLElement, listings = this.$('[data-saved-listings]') as HTMLElement;
+    void showSavedSearches(searches, (message, tone) => this.setStatus(message, tone), this.me.marketplace?.defaultCurrency ?? '').catch(() => undefined);
+    if (!data.listings.length) { listings.innerHTML = `<div class="${ui.card}">${emptyState(t('saved.emptyTitle'), th('saved.emptyMessage'), 'heart')}</div>`; return; }
     const saved = new Set(data.listings.map((item) => item._id));
-    panel.innerHTML = `<div class="${ui.grid}" data-saved-grid>${data.listings.map((item) => listingTile(item, { saved: true })).join('')}</div>`;
+    listings.innerHTML = `<div class="${ui.sectionHead}"><h2 class="${ui.sectionTitle}">${icon('heart')} ${th('saved.items')}</h2></div><div class="${ui.grid}" data-saved-grid>${data.listings.map((item) => listingTile(item, { saved: true })).join('')}</div>`;
     const grid = this.$('[data-saved-grid]') as HTMLElement;
     bindTiles(grid, saved, (message) => this.setStatus(message, 'error'), (id) => {
       grid.querySelector(`[data-heart="${CSS.escape(id)}"]`)?.closest(`.${ui.tile}`)?.remove();
@@ -607,7 +728,7 @@ class MarketplaceAccountWidget extends HTMLElement {
   }
 
   private async showNotifications() {
-    const data = await api<{ notifications: Array<{ _id: string; title?: string; message?: string; kind?: string; listingTitle?: string; reason?: string; createdAt?: string; read?: boolean }>; unread: number }>('/api/notifications');
+    const data = await api<{ notifications: Array<{ _id: string; title?: string; message?: string; kind?: string; listingTitle?: string; reason?: string; amount?: string; search?: string; listingId?: string; createdAt?: string; read?: boolean }>; unread: number }>('/api/notifications');
     const panel = this.$('[data-panel]');
     const count = this.$('[data-tab-count="notifications"]');
     if (count) count.textContent = data.unread ? formatNumber(data.unread) : '';
@@ -615,9 +736,10 @@ class MarketplaceAccountWidget extends HTMLElement {
     if (!data.notifications.length) { panel.innerHTML = `<div class="${ui.card}">${emptyState(t('updates.emptyTitle'), th('updates.emptyMessage'), 'bell')}</div>`; return; }
     // Updates saved with their kind are written in the current language; older ones keep their stored text.
     const text = (item: (typeof data.notifications)[number]) => (isSellerUpdateKind(item.kind)
-      ? sellerUpdateText({ kind: item.kind, listingTitle: item.listingTitle, reason: item.reason }, t)
+      ? sellerUpdateText({ kind: item.kind, listingTitle: item.listingTitle, reason: item.reason, amount: item.amount, search: item.search }, t)
       : { title: item.title || t('updates.defaultTitle'), message: item.message ?? '' });
-    panel.innerHTML = `<div class="${ui.card}">${data.notifications.map((item) => { const { title, message } = text(item); return `<article class="${ui.notice}" data-read="${item.read === true}"><span class="${ui.noticeIcon}">${icon('bell')}</span><div class="${ui.stackSm}" style="gap:2px;flex:1;min-width:0"><div class="${ui.spread}"><strong>${escapeHtml(title)}</strong><span class="${ui.muted}">${escapeHtml(timeAgo(item.createdAt))}</span></div><p class="${ui.muted}" style="font-size:.92em">${escapeHtml(message)}</p></div>${item.read ? '' : `<span class="${ui.dot}" aria-label="${th('common.unread')}"></span>`}</article>`; }).join('')}</div>`;
+    panel.innerHTML = `<div class="${ui.card}">${data.notifications.map((item) => { const { title, message } = text(item); return `<article class="${ui.notice}" data-read="${item.read === true}"><span class="${ui.noticeIcon}">${icon('bell')}</span><div class="${ui.stackSm}" style="gap:2px;flex:1;min-width:0"><div class="${ui.spread}"><strong>${escapeHtml(title)}</strong><span class="${ui.muted}">${escapeHtml(timeAgo(item.createdAt))}</span></div><p class="${ui.muted}" style="font-size:.92em">${escapeHtml(message)}</p>${item.listingId ? `<a href="${escapeHtml(listingUrl(item.listingId))}" data-nav style="font-size:.9em">${th('updates.viewListing')}</a>` : ''}</div>${item.read ? '' : `<span class="${ui.dot}" aria-label="${th('common.unread')}"></span>`}</article>`; }).join('')}</div>`;
+    panel.querySelectorAll<HTMLAnchorElement>('[data-nav]').forEach((link) => link.addEventListener('click', (event) => { event.preventDefault(); go(link.getAttribute('href') ?? PAGES.browse); }));
     if (data.unread) {
       try { await api('/api/notifications', { method: 'PATCH' }); if (count) count.textContent = ''; } catch { /* keep the updates visible; they can be marked read next time */ }
     }

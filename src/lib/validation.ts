@@ -1,8 +1,20 @@
 import { z } from 'zod';
 import { richTextToPlain, sanitizeRichText } from './rich-text';
+import { MAX_OPTION_TEXT, MAX_OPTION_VALUES, MAX_STOCK_QUANTITY } from './inventory';
 
 /** Messages are i18n keys (see catalog/en/site.ts): the widgets and dashboard translate them, the API returns them. */
 const text = (max: number) => z.string().trim().min(1, 'validation.required').max(max, 'validation.tooLong');
+
+const stock = z.number({ error: 'validation.stockQuantity' }).int('validation.stockQuantity').min(0, 'validation.stockQuantity').max(MAX_STOCK_QUANTITY, 'validation.stockQuantity');
+
+/** One choice buyers make (e.g. Size: S, M, L), each value with its own stock. */
+export const listingOptionsSchema = z.object({
+  name: z.string().trim().min(1, 'validation.optionName').max(MAX_OPTION_TEXT, 'validation.tooLong'),
+  values: z.array(z.object({
+    label: z.string().trim().min(1, 'validation.optionValue').max(MAX_OPTION_TEXT, 'validation.tooLong'),
+    stock,
+  })).min(2, 'validation.optionValues').max(MAX_OPTION_VALUES, 'validation.optionTooMany'),
+}).refine((options) => new Set(options.values.map((value) => value.label.toLowerCase())).size === options.values.length, 'validation.optionDuplicate');
 
 export const listingDetailsSchema = z.object({
   title: z.string().trim().min(1, 'validation.titleRequired').max(120, 'validation.titleTooLong'),
@@ -19,6 +31,9 @@ export const listingDetailsSchema = z.object({
   deliveryMethod: z.enum(['PICKUP', 'SHIPPING', 'BOTH'], { error: 'validation.chooseOption' }).optional(),
   /** What the seller charges to ship, in the listing's currency; only used when the item can be shipped. */
   shippingFee: z.number({ error: 'validation.shippingFee' }).finite('validation.shippingFee').nonnegative('validation.shippingFee').optional().nullable(),
+  stockQuantity: stock.optional(),
+  /** With options, `stockQuantity` is the sum of the values' stock. */
+  options: listingOptionsSchema.nullable().optional(),
   location: text(200),
   city: text(100),
   country: text(100),

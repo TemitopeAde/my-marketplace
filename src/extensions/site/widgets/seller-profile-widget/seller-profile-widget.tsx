@@ -13,7 +13,10 @@ type Profile = {
 };
 const LISTINGS_PAGE_SIZE = 24;
 
-type Review = { _id: string; reviewerId: string; reviewerName: string; rating: number; comment: string; createdAt: string };
+type Review = { _id: string; reviewerId: string; reviewerName: string; rating: number; comment: string; createdAt: string; verified?: boolean; reply?: string; repliedAt?: string | null };
+/** Whether the signed-in member may review, and the rule: buyers with a paid order, or members who messaged the seller. */
+type Viewer = { canReview: boolean; reviewRule: 'PURCHASE' | 'CONVERSATION'; isSeller: boolean } | null;
+const REPLY_MAX = 1000;
 
 /** Public seller page: who they are, how buyers rate them, and what they're selling. */
 class SellerProfileWidget extends HTMLElement {
@@ -41,19 +44,22 @@ class SellerProfileWidget extends HTMLElement {
     const sellerId = await pageId('seller');
     if (!sellerId) { root.innerHTML = `<div class="${ui.card}">${emptyState(t('seller.noneSelectedTitle'), th('seller.noneSelectedMessage'), 'user', `<a class="${ui.btn} ${ui.primary}" href="${PAGES.browse}">${th('detail.browseCta')}</a>`)}</div>`; return; }
 
-    let profile: Profile, reviews: Review[], viewerId: string | undefined;
+    let profile: Profile, reviews: Review[], viewerId: string | undefined, viewer: Viewer = null;
     try {
       const [sellerData, me] = await Promise.all([
-        api<{ profile: Profile; reviews: Review[] }>(`/api/sellers/${encodeURIComponent(sellerId)}`),
+        api<{ profile: Profile; reviews: Review[]; viewer?: Viewer }>(`/api/sellers/${encodeURIComponent(sellerId)}`),
         api<{ memberId?: string }>('/api/me').catch(() => ({ memberId: undefined })),
       ]);
-      ({ profile, reviews } = sellerData); viewerId = me.memberId;
+      ({ profile, reviews } = sellerData); viewerId = me.memberId; viewer = sellerData.viewer ?? null;
       profile = { ...profile, displayName: profile.displayName || t('common.marketplaceMember') };
     } catch (error) {
       root.innerHTML = `<div class="${ui.card}" role="alert">${emptyState(t('seller.notFoundTitle'), escapeHtml(errorMessage(error, t('seller.notFound'))), 'user', `<a class="${ui.btn} ${ui.primary}" href="${PAGES.browse}">${th('detail.browseCta')}</a>`)}</div>`;
       return;
     }
     const isSelf = viewerId === sellerId, myReview = reviews.find((review) => review.reviewerId === viewerId);
+    // Signed-in members who can't review yet see why instead of a form that would be refused.
+    const blocked = Boolean(viewerId && viewer && !viewer.canReview && !myReview);
+    const rateHint = th(viewer?.reviewRule === 'PURCHASE' ? 'seller.rateHintPurchase' : 'seller.rateHint');
 
     const joined = formatDate(profile.memberSince, { month: 'short', year: 'numeric' }) || '—';
     const rating = formatNumber(profile.ratingAverage ?? 0, { maximumFractionDigits: 1 });
@@ -85,15 +91,21 @@ class SellerProfileWidget extends HTMLElement {
       <div class="${ui.state}" data-more-wrap hidden><button type="button" class="${ui.btn}" data-more-listings>${th('seller.showMore')}</button></div>
       <div class="${ui.sectionHead}" data-editor-section="reviews"><h2 class="${ui.sectionTitle}" data-editor-text="reviews">${th('seller.reviews')}</h2></div>
       <div class="${ui.stack}" data-editor-section="reviews">
-        ${isSelf ? '' : `<form class="${ui.card} ${ui.pad} ${ui.stack}" data-review-form>
-          <div class="${ui.stackSm}"><strong>${myReview ? th('seller.updateRating') : th('seller.rate', { name: profile.displayName })}</strong><span class="${ui.hint}">${th('seller.rateHint')}</span></div>
+        ${isSelf ? '' : blocked ? `<div class="${ui.card} ${ui.pad} ${ui.stackSm}"><strong>${th('seller.rate', { name: profile.displayName })}</strong><span class="${ui.hint}">${rateHint}</span></div>` : `<form class="${ui.card} ${ui.pad} ${ui.stack}" data-review-form>
+          <div class="${ui.stackSm}"><strong>${myReview ? th('seller.updateRating') : th('seller.rate', { name: profile.displayName })}</strong><span class="${ui.hint}">${rateHint}</span></div>
           <div class="${ui.ratingPicker}" role="radiogroup" aria-label="${th('seller.rating')}">${[1, 2, 3, 4, 5].map((value) => `<button type="button" class="${ui.ratingStar}" data-rating="${value}" role="radio" aria-checked="${myReview?.rating === value}" aria-label="${th('seller.stars', { count: value })}" data-on="${(myReview?.rating ?? 0) >= value}">${icon('star')}</button>`).join('')}</div>
           <textarea class="${ui.textarea}" name="comment" maxlength="1000" placeholder="${th('seller.reviewPlaceholder')}">${escapeHtml(myReview?.comment ?? '')}</textarea>
           <div><button type="submit" class="${ui.btn} ${ui.primary}">${th('seller.submitRating')}</button></div>
         </form>`}
         ${reviews.length ? `<div class="${ui.card}">${reviews.map((review) => `<div class="${ui.pad} ${ui.review}" style="border-bottom:1px solid var(--mp-border)">
-          <div class="${ui.reviewHead}">${avatar(review.reviewerName)}<div class="${ui.stackSm}" style="gap:0;flex:1"><strong>${escapeHtml(review.reviewerName)}</strong><span class="${ui.muted}">${escapeHtml(timeAgo(review.createdAt))}</span></div><span class="${ui.stars}">${stars(review.rating)}</span></div>
+          <div class="${ui.reviewHead}">${avatar(review.reviewerName)}<div class="${ui.stackSm}" style="gap:0;flex:1"><strong>${escapeHtml(review.reviewerName)}</strong><span class="${ui.muted}">${escapeHtml(timeAgo(review.createdAt))}${review.verified ? ` · <span style="color:var(--mp-success, inherit)">${icon('check')} ${th('seller.verifiedPurchase')}</span>` : ''}</span></div><span class="${ui.stars}">${stars(review.rating)}</span></div>
           ${review.comment ? `<p>${escapeHtml(review.comment)}</p>` : ''}
+          ${review.reply ? `<div class="${ui.dialog}" style="margin-top:8px"><strong style="font-size:.9em">${th('seller.replyFrom', { name: profile.displayName })}</strong><span style="white-space:pre-line">${escapeHtml(review.reply)}</span></div>` : ''}
+          ${isSelf ? `<button type="button" class="${ui.btn} ${ui.small} ${ui.ghost}" data-reply-open="${escapeHtml(review._id)}" style="margin-top:6px">${icon('message')}${th(review.reply ? 'seller.editReply' : 'seller.reply')}</button>
+            <form class="${ui.stackSm}" data-reply-form="${escapeHtml(review._id)}" hidden style="margin-top:6px">
+              <textarea class="${ui.textarea}" name="reply" maxlength="${REPLY_MAX}" placeholder="${th('seller.replyPlaceholder')}">${escapeHtml(review.reply ?? '')}</textarea>
+              <div class="${ui.row}"><button type="submit" class="${ui.btn} ${ui.small} ${ui.primary}">${th('common.save')}</button><button type="button" class="${ui.btn} ${ui.small} ${ui.ghost}" data-reply-cancel>${th('common.cancel')}</button></div>
+            </form>` : ''}
         </div>`).join('')}</div>` : `<div class="${ui.card}">${emptyState(t('seller.noReviewsTitle'), th('seller.noReviewsMessage'), 'star')}</div>`}
       </div>
     </div>`;
@@ -101,6 +113,7 @@ class SellerProfileWidget extends HTMLElement {
     applyWidgetEditorSettings(this);
     this.$('[data-back]')?.addEventListener('click', (event) => { event.preventDefault(); go(PAGES.browse); });
     this.bindReviewForm(sellerId, myReview?.rating ?? 0);
+    this.bindReplies();
     await this.loadListings(sellerId, profile.activeCount); // Sold items are archived, so only active ones are listed.
   }
 
@@ -121,6 +134,31 @@ class SellerProfileWidget extends HTMLElement {
         await this.render();
         this.setStatus(t('seller.ratingThanks'), 'success');
       } catch (error) { this.setStatus(errorMessage(error, t('seller.ratingFailed')), 'error'); }
+    });
+  }
+
+  /** The seller answers reviews on their own profile. An empty reply removes it. */
+  private bindReplies() {
+    this.querySelectorAll<HTMLButtonElement>('[data-reply-open]').forEach((button) => button.addEventListener('click', () => {
+      const form = this.querySelector<HTMLFormElement>(`[data-reply-form="${CSS.escape(button.dataset.replyOpen ?? '')}"]`);
+      if (form) { form.hidden = false; button.hidden = true; form.querySelector('textarea')?.focus(); }
+    }));
+    this.querySelectorAll<HTMLFormElement>('[data-reply-form]').forEach((form) => {
+      form.querySelector('[data-reply-cancel]')?.addEventListener('click', () => {
+        form.hidden = true;
+        const open = this.querySelector<HTMLElement>(`[data-reply-open="${CSS.escape(form.dataset.replyForm ?? '')}"]`);
+        if (open) open.hidden = false;
+      });
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const button = form.querySelector('button[type="submit"]') as HTMLButtonElement;
+        button.disabled = true;
+        try {
+          await api('/api/reviews', { method: 'PATCH', body: { reviewId: form.dataset.replyForm, reply: (form.elements.namedItem('reply') as HTMLTextAreaElement).value } });
+          await this.render();
+          this.setStatus(t('seller.replySaved'), 'success');
+        } catch (error) { this.setStatus(errorMessage(error, t('seller.replyFailed')), 'error'); button.disabled = false; }
+      });
     });
   }
 

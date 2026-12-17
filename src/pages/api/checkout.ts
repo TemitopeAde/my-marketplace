@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
-import { assertMemberActive, currentMember, handleError, json, readJson } from '../../lib/server';
+import { assertMemberActive, cleanText, currentMember, currentMemberId, handleError, json, readJson } from '../../lib/server';
 import { sameSiteUrl, withParams } from '../../lib/stripe-server';
-import { startCheckout } from '../../lib/commerce-server';
+import { cancelCheckout, startCheckout } from '../../lib/commerce-server';
 import { CHECKOUT_PARAM, ORDER_PARAM } from '../../lib/commerce';
 
 /**
@@ -17,8 +17,17 @@ export const POST: APIRoute = async ({ request }) => {
     for (const name of ['tab', CHECKOUT_PARAM, ORDER_PARAM]) target.searchParams.delete(name);
     const url = await startCheckout(member, (orderId) => ({
       successUrl: withParams(target, { tab: 'orders', [CHECKOUT_PARAM]: 'success', [ORDER_PARAM]: orderId }),
-      cancelUrl: withParams(target, { tab: 'cart', [CHECKOUT_PARAM]: 'cancel' }),
+      cancelUrl: withParams(target, { tab: 'cart', [CHECKOUT_PARAM]: 'cancel', [ORDER_PARAM]: orderId }),
     }));
     return json({ url });
+  } catch (error) { return handleError(error); }
+};
+
+export const DELETE: APIRoute = async ({ url }) => {
+  try {
+    const buyerId = await currentMemberId();
+    const orderId = cleanText(url.searchParams.get(ORDER_PARAM), 100);
+    if (orderId) await cancelCheckout(buyerId, orderId);
+    return json({ ok: true });
   } catch (error) { return handleError(error); }
 };

@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
-import { COLLECTIONS, assertMemberActive, bumpCounter, cleanText, currentMember, currentMemberId, elevatedGet, elevatedInsert, elevatedQuery, handleError, json, readJson, apiError } from '../../lib/server';
-import { sendMessage } from '../../lib/messaging';
+import { COLLECTIONS, assertMemberActive, cleanText, currentMember, currentMemberId, elevatedGet, elevatedQuery, handleError, json, readJson, apiError } from '../../lib/server';
+import { openConversation, sendMessage } from '../../lib/messaging';
 import { safeSiteUrl } from '../../lib/notifications';
 
 /** The member's conversations, newest first, each with the member's role and unread count. */
@@ -27,18 +27,7 @@ export const POST: APIRoute = async ({ request }) => {
     if (!listing || listing.status !== 'ACTIVE') return apiError(400, 'api.listingUnavailable');
     if (!listing.sellerId || listing.sellerId === buyer.id) return apiError(400, 'api.cannotMessageSelf');
 
-    const existing = await elevatedQuery(COLLECTIONS.conversations, { filter: { buyerId: buyer.id, listingId }, paging: { limit: 1 } });
-    let conversation = existing.items[0];
-    const created = !conversation;
-    if (!conversation) {
-      const now = new Date();
-      conversation = await elevatedInsert(COLLECTIONS.conversations, {
-        buyerId: buyer.id, buyerName: buyer.name, sellerId: listing.sellerId, sellerName: listing.sellerName ?? '',
-        listingId, listingTitle: listing.title ?? '', listingImage: listing.coverImage ?? listing.images?.[0] ?? '',
-        lastMessage: '', lastMessageAt: null, lastSenderId: '', buyerUnreadCount: 0, sellerUnreadCount: 0, createdAt: now, updatedAt: now,
-      });
-      await bumpCounter(COLLECTIONS.listings, listingId, 'messageCount', 1);
-    }
+    const { conversation, created } = await openConversation(buyer, listing);
     if (firstMessage) await sendMessage(conversation, buyer.id, firstMessage, { senderName: buyer.name, siteUrl: safeSiteUrl(request.headers.get('origin')) });
     return json({ conversation }, created ? 201 : 200);
   } catch (error) { return handleError(error); }

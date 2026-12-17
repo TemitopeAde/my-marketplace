@@ -15,6 +15,10 @@ export default {
     { type: 'NUMBER', displayName: 'Commission percent', key: 'commissionPercent' },
     // Language code chosen in the dashboard sidebar (e.g. "en", "fr"); drives the dashboard, widgets and editor components.
     { type: 'TEXT', displayName: 'Language', key: 'language' },
+    // Paid promotions: sellers pay promotionPrice (marketplace currency) to feature a listing for promotionDays.
+    { type: 'BOOLEAN', displayName: 'Promotions enabled', key: 'promotionsEnabled' },
+    { type: 'NUMBER', displayName: 'Promotion price', key: 'promotionPrice' },
+    { type: 'NUMBER', displayName: 'Promotion days', key: 'promotionDays' },
   ],
   displayField: 'defaultCurrency',
   dataPermissions: {

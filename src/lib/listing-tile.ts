@@ -11,11 +11,12 @@ export function avatar(name: string, photo?: string, large = false): string {
   return photo ? `<img class="${className}" src="${escapeHtml(photo)}" alt=""/>` : `<span class="${className}" aria-hidden="true">${initial(name)}</span>`;
 }
 
-export function statusPill(listing: { status?: string; salePending?: boolean }): string {
+export function statusPill(listing: { status?: string; salePending?: boolean; stockQuantity?: number }): string {
   if (listing.status === 'SOLD') return `<span class="${ui.pill} ${ui.pillSold}">${th('pill.sold')}</span>`;
   if (listing.status === 'PENDING') return `<span class="${ui.pill} ${ui.pillPending}">${th('pill.inReview')}</span>`;
   if (listing.status === 'REJECTED') return `<span class="${ui.pill} ${ui.pillRejected}">${th('pill.notApproved')}</span>`;
   if (listing.status === 'ARCHIVED') return `<span class="${ui.pill}">${th('pill.hidden')}</span>`;
+  if (listing.stockQuantity === 0) return `<span class="${ui.pill} ${ui.pillSold}">${th('inventory.outOfStock')}</span>`;
   if (listing.salePending) return `<span class="${ui.pill} ${ui.pillPending}">${th('pill.salePending')}</span>`;
   return '';
 }
@@ -24,11 +25,12 @@ export function heartButton(id: string, saved: boolean): string {
   return `<button type="button" class="${ui.heart}" data-heart="${escapeHtml(id)}" aria-pressed="${saved ? 'true' : 'false'}" aria-label="${th(saved ? 'listing.removeFromSaved' : 'listing.save')}">${icon('heart')}</button>`;
 }
 
-export function listingTile(listing: ListingSummary, options: { saved?: boolean; showHeart?: boolean } = {}): string {
-  const pill = statusPill(listing);
+export function listingTile(listing: ListingSummary, options: { saved?: boolean; showHeart?: boolean; promoted?: boolean } = {}): string {
+  // A paid promotion is labelled so buyers can tell it from the regular results.
+  const pill = statusPill(listing) || (options.promoted ? `<span class="${ui.pill} ${ui.pillPending}">${icon('sparkle')} ${th('listing.promoted')}</span>` : '');
   const meta = [listing.city, formatDistance(listing.distanceKm)].filter(Boolean).join(' · ');
   const heart = options.showHeart === false ? '' : heartButton(listing._id, Boolean(options.saved));
-  return `<article class="${ui.tile}">
+  return `<article class="${ui.tile}"${options.promoted ? ' data-promoted' : ''}>
     <a class="${ui.tileLink}" href="${escapeHtml(listingUrl(listing))}" data-open data-listing-id="${escapeHtml(listing._id)}">
       <span class="${ui.tileMedia}">
         <img class="${ui.tileImage}" loading="lazy" src="${escapeHtml(listingImage(listing))}" alt="${escapeHtml(listing.title ?? t('common.listing'))}"/>

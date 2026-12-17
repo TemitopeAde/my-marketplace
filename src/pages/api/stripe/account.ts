@@ -45,7 +45,8 @@ function stripeReturnUrls(value: unknown, origin: string | null): { returnUrl: s
 export const POST: APIRoute = async ({ request }) => {
   try {
     const member = await currentMember(); await assertMemberActive(member.id);
-    const body = await readJson<{ country: string; returnUrl: string }>(request);
+    const body = await readJson<{ country: string; returnUrl: string; livemode: boolean }>(request);
+    if (body.livemode !== undefined && typeof body.livemode !== 'boolean') throw new HttpError(400, 'api.invalidBody');
     const access = await getSellerAccess(member.id);
     if (!access.approved) throw new HttpError(403, access.status === 'PENDING' ? 'api.applicationPending' : 'api.applyToSell');
     if (!access.payouts.configured) throw new HttpError(409, 'api.stripeNotConfigured');
@@ -57,7 +58,7 @@ export const POST: APIRoute = async ({ request }) => {
       : await elevatedGetMember(member.id, { fieldsets: ['FULL'] }).then((full) => full.loginEmail ?? '').catch(() => '');
     const url = await startOnboarding({
       memberId: member.id, email, businessName: typeof application?.businessName === 'string' ? application.businessName : '',
-      country: cleanText(body.country, 2), ...urls,
+      country: cleanText(body.country, 2), expectedLivemode: body.livemode, ...urls,
     });
     return json({ url });
   } catch (error) { return handleError(error); }

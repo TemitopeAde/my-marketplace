@@ -1,15 +1,17 @@
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import type { AdminSettings, SettingsValues } from '../data';
+import { formatDate, formatPrice, indexListingsForSearch, loadPromotions, type AdminPromotion, type AdminSettings, type SettingsValues } from '../data';
 import { currencyOptions } from '@/lib/currencies';
-import type { StripePlatformSummary } from '@/lib/stripe';
+import type { StripeMode, StripePlatformSummary } from '@/lib/stripe';
 import { Field, Panel, Section, Select, TextInput, Toggle } from '../ui';
 import { PaymentsSettings } from './payments-settings';
 import { t } from '@/lib/i18n';
+import { toast } from 'sonner';
+import { PROMOTION_DAYS, toPromotionDays } from '@/lib/promotions';
 
 type Props = {
   settings: AdminSettings | null; siteCurrency: string; languageSaving: boolean; saving: boolean; onSave: (values: SettingsValues) => Promise<void>;
-  stripe: StripePlatformSummary | null; stripeBusy: boolean; onConnectStripe: (secretKey: string) => Promise<boolean>; onDisconnectStripe: () => Promise<void>;
+  stripe: StripePlatformSummary | null; stripeBusy: boolean; onConnectStripe: (secretKey: string, mode: StripeMode) => Promise<boolean>; onDisconnectStripe: () => Promise<void>;
 };
 
 /** Commission as typed: a number from 0 to 100 with at most two decimals, or null. */
@@ -19,17 +21,67 @@ function parseCommission(value: string): number | null {
   return Number.isFinite(number) && number >= 0 && number <= 100 && Math.round(number * 100) === number * 100 ? number : null;
 }
 
+/** A price as typed: a positive number, or null. Empty is 0 (not set). */
+function parsePrice(value: string): number | null {
+  if (!value.trim()) return 0;
+  const number = Number(value);
+  return Number.isFinite(number) && number >= 0 && number <= 100000 ? number : null;
+}
+
+/** The last paid promotions, so the owner sees the feature being used. */
+function RecentPromotions() {
+  const [rows, setRows] = useState<AdminPromotion[] | null>(null);
+  useEffect(() => { void loadPromotions(10).then(setRows).catch(() => setRows([])); }, []);
+  if (!rows?.length) return null;
+  return (
+    <div className="space-y-1.5 border-t pt-4">
+      <p className="text-sm font-medium">{t('dash.promo.recent')}</p>
+      {rows.map((row) => (
+        <div className="flex items-center justify-between gap-3 text-sm" key={row._id}>
+          <span className="min-w-0 truncate">{row.listingTitle || t('listing.untitled')} <span className="text-muted-foreground">· {row.sellerName || t('common.seller')}</span></span>
+          <span className="shrink-0 tabular-nums text-muted-foreground">{formatPrice({ price: row.amount ?? 0, currency: row.currency })} · {t('dash.promo.until', { date: formatDate(row.endsAt) })}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Builds the typo-tolerant search keys for listings saved before smart search existed. */
+function SearchIndexPanel() {
+  const [busy, setBusy] = useState(false);
+  async function rebuild() {
+    setBusy(true);
+    try { toast.success(t('dash.search.done', { count: await indexListingsForSearch() })); }
+    catch { toast.error(t('dash.search.failed')); }
+    finally { setBusy(false); }
+  }
+  return (
+    <Panel title={t('dash.search.title')}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="max-w-md text-sm text-muted-foreground">{t('dash.search.hint')}</p>
+        <Button disabled={busy} onClick={() => void rebuild()} type="button" variant="outline">{busy ? t('dash.search.rebuilding') : t('dash.search.rebuild')}</Button>
+      </div>
+    </Panel>
+  );
+}
+
 export function SettingsSection({ settings, siteCurrency, languageSaving, saving, onSave, stripe, stripeBusy, onConnectStripe, onDisconnectStripe }: Props) {
   const savedApproval = settings?.requireApproval === true;
   const savedSellerApproval = settings?.requireSellerApproval !== false;
   const savedStripeRequired = settings?.requireStripeOnboarding !== false;
   const savedCommission = String(settings?.commissionPercent ?? 0);
   const savedCurrency = settings?.defaultCurrency ?? '';
+  const savedPromotions = settings?.promotionsEnabled === true;
+  const savedPromotionPrice = String(settings?.promotionPrice ?? 0);
+  const savedPromotionDays = String(toPromotionDays(settings?.promotionDays));
   const [requireApproval, setRequireApproval] = useState(savedApproval);
   const [requireSellerApproval, setRequireSellerApproval] = useState(savedSellerApproval);
   const [requireStripe, setRequireStripe] = useState(savedStripeRequired);
   const [commission, setCommission] = useState(savedCommission);
   const [currency, setCurrency] = useState(savedCurrency);
+  const [promotions, setPromotions] = useState(savedPromotions);
+  const [promotionPrice, setPromotionPrice] = useState(savedPromotionPrice);
+  const [promotionDays, setPromotionDays] = useState(savedPromotionDays);
 
   const reset = () => {
     setRequireApproval(savedApproval);
@@ -37,18 +89,30 @@ export function SettingsSection({ settings, siteCurrency, languageSaving, saving
     setRequireStripe(savedStripeRequired);
     setCommission(savedCommission);
     setCurrency(savedCurrency);
+    setPromotions(savedPromotions);
+    setPromotionPrice(savedPromotionPrice);
+    setPromotionDays(savedPromotionDays);
   };
-  useEffect(reset, [savedApproval, savedSellerApproval, savedStripeRequired, savedCommission, savedCurrency]);
+  useEffect(reset, [savedApproval, savedSellerApproval, savedStripeRequired, savedCommission, savedCurrency, savedPromotions, savedPromotionPrice, savedPromotionDays]);
 
   const commissionValue = parseCommission(commission);
+  const priceValue = parsePrice(promotionPrice);
+  const daysValue = Number(promotionDays);
+  const daysValid = Number.isInteger(daysValue) && daysValue >= PROMOTION_DAYS.min && daysValue <= PROMOTION_DAYS.max;
+  // Promotions need a price to charge.
+  const promotionInvalid = priceValue === null || !daysValid || (promotions && !priceValue);
   const dirty = requireApproval !== savedApproval || requireSellerApproval !== savedSellerApproval || requireStripe !== savedStripeRequired
-    || commissionValue !== Number(savedCommission) || currency !== savedCurrency;
+    || commissionValue !== Number(savedCommission) || currency !== savedCurrency
+    || promotions !== savedPromotions || priceValue !== Number(savedPromotionPrice) || promotionDays !== savedPromotionDays;
   const connected = Boolean(stripe?.configured);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (languageSaving || saving || !dirty || commissionValue === null) return;
-    await onSave({ requireApproval, requireSellerApproval, requireStripeOnboarding: requireStripe, commissionPercent: commissionValue, defaultCurrency: currency });
+    if (languageSaving || saving || !dirty || commissionValue === null || promotionInvalid || priceValue === null) return;
+    await onSave({
+      requireApproval, requireSellerApproval, requireStripeOnboarding: requireStripe, commissionPercent: commissionValue, defaultCurrency: currency,
+      promotionsEnabled: promotions, promotionPrice: priceValue, promotionDays: daysValue,
+    });
   }
 
   return (
@@ -97,13 +161,36 @@ export function SettingsSection({ settings, siteCurrency, languageSaving, saving
             </Field>
           </div>
         </Panel>
+        <Panel title={t('dash.promo.title')}>
+          <div className="space-y-5">
+            <div className="flex items-start justify-between gap-6">
+              <div>
+                <p className="text-sm font-medium">{t('dash.promo.enable')}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{t(connected ? 'dash.promo.enableHint' : 'dash.promo.needsStripe')}</p>
+              </div>
+              <Toggle checked={promotions} disabled={!connected && !promotions} label={t('dash.promo.enable')} onChange={setPromotions} />
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field error={priceValue === null || (promotions && !priceValue) ? t('dash.promo.priceInvalid') : undefined} hint={t('dash.promo.priceHint', { currency: currency || siteCurrency || '—' })} label={t('dash.promo.price')}>
+                <TextInput className="w-36" inputMode="decimal" min={0} onChange={(event) => setPromotionPrice(event.target.value)} step="0.01" type="number" value={promotionPrice} />
+              </Field>
+              <Field error={daysValid ? undefined : t('dash.promo.daysInvalid', { min: PROMOTION_DAYS.min, max: PROMOTION_DAYS.max })} hint={t('dash.promo.daysHint')} label={t('dash.promo.days')}>
+                <TextInput className="w-28" inputMode="numeric" max={PROMOTION_DAYS.max} min={PROMOTION_DAYS.min} onChange={(event) => setPromotionDays(event.target.value)} step="1" type="number" value={promotionDays} />
+              </Field>
+            </div>
+            <RecentPromotions />
+          </div>
+        </Panel>
         <div className="flex gap-2">
-          <Button disabled={!dirty || saving || languageSaving || commissionValue === null} type="submit">{saving ? t('dash.saving') : t('dash.settings.save')}</Button>
+          <Button disabled={!dirty || saving || languageSaving || commissionValue === null || promotionInvalid} type="submit">{saving ? t('dash.saving') : t('dash.settings.save')}</Button>
           {dirty ? <Button onClick={reset} type="button" variant="ghost">{t('dash.settings.discard')}</Button> : null}
         </div>
       </form>
       <div className="max-w-2xl">
         <PaymentsSettings busy={stripeBusy} onConnect={onConnectStripe} onDisconnect={onDisconnectStripe} platform={stripe} />
+      </div>
+      <div className="max-w-2xl">
+        <SearchIndexPanel />
       </div>
     </Section>
   );

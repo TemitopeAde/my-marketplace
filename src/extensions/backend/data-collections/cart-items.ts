@@ -3,8 +3,7 @@ import type { DataCollection } from '@wix/astro/builders'
 export const collectionIdSuffix = 'cart-items';
 
 /**
- * Members' carts: one row per listing a member added. Listings are one-of-a-kind, so there is no
- * quantity. Only the backend (elevated) reads it; the cart page gets it through /api/cart.
+ * One row per listing in a member's cart. The cart page reads it through /api/cart.
  */
 export default {
   idSuffix: collectionIdSuffix,
@@ -12,9 +11,14 @@ export default {
   fields: [
     { type: 'TEXT', displayName: 'Member', key: 'memberId' },
     { type: 'TEXT', displayName: 'Listing', key: 'listingId' },
+    { type: 'NUMBER', displayName: 'Quantity', key: 'quantity' },
     // SHIPPING or PICKUP: the buyer's choice when the seller offers both.
     { type: 'TEXT', displayName: 'Delivery', key: 'delivery' },
     { type: 'DATETIME', displayName: 'Added at', key: 'addedAt' },
+    // The item option the buyer chose (e.g. "M"), when the listing has options.
+    { type: 'TEXT', displayName: 'Option', key: 'option' },
+    // A seller's discount code the buyer applied to this seller's items.
+    { type: 'TEXT', displayName: 'Discount code', key: 'discountCode' },
   ],
   displayField: 'listingId',
   dataPermissions: {

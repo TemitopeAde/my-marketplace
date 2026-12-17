@@ -5,15 +5,30 @@ import type { ListingInput } from '../../../lib/types';
 import { approximate, isValidCoordinates } from '../../../lib/geo';
 import { createListingSlug } from '../../../lib/listing-slug-server';
 import { sanitizeRichText } from '../../../lib/rich-text';
-import { assertPayoutsReady } from '../../../lib/stripe-server';
+import { assertPayoutsReady, contextDb, contextOps } from '../../../lib/stripe-server';
 import { purchaseInfo } from '../../../lib/commerce-server';
+import { saveStock } from '../../../lib/inventory-server';
+import { inventoryRemovalCondition, isStockQuantity, listingOptions } from '../../../lib/inventory';
+import { listingSearchKeys } from '../../../lib/search-index';
+import { alertNewListing, alertPriceDrop } from '../../../lib/saved-searches-server';
 
-const EDITABLE_FIELDS: (keyof ListingInput)[] = ['title', 'description', 'price', 'categoryId', 'subcategoryId', 'condition', 'deliveryMethod', 'shippingFee', 'location', 'city', 'country', 'images', 'coverImage'];
+/* eslint-disable @typescript-eslint/no-explicit-any -- Wix Data items are schemaless records */
+type Row = Record<string, any> & { _id: string };
+
+/** Alerts for a saved listing: matching saved searches when it goes live, its fans when its price drops. */
+function sendAlerts(before: Record<string, any>, saved: Record<string, any>): void {
+  const after = saved as Row;
+  if (after.status !== 'ACTIVE') return;
+  if (before.status !== 'ACTIVE') runInBackground('Alert saved searches', () => alertNewListing(contextOps, after));
+  else if (Number(after.price) < Number(before.price)) runInBackground('Alert price drop', () => alertPriceDrop(contextOps, after, Number(before.price)));
+}
+
+const EDITABLE_FIELDS: (keyof ListingInput)[] = ['title', 'description', 'price', 'categoryId', 'subcategoryId', 'condition', 'deliveryMethod', 'shippingFee', 'stockQuantity', 'location', 'city', 'country', 'images', 'coverImage'];
 type SellerAction = 'MARK_SOLD' | 'MARK_AVAILABLE' | 'MARK_SALE_PENDING' | 'ARCHIVE';
-type PatchBody = Partial<ListingInput> & { action?: SellerAction; latitude?: number | null; longitude?: number | null };
+type PatchBody = Partial<ListingInput> & { action?: SellerAction; previousStockQuantity?: number; latitude?: number | null; longitude?: number | null };
 
 async function getOwnedListing(id: string, memberId: string) {
-  const listing = await elevatedGet(COLLECTIONS.listings, id);
+  const listing = await elevatedGet(COLLECTIONS.listings, id, { consistentRead: true });
   if (!listing) throw new HttpError(404, 'api.listingNotFound');
   if (listing.sellerId !== memberId) throw new HttpError(403, 'api.notListingOwner');
   return listing;
@@ -70,7 +85,9 @@ export const PATCH: APIRoute = async ({ params, request }) => {
       // Relisting puts the item back in front of buyers: the seller needs finished payouts if the marketplace requires them.
       if (body.action === 'MARK_AVAILABLE' && existing.status !== 'ACTIVE') await assertPayoutsReady(memberId);
       if (body.action === 'MARK_AVAILABLE' && existing.status === 'ARCHIVED' && (await getSettings()).requireApproval) change.status = 'PENDING';
-      return json({ listing: publicListing(await patchFields(COLLECTIONS.listings, id, { ...change, updatedAt: now })) });
+      const saved = await patchFields(COLLECTIONS.listings, id, { ...change, updatedAt: now });
+      sendAlerts(existing, saved);
+      return json({ listing: publicListing(saved) });
     }
 
     const edits: Record<string, unknown> = {};
@@ -91,7 +108,16 @@ export const PATCH: APIRoute = async ({ params, request }) => {
     // A rejected listing goes back through review once the seller fixes it.
     if (existing.status === 'REJECTED') await assertPayoutsReady(memberId);
     const resubmit = existing.status === 'REJECTED' ? { status: (await getSettings()).requireApproval ? 'PENDING' : 'ACTIVE', rejectionReason: '' } : {};
-    return json({ listing: publicListing(await patchFields(COLLECTIONS.listings, id, { ...edits, ...resubmit, updatedAt: now })) });
+    const fields: Record<string, unknown> = { ...edits, ...resubmit, updatedAt: now };
+    if (['title', 'description', 'location', 'city'].some((key) => edits[key] !== undefined)) fields.searchKeys = listingSearchKeys({ ...existing, ...edits });
+    // Options replace the stock count: it becomes the sum of the values' stock. null removes them.
+    const options = body.options === undefined ? undefined : body.options === null ? null : listingOptions(body);
+    const quantity = options ? options.values.reduce((total, value) => total + value.stock, 0) : body.stockQuantity;
+    const listing = isStockQuantity(quantity)
+      ? await saveStock(contextDb, existing, fields, quantity, body.previousStockQuantity, options)
+      : await patchFields(COLLECTIONS.listings, id, options === null ? { ...fields, options: null } : fields);
+    sendAlerts(existing, listing);
+    return json({ listing: publicListing(listing) });
   } catch (error) { return handleError(error); }
 };
 
@@ -99,8 +125,15 @@ export const DELETE: APIRoute = async ({ params }) => {
   try {
     const memberId = await currentMemberId(); await assertMemberActive(memberId);
     const id = cleanText(params.id, 100);
-    await getOwnedListing(id, memberId);
-    await elevatedRemove(COLLECTIONS.listings, id);
+    const listing = await getOwnedListing(id, memberId);
+    const condition = inventoryRemovalCondition(listing);
+    if (!condition) return apiError(409, 'api.itemReserved');
+    const removed = await elevatedRemove(COLLECTIONS.listings, id, { condition }).catch(async (error) => {
+      const current = await elevatedGet(COLLECTIONS.listings, id, { consistentRead: true }).catch(() => null);
+      if (current && current.inventoryRevision !== listing.inventoryRevision) throw new HttpError(409, 'api.inventoryChanged');
+      throw error;
+    });
+    if (!removed) return apiError(409, 'api.inventoryChanged');
     return json({ ok: true });
   } catch (error) { return handleError(error); }
 };

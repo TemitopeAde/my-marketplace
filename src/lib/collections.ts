@@ -12,4 +12,8 @@ export const COLLECTIONS = {
   stripeAccounts: '@admin14744/my-marketplace/stripe-accounts',
   cartItems: '@admin14744/my-marketplace/cart-items',
   orders: '@admin14744/my-marketplace/orders',
+  offers: '@admin14744/my-marketplace/offers',
+  savedSearches: '@admin14744/my-marketplace/saved-searches',
+  promotions: '@admin14744/my-marketplace/promotions',
+  discountCodes: '@admin14744/my-marketplace/discount-codes',
 } as const;

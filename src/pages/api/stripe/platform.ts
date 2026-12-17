@@ -1,10 +1,11 @@
 import type { APIRoute } from 'astro';
-import { assertSiteAdmin, handleError, json, readJson } from '../../../lib/server';
+import { HttpError, assertSiteAdmin, handleError, json, readJson } from '../../../lib/server';
 import { connectPlatform, currentInstanceId, disconnectPlatform, ensureWebhook, getPlatformSummary, webhookUrlFor } from '../../../lib/stripe-server';
+import { stripeKeyMode, type StripeMode } from '../../../lib/stripe';
 
 /**
  * The site owner's Stripe Connect platform. Dashboard (Wix user) callers only.
- * GET: what's connected (never the keys). POST { secretKey }: connect or replace the key.
+ * GET: what's connected (never the keys). POST { secretKey, mode }: connect or replace the key.
  * DELETE: disconnect.
  */
 export const GET: APIRoute = async ({ url }) => {
@@ -20,8 +21,9 @@ export const GET: APIRoute = async ({ url }) => {
 export const POST: APIRoute = async ({ request, url }) => {
   try {
     await assertSiteAdmin();
-    const body = await readJson<{ secretKey: string }>(request);
+    const body = await readJson<{ secretKey: string; mode: StripeMode }>(request);
     const secretKey = typeof body.secretKey === 'string' ? body.secretKey.trim().slice(0, 300) : '';
+    if (body.mode !== undefined && stripeKeyMode(secretKey) !== body.mode) throw new HttpError(400, 'api.stripeInvalidKey');
     const instanceId = await currentInstanceId();
     return json(await connectPlatform(secretKey, webhookUrlFor(url, instanceId), instanceId));
   } catch (error) { return handleError(error); }

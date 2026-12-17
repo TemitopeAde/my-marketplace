@@ -103,6 +103,22 @@ export async function pageUrl(): Promise<string> {
   try { return await location.url(); } catch { return window.location.href; }
 }
 
+/** Full URL of a site page, e.g. `PAGES.account`; keeps a free site's `/<site-name>` base path. */
+export async function siteUrl(path: string): Promise<string> {
+  let base = '';
+  try { base = await location.baseUrl(); } catch { /* fall back to the browser's origin */ }
+  return `${(base || window.location.origin).replace(/\/+$/, '')}${path}`;
+}
+
+/**
+ * Opens Stripe Checkout for the payable items in the member's cart. Stripe sends the buyer back to
+ * `returnUrl`, the page holding the account widget, which settles the order or reports the cancel.
+ */
+export async function openCheckout(returnUrl: string): Promise<void> {
+  const { url } = await api<{ url: string }>('/api/checkout', { method: 'POST', body: { returnUrl } });
+  window.location.assign(url);
+}
+
 export function escapeHtml(value: unknown): string {
   return String(value ?? '').replace(/[&<>'"]/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' })[character] ?? character);
 }
@@ -148,7 +164,7 @@ export function loadCategories(): Promise<Category[]> {
 
 export interface ListingSummary {
   _id: string; slug?: string; title?: string; price?: number; currency?: string; city?: string; coverImage?: string; images?: string[];
-  status?: string; salePending?: boolean; distanceKm?: number;
+  status?: string; salePending?: boolean; distanceKm?: number; stockQuantity?: number;
 }
 
 export function listingImage(listing: { coverImage?: string; images?: string[] }): string {

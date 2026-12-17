@@ -16,16 +16,26 @@ import { loadSiteLanguage } from '../../../../lib/i18n/site';
 import { STRIPE_RETURN_PARAM, type PayoutAccountResponse } from '../../../../lib/stripe';
 import { countryName, openOnboarding, openStripeDashboard, payoutPill, sortedCountries, testModePill } from '../../../../lib/payouts-ui';
 import { currencyDigits } from '../../../../lib/commerce';
+import { MAX_OPTION_TEXT, MAX_OPTION_VALUES, MAX_STOCK_QUANTITY, listingOptions, stockQuantity, type ListingOptions } from '../../../../lib/inventory';
 
 /** Form fields named in validation messages. */
 const FIELD_LABELS: Record<string, MessageKey> = {
   title: 'sell.itemName', description: 'sell.description', price: 'sell.price', categoryId: 'sell.category', subcategoryId: 'sell.subcategory',
-  condition: 'sell.condition', deliveryMethod: 'sell.delivery', shippingFee: 'sell.shippingFee', location: 'sell.area', city: 'sell.city', country: 'sell.country',
+  condition: 'sell.condition', deliveryMethod: 'sell.delivery', shippingFee: 'sell.shippingFee', stockQuantity: 'sell.stockQuantity', location: 'sell.area', city: 'sell.city', country: 'sell.country',
+  options: 'options.title',
 };
+
+/** One row of the options editor: a value (e.g. "M") and its stock. */
+const optionRow = (label = '', stock = 1) => `<div class="${ui.row}" data-option-row style="flex-wrap:nowrap">
+  <input class="${ui.input}" data-option-label maxlength="${MAX_OPTION_TEXT}" placeholder="${th('options.valuePlaceholder')}" aria-label="${th('options.value')}" value="${escapeHtml(label)}" style="flex:2"/>
+  <input class="${ui.input}" data-option-stock type="number" inputmode="numeric" min="0" max="${MAX_STOCK_QUANTITY}" step="1" aria-label="${th('options.stock')}" value="${stock}" style="flex:1;min-width:80px"/>
+  <button type="button" class="${ui.btn} ${ui.small} ${ui.ghost}" data-option-remove aria-label="${th('options.removeValue')}">${icon('x')}</button>
+</div>`;
 
 type EditableListing = {
   _id: string; title?: string; description?: string; price?: number; currency?: string; categoryId?: string; subcategoryId?: string; condition?: string;
   deliveryMethod?: string; shippingFee?: number | null; city?: string; country?: string; location?: string; images?: string[]; coverImage?: string;
+  stockQuantity?: number; status?: string; options?: ListingOptions | null;
   latitude?: number; longitude?: number;
 };
 type Photo = { url: string; file?: File };
@@ -103,6 +113,7 @@ class AddListingWidget extends HTMLElement {
     }
 
     const listing = this.editing, currency = me.marketplace?.defaultCurrency ?? '';
+    const options = listing ? listingOptions(listing) : null;
     const option = (value: string, label: string, selected?: string) => `<option value="${escapeHtml(value)}" ${value === selected ? 'selected' : ''}>${escapeHtml(label)}</option>`;
     const intro = th(listing ? 'sell.introEdit' : me.marketplace?.requireApproval ? 'sell.introReview' : 'sell.introLive');
     const section = (title: string, hint: string, body: string) => `<section class="${ui.formSection}"><div class="${ui.formSectionHead}"><h2>${title}</h2><span class="${ui.hint}">${hint}</span></div>${body}</section>`;
@@ -117,6 +128,17 @@ class AddListingWidget extends HTMLElement {
           <label class="${ui.field}">${th('sell.itemName')}<input class="${ui.input}" name="title" required maxlength="120" placeholder="${th('sell.itemNamePlaceholder')}" value="${escapeHtml(listing?.title ?? '')}"/></label>
           <div class="${ui.formGrid}">
             <label class="${ui.field}">${currency ? th('sell.priceWithCurrency', { currency }) : th('sell.price')}<input class="${ui.input}" name="price" required min="0" step="${amountStep(currency)}" type="number" inputmode="decimal" placeholder="${th('sell.pricePlaceholder')}" value="${listing?.price ?? ''}"/></label>
+            <label class="${ui.field}" data-stock-field ${options ? 'hidden' : ''}>${th('sell.stockQuantity')}<input class="${ui.input}" name="stockQuantity" required min="0" max="${MAX_STOCK_QUANTITY}" step="1" type="number" inputmode="numeric" value="${stockQuantity(listing ?? {})}"/><span class="${ui.hint}">${th('sell.stockQuantityHint')}</span></label>
+          </div>
+          <div class="${ui.field}">
+            <label class="${ui.row}" style="gap:8px;font-weight:600"><input type="checkbox" data-options-toggle ${options ? 'checked' : ''}/>${th('options.toggle')}</label>
+            <span class="${ui.hint}">${th('options.hint')}</span>
+            <div class="${ui.stackSm}" data-options-editor ${options ? '' : 'hidden'}>
+              <label class="${ui.field}">${th('options.name')}<input class="${ui.input}" data-option-name maxlength="${MAX_OPTION_TEXT}" placeholder="${th('options.namePlaceholder')}" value="${escapeHtml(options?.name ?? '')}"/></label>
+              <div class="${ui.row}" style="font-size:.85em;color:var(--mp-muted)"><span style="flex:2">${th('options.value')}</span><span style="flex:1">${th('options.stock')}</span></div>
+              <div class="${ui.stackSm}" data-option-rows>${(options?.values ?? [{ label: '', stock: 1 }, { label: '', stock: 1 }]).map((value) => optionRow(value.label, value.stock)).join('')}</div>
+              <div><button type="button" class="${ui.btn} ${ui.small}" data-option-add>${icon('plus')}${th('options.addValue')}</button></div>
+            </div>
           </div>
           <div class="${ui.formGrid}">
             <label class="${ui.field}">${th('sell.category')}<select class="${ui.select}" name="categoryId" required data-category-select>${option('', t('sell.chooseCategory'))}${topLevelCategories(categories).map((category) => option(category.slug, `${category.icon} ${category.title}`.trim(), listing?.categoryId)).join('')}</select></label>
@@ -165,6 +187,7 @@ class AddListingWidget extends HTMLElement {
     const deliverySelect = this.$('[data-delivery-select]') as HTMLSelectElement;
     deliverySelect.addEventListener('change', () => { (this.$('[data-shipping-field]') as HTMLElement).hidden = deliverySelect.value === 'PICKUP'; });
     categorySelect.addEventListener('change', () => renderSubcategories());
+    this.bindOptionsEditor();
     void this.setupDescriptionEditor(richTextForEditor(listing?.description));
     this.$('[data-files]')?.addEventListener('change', (event) => this.addFiles(event.currentTarget as HTMLInputElement));
     this.$('[data-cancel]')?.addEventListener('click', () => go(listing ? listingUrl(listing) : PAGES.browse));
@@ -172,6 +195,43 @@ class AddListingWidget extends HTMLElement {
     this.$('[data-use-location]')?.addEventListener('click', () => void this.useCurrentLocation());
     // Typing a different address discards a GPS fix that no longer matches it.
     ['location', 'city', 'country'].forEach((name) => this.querySelector(`[name="${name}"]`)?.addEventListener('input', () => { this.gpsPosition = null; }));
+  }
+
+  /** Options (e.g. sizes) with their own stock: replace the single stock field while on. */
+  private bindOptionsEditor() {
+    const toggle = this.$('[data-options-toggle]') as HTMLInputElement | null, editor = this.$('[data-options-editor]'), rows = this.$('[data-option-rows]');
+    if (!toggle || !editor || !rows) return;
+    const stockField = this.$('[data-stock-field]');
+    const sync = () => {
+      editor.hidden = !toggle.checked;
+      if (stockField) stockField.hidden = toggle.checked;
+      (this.querySelector('[name="stockQuantity"]') as HTMLInputElement | null)?.toggleAttribute('required', !toggle.checked);
+      const add = this.$('[data-option-add]') as HTMLButtonElement | null;
+      if (add) add.disabled = rows.children.length >= MAX_OPTION_VALUES;
+    };
+    toggle.addEventListener('change', sync);
+    this.$('[data-option-add]')?.addEventListener('click', () => {
+      rows.insertAdjacentHTML('beforeend', optionRow());
+      (rows.lastElementChild?.querySelector('[data-option-label]') as HTMLInputElement | null)?.focus();
+      sync();
+    });
+    rows.addEventListener('click', (event) => {
+      const remove = (event.target as HTMLElement).closest('[data-option-remove]');
+      if (remove) { remove.closest('[data-option-row]')?.remove(); sync(); }
+    });
+    sync();
+  }
+
+  /** The options as entered, or null when the item has none. */
+  private readOptions(): ListingOptions | null {
+    if (!(this.$('[data-options-toggle]') as HTMLInputElement | null)?.checked) return null;
+    return {
+      name: (this.$('[data-option-name]') as HTMLInputElement | null)?.value.trim() ?? '',
+      values: [...this.querySelectorAll<HTMLElement>('[data-option-row]')].map((row) => ({
+        label: (row.querySelector('[data-option-label]') as HTMLInputElement).value.trim(),
+        stock: (row.querySelector('[data-option-stock]') as HTMLInputElement).valueAsNumber,
+      })).filter((value) => value.label || Number.isFinite(value.stock) && value.stock > 0),
+    };
   }
 
   /** Mounts the Tiptap description editor and its toolbar; loaded on demand to keep the widget light. */
@@ -224,7 +284,7 @@ class AddListingWidget extends HTMLElement {
     // Stripe sends sellers back with ?stripe=refresh when their link expired: get a new one.
     if (!this.resumedOnboarding && status !== 'NOT_STARTED' && await queryParam(STRIPE_RETURN_PARAM) === 'refresh') {
       this.resumedOnboarding = true;
-      try { await openOnboarding(account.country); return; } catch (error) { console.error('Unable to reopen Stripe setup', error); }
+      try { await openOnboarding(account.country, account.livemode); return; } catch (error) { console.error('Unable to reopen Stripe setup', error); }
     }
 
     const selected = account.country || (account.countries.includes(account.defaultCountry) ? account.defaultCountry : '');
@@ -235,7 +295,7 @@ class AddListingWidget extends HTMLElement {
     root.innerHTML = `<div class="${ui.narrow}">
       <div class="${ui.pageHead}"><div class="${ui.stackSm}"><span class="${ui.eyebrow}">${icon('wallet')} ${th('payouts.eyebrow')}</span>
         <h1 class="${ui.title}">${th('payouts.title')}</h1>
-        <p class="${ui.lead}">${th('payouts.intro')}</p></div></div>
+        <p class="${ui.lead}">${th(account.livemode ? 'payouts.intro' : 'payouts.introSandbox')}</p></div></div>
       <form class="${ui.card}" data-payouts novalidate>
         <section class="${ui.formSection}">
           <div class="${ui.row}">${payoutPill(status)}${testModePill(account.livemode)}</div>
@@ -265,7 +325,7 @@ class AddListingWidget extends HTMLElement {
       if (!country) { this.setStatus(t('payouts.chooseCountry'), 'error'); return; }
       if (button) button.disabled = true;
       this.setStatus(t('payouts.opening'));
-      try { await openOnboarding(country); } catch (error) {
+      try { await openOnboarding(country, account.livemode); } catch (error) {
         this.setStatus(errorMessage(error), 'error');
         if (button) button.disabled = false;
       }
@@ -389,11 +449,18 @@ class AddListingWidget extends HTMLElement {
     const form = event.currentTarget as HTMLFormElement, data = new FormData(form), button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
     if (!this.photos.length) return this.setStatus(t('sell.photoRequired'), 'error');
     const city = String(data.get('city') ?? '').trim(), area = String(data.get('location') ?? '').trim();
+    const options = this.readOptions();
+    // With options, the stock is their sum (the server works it out); null removes options an item had.
+    const hadOptions = Boolean(this.editing && listingOptions(this.editing));
+    const quantity = options ? undefined : form.querySelector<HTMLInputElement>('[name="stockQuantity"]')?.valueAsNumber;
+    const previousStockQuantity = this.editing ? stockQuantity(this.editing) : undefined;
     const details = listingDetailsSchema.safeParse({
       title: String(data.get('title') ?? ''), description: this.descriptionEditor && !this.descriptionEditor.isEmpty ? this.descriptionEditor.getHTML() : '', price: Number(data.get('price')),
       categoryId: String(data.get('categoryId') ?? ''), subcategoryId: String(data.get('subcategoryId') ?? ''), condition: String(data.get('condition') ?? 'GOOD'),
       deliveryMethod: String(data.get('deliveryMethod') ?? 'PICKUP'), location: area ? `${area}, ${city}` : city, city, country: String(data.get('country') ?? ''),
       shippingFee: data.get('deliveryMethod') === 'PICKUP' ? 0 : Number(data.get('shippingFee') || 0),
+      stockQuantity: quantity === previousStockQuantity && !hadOptions ? undefined : quantity,
+      ...(options ? { options } : hadOptions ? { options: null } : {}),
     });
     if (!details.success) {
       const issue = details.error.issues[0];
@@ -408,7 +475,7 @@ class AddListingWidget extends HTMLElement {
       const uploaded = newFiles.length ? await uploadListingImages(newFiles, (progress) => this.setStatus(t('sell.uploading', { progress }))) : [];
       let next = 0;
       const images = this.photos.map((photo) => (photo.file ? uploaded[next++] : photo.url));
-      const payload = { ...listingInputSchema.parse({ ...details.data, images, coverImage: images[0] }), ...await this.resolveCoordinates(details.data) };
+      const payload = { ...listingInputSchema.parse({ ...details.data, images, coverImage: images[0] }), previousStockQuantity, ...await this.resolveCoordinates(details.data) };
       this.setStatus(t(this.editing ? 'sell.saving' : 'sell.publishing'));
       const result = this.editing
         ? await api<{ listing: { _id: string } }>(`/api/listings/${encodeURIComponent(this.editing._id)}`, { method: 'PATCH', body: payload })

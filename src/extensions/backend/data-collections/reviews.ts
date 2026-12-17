@@ -13,6 +13,11 @@ export default {
     { type: 'NUMBER', displayName: 'Rating', key: 'rating' },
     { type: 'TEXT', displayName: 'Comment', key: 'comment' },
     { type: 'DATETIME', displayName: 'Created', key: 'createdAt' },
+    // Left by a buyer with a paid order from this seller.
+    { type: 'BOOLEAN', displayName: 'Verified purchase', key: 'verified' },
+    { type: 'TEXT', displayName: 'Order', key: 'orderId' },
+    { type: 'TEXT', displayName: 'Seller reply', key: 'reply' },
+    { type: 'DATETIME', displayName: 'Replied at', key: 'repliedAt' },
   ],
   displayField: 'comment',
   dataPermissions: {

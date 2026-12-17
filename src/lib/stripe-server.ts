@@ -16,8 +16,8 @@ import { items } from '@wix/data';
 import { members } from '@wix/members';
 import { emailTransmissions } from '@wix/email-transmissions';
 import { appInstances } from '@wix/app-management';
-import { COLLECTIONS, HttpError, elevatedInsert, elevatedPatch, elevatedQuery, elevatedRemove, getSettings, setField, type MarketplaceSettings } from './server';
-import { WEBHOOK_LOCAL_ERROR, isPayoutStatus, type PayoutAccess, type PayoutStatus, type StripePlatformSummary } from './stripe';
+import { COLLECTIONS, HttpError, elevatedInsert, elevatedPatch, elevatedQuery, elevatedRemove, getSettings, incrementField, setField, type MarketplaceSettings } from './server';
+import { WEBHOOK_LOCAL_ERROR, isPayoutStatus, stripeKeyMode, type PayoutAccess, type PayoutStatus, type StripePlatformSummary } from './stripe';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- Wix Data items are schemaless records */
 type DataItem = Record<string, any> & { _id: string };
@@ -31,9 +31,11 @@ type DataItem = Record<string, any> & { _id: string };
  * webhook route uses `instanceOps` for the site named in its URL.
  */
 export interface PaymentsDb {
-  find(collectionId: string, filter?: Record<string, unknown>, limit?: number): Promise<DataItem[]>;
+  find(collectionId: string, filter?: Record<string, unknown>, limit?: number, consistentRead?: boolean): Promise<DataItem[]>;
   insert(collectionId: string, item: Record<string, unknown>): Promise<DataItem>;
-  set(collectionId: string, id: string, fields: Record<string, unknown>): Promise<DataItem>;
+  set(collectionId: string, id: string, fields: Record<string, unknown>, condition?: Record<string, unknown>): Promise<DataItem>;
+  /** Atomically adds `by` to a number field. */
+  increment(collectionId: string, id: string, field: string, by: number): Promise<DataItem>;
   remove(collectionId: string, id: string): Promise<void>;
 }
 
@@ -41,9 +43,10 @@ type ItemsApi = { query: typeof items.query; insert: typeof items.insert; patch:
 
 function paymentsDb(api: ItemsApi): PaymentsDb {
   return {
-    find: async (collectionId, filter, limit = 1) => (await api.query(collectionId, { ...(filter ? { filter } : {}), paging: { limit } })).items as DataItem[],
+    find: async (collectionId, filter, limit = 1, consistentRead) => (await api.query(collectionId, { ...(filter ? { filter } : {}), paging: { limit } }, { consistentRead })).items as DataItem[],
     insert: async (collectionId, item) => (await api.insert(collectionId, item as never)) as DataItem,
-    set: async (collectionId, id, fields) => (await api.patch(collectionId, id, Object.entries(fields).map(([key, value]) => setField(key, value)) as never)) as DataItem,
+    set: async (collectionId, id, fields, condition) => (await api.patch(collectionId, id, Object.entries(fields).map(([key, value]) => setField(key, value)), condition ? { condition } : undefined)) as DataItem,
+    increment: async (collectionId, id, field, by) => (await api.patch(collectionId, id, [incrementField(field, by)])) as DataItem,
     remove: async (collectionId, id) => { await api.remove(collectionId, id); },
   };
 }
@@ -163,10 +166,9 @@ export interface StripePlatform { row: DataItem; summary: StripePlatformSummary;
 /** Events from sellers' connected accounts: anything that can change their onboarding status. */
 const CONNECT_EVENTS = ['account.updated', 'capability.updated', 'account.application.deauthorized'] as const;
 /** Events from the owner's own account: Checkout payments, refunds and reversed seller transfers (see commerce-server.ts). */
-const PAYMENT_EVENTS = ['checkout.session.completed', 'checkout.session.async_payment_succeeded', 'checkout.session.async_payment_failed', 'checkout.session.expired', 'charge.refunded', 'charge.refund.updated', 'transfer.reversed'] as const;
+const PAYMENT_EVENTS = ['checkout.session.completed', 'checkout.session.async_payment_succeeded', 'checkout.session.async_payment_failed', 'checkout.session.expired', 'charge.refunded', 'charge.refund.updated', 'transfer.reversed', 'charge.dispute.created', 'charge.dispute.updated', 'charge.dispute.closed'] as const;
 /** Stored with the webhook, so sites registered before an event was added are registered again. */
 const WEBHOOK_EVENTS = [...CONNECT_EVENTS, '|', ...PAYMENT_EVENTS].join(',');
-const KEY_PATTERN = /^(sk|rk)_(test|live)_[A-Za-z0-9]{10,}$/;
 
 export async function platformRow(db: PaymentsDb): Promise<DataItem | null> {
   return (await db.find(COLLECTIONS.paymentSettings))[0] ?? null;
@@ -275,7 +277,8 @@ async function removeWebhook(row: DataItem): Promise<void> {
  * `webhookUrl` is null when the app isn't reachable from the internet (local development).
  */
 export async function connectPlatform(secretKey: string, webhookUrl: string | null, instanceId: string, db: PaymentsDb = contextDb): Promise<StripePlatformSummary> {
-  if (!KEY_PATTERN.test(secretKey)) throw new HttpError(400, 'api.stripeInvalidKey');
+  const mode = stripeKeyMode(secretKey);
+  if (!mode) throw new HttpError(400, 'api.stripeInvalidKey');
   // Fail before calling Stripe if the app can't store the key.
   await encryptionKey();
   const stripe = stripeClient(secretKey);
@@ -293,7 +296,7 @@ export async function connectPlatform(secretKey: string, webhookUrl: string | nu
   const fields = {
     encryptedSecretKey: await encryptSecret(secretKey),
     keyLast4: secretKey.slice(-4),
-    livemode: secretKey.includes('_live_'),
+    livemode: mode === 'live',
     platformAccountId: platform.id,
     platformName: platform.settings?.dashboard?.display_name || platform.business_profile?.name || platform.email || platform.id,
     platformCountry: platform.country ?? '',
@@ -457,6 +460,7 @@ export function supportedCountries(platform: StripePlatform): Promise<string[]> 
 
 export interface OnboardingRequest {
   memberId: string; email: string; businessName: string; country: string;
+  expectedLivemode?: boolean;
   /** Where Stripe sends the seller when they finish, and when the link has expired. */
   returnUrl: string; refreshUrl: string;
 }
@@ -465,6 +469,9 @@ export interface OnboardingRequest {
 export async function startOnboarding(request: OnboardingRequest): Promise<string> {
   const platform = await requirePlatform();
   const { summary, stripe } = platform;
+  if (request.expectedLivemode !== undefined && request.expectedLivemode !== summary.livemode) {
+    throw new HttpError(409, 'api.stripeModeChanged');
+  }
   let row = await findSellerRow(request.memberId, summary, contextDb);
   try {
     if (!row) {

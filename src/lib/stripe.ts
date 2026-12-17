@@ -1,5 +1,12 @@
 /** Stripe Connect payouts: types shared by the site widgets, the API routes and the dashboard. */
 
+export type StripeMode = 'test' | 'live';
+
+export function stripeKeyMode(secretKey: string): StripeMode | undefined {
+  const mode = /^(?:sk|rk)_(test|live)_[A-Za-z0-9]{10,}$/.exec(secretKey)?.[1];
+  if (mode === 'test' || mode === 'live') return mode;
+}
+
 /**
  * Where a seller is in Stripe Connect onboarding.
  * NOT_STARTED: no Stripe account yet. ONBOARDING: started but hasn't submitted their details.

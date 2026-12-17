@@ -4,21 +4,41 @@ import { IMPORTANT_EMAIL_KINDS, type ImportantEmailKind } from './important-emai
 
 type Translate = (key: SiteKey, params?: Params) => string;
 
-/** What changed for the seller. Stored on each update so it can be shown in the current language. */
+/**
+ * Updates about orders, requests, offers and alerts. Buyers get them as well as sellers; they
+ * render from the same `notification.<KIND>.title|message` keys, in app and by email.
+ */
+export const MEMBER_UPDATE_KINDS = [
+  'ORDER_SHIPPED', 'ORDER_RECEIVED', 'ISSUE_OPENED', 'ISSUE_REFUNDED', 'ISSUE_DECLINED', 'ISSUE_ESCALATED', 'ISSUE_CLOSED',
+  'OFFER_RECEIVED', 'OFFER_COUNTERED', 'OFFER_ACCEPTED', 'OFFER_DECLINED', 'SEARCH_MATCH', 'PRICE_DROP',
+] as const;
+export type MemberUpdateKind = typeof MEMBER_UPDATE_KINDS[number];
+export type UpdateKind = ImportantEmailKind | MemberUpdateKind;
+
+/** What changed for the member. Stored on each update so it can be shown in the current language. */
 export interface SellerUpdateDetails {
-  kind: ImportantEmailKind;
+  kind: UpdateKind;
   listingTitle?: string;
-  /** Rejection or suspension reason, or the admin's feedback on a seller application. */
+  /** Rejection or suspension reason, the admin's feedback on a seller application, or a shipment's tracking. */
   reason?: string;
+  /** An amount already formatted in the marketplace language (offers, refunds, price drops). */
+  amount?: string;
+  /** The saved search a new listing matched. */
+  search?: string;
 }
 
-export const isSellerUpdateKind = (value: unknown): value is ImportantEmailKind =>
-  (IMPORTANT_EMAIL_KINDS as readonly unknown[]).includes(value);
+export const isSellerUpdateKind = (value: unknown): value is UpdateKind =>
+  (IMPORTANT_EMAIL_KINDS as readonly unknown[]).includes(value) || (MEMBER_UPDATE_KINDS as readonly unknown[]).includes(value);
+const isMemberUpdateKind = (value: UpdateKind): value is MemberUpdateKind => (MEMBER_UPDATE_KINDS as readonly string[]).includes(value);
 
-/** Title and message of an update in the seller's "Updates" tab, in the language of `translate`. */
-export function sellerUpdateText({ kind, listingTitle, reason }: SellerUpdateDetails, translate: Translate): { title: string; message: string } {
+/** Title and message of an update in the member's "Updates" tab, in the language of `translate`. */
+export function sellerUpdateText({ kind, listingTitle, reason, amount, search }: SellerUpdateDetails, translate: Translate): { title: string; message: string } {
   const title = listingTitle?.trim() || translate('notification.yourListing');
   const details = reason?.trim() ?? '';
+  if (isMemberUpdateKind(kind)) {
+    const params = { title, amount: amount ?? '', search: search?.trim() || translate('saved.untitledSearch') };
+    return { title: translate(`notification.${kind}.title`), message: translate(`notification.${kind}.message`, params) };
+  }
   switch (kind) {
     case 'LISTING_APPROVED':
       return { title: translate('notification.LISTING_APPROVED.title'), message: translate('notification.LISTING_APPROVED.message', { title }) };
@@ -47,9 +67,15 @@ export function sellerUpdateText({ kind, listingTitle, reason }: SellerUpdateDet
 }
 
 /** Subject, heading and paragraphs of the email that goes with an update. */
-export function sellerEmailText({ kind, listingTitle, reason }: SellerUpdateDetails, translate: Translate): { subject: string; heading: string; paragraphs: string[] } {
+export function sellerEmailText(update: SellerUpdateDetails, translate: Translate): { subject: string; heading: string; paragraphs: string[] } {
+  const { kind, listingTitle, reason } = update;
   const title = listingTitle?.trim() || translate('notification.yourListing');
   const details = reason?.trim() ?? '';
+  if (isMemberUpdateKind(kind)) {
+    const text = sellerUpdateText(update, translate);
+    const tracking = kind === 'ORDER_SHIPPED' && details ? [translate('email.tracking', { tracking: details })] : [];
+    return { subject: text.title, heading: text.title, paragraphs: [text.message, ...tracking, translate('email.update.next')] };
+  }
   switch (kind) {
     case 'LISTING_APPROVED':
       return { subject: translate('email.LISTING_APPROVED.subject'), heading: translate('email.LISTING_APPROVED.heading'), paragraphs: [translate('email.LISTING_APPROVED.body', { title })] };

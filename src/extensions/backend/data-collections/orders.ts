@@ -18,6 +18,8 @@ export default {
     { type: 'TEXT', displayName: 'Buyer email', key: 'buyerEmail' },
     { type: 'ARRAY_STRING', displayName: 'Sellers', key: 'sellerIds' },
     { type: 'ARRAY', displayName: 'Items', key: 'items' },
+    { type: 'TEXT', displayName: 'Inventory token', key: 'inventoryToken' },
+    { type: 'TEXT', displayName: 'Settlement token', key: 'settlementToken' },
     { type: 'ARRAY', displayName: 'Seller payouts', key: 'payouts' },
     { type: 'TEXT', displayName: 'Currency', key: 'currency' },
     { type: 'NUMBER', displayName: 'Items subtotal', key: 'subtotal' },
@@ -35,6 +37,18 @@ export default {
     { type: 'DATETIME', displayName: 'Created at', key: 'createdAt' },
     { type: 'DATETIME', displayName: 'Paid at', key: 'paidAt' },
     { type: 'DATETIME', displayName: 'Checkout expires at', key: 'expiresAt' },
+    // Each seller's shipment: carrier, tracking and whether the buyer has it.
+    { type: 'ARRAY', displayName: 'Shipments', key: 'fulfillments' },
+    // Problems buyers reported with an item (return or refund requests), one per seller.
+    { type: 'ARRAY', displayName: 'Buyer requests', key: 'issues' },
+    // A chargeback the buyer's bank opened in Stripe.
+    { type: 'OBJECT', displayName: 'Dispute', key: 'dispute' },
+    { type: 'TEXT', displayName: 'Dispute status', key: 'disputeStatus' },
+    // An escalated request or a dispute that needs the site owner.
+    { type: 'BOOLEAN', displayName: 'Needs attention', key: 'needsAttention' },
+    { type: 'ARRAY', displayName: 'Discount codes', key: 'discountCodes' },
+    // Serializes shipment and request updates so concurrent changes can't overwrite each other.
+    { type: 'TEXT', displayName: 'Revision', key: 'revision' },
   ],
   displayField: 'number',
   dataPermissions: {

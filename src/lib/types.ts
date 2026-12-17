@@ -1,3 +1,5 @@
+import type { ListingOptions } from './inventory';
+
 // PENDING = awaiting admin review. A seller marking an item "sale pending" uses the salePending flag instead.
 export type ListingStatus = 'DRAFT' | 'PENDING' | 'ACTIVE' | 'SOLD' | 'ARCHIVED' | 'REJECTED';
 export type ListingCondition = 'NEW' | 'LIKE_NEW' | 'GOOD' | 'FAIR' | 'FOR_PARTS';
@@ -10,12 +12,17 @@ export interface ListingInput {
   deliveryMethod?: DeliveryMethod;
   /** What the seller charges to ship (listing currency). Ignored for pickup-only items. */
   shippingFee?: number | null;
+  stockQuantity?: number;
+  /** One choice buyers make, each value with its own stock; null removes it. */
+  options?: ListingOptions | null;
 }
 
 export interface Listing extends ListingInput {
   _id: string; sellerId: string; sellerName: string; sellerPhoto?: string; status: ListingStatus;
   salePending?: boolean; views: number; favoriteCount: number; messageCount: number;
   rejectionReason?: string; soldAt?: string;
+  /** A paid promotion shows the listing first in the feed until then. */
+  promotedUntil?: string | null;
   _createdDate?: string; _updatedDate?: string;
 }
 

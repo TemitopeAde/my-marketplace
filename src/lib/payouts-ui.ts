@@ -24,8 +24,8 @@ export const testModePill = (livemode: boolean): string =>
   (livemode ? '' : `<span class="${ui.pill} ${ui.pillPending}" title="${th('payouts.testModeHint')}">${th('payouts.testMode')}</span>`);
 
 /** Sends the seller to Stripe onboarding; Stripe brings them back to this page. */
-export async function openOnboarding(country: string): Promise<void> {
-  const { url } = await api<{ url: string }>('/api/stripe/account', { method: 'POST', body: { country, returnUrl: await pageUrl() } });
+export async function openOnboarding(country: string, livemode: boolean): Promise<void> {
+  const { url } = await api<{ url: string }>('/api/stripe/account', { method: 'POST', body: { country, livemode, returnUrl: await pageUrl() } });
   window.location.assign(url);
 }
 

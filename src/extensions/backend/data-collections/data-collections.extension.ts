@@ -27,6 +27,10 @@ import paymentSettingsCollection from './payment-settings';
 import stripeAccountsCollection from './stripe-accounts';
 import cartItemsCollection from './cart-items';
 import ordersCollection from './orders';
+import offersCollection from './offers';
+import savedSearchesCollection from './saved-searches';
+import promotionsCollection from './promotions';
+import discountCodesCollection from './discount-codes';
 
 export default extensions.dataCollections({
   id: 'aab01451-1812-4fee-accf-f57aa3a124b1',
@@ -49,6 +53,10 @@ export default extensions.dataCollections({
     paymentSettingsCollection,
     stripeAccountsCollection,
     cartItemsCollection,
-    ordersCollection
+    ordersCollection,
+    offersCollection,
+    savedSearchesCollection,
+    promotionsCollection,
+    discountCodesCollection,
   ],
 });

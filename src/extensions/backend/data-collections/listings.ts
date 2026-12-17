@@ -31,7 +31,10 @@ export default {
     { type: 'TEXT', key: 'deliveryMethod' },
     // Seller's shipping price for shipped items, in the listing currency (0 or empty: free shipping).
     { type: 'NUMBER', displayName: 'Shipping fee', key: 'shippingFee' },
-    // Checkout holds: the order paying for this item and until when (Stripe Checkout sessions last 30 minutes).
+    { type: 'NUMBER', displayName: 'Stock quantity', key: 'stockQuantity' },
+    { type: 'TEXT', displayName: 'Inventory revision', key: 'inventoryRevision' },
+    { type: 'ARRAY', displayName: 'Inventory holds', key: 'inventoryHolds' },
+    // Single-unit holds from checkouts started before stock tracking.
     { type: 'TEXT', displayName: 'Reserved by order', key: 'reservedBy' },
     { type: 'TEXT', displayName: 'Reserved for member', key: 'reservedFor' },
     { type: 'DATETIME', displayName: 'Reserved until', key: 'reservedUntil' },
@@ -48,6 +51,14 @@ export default {
     { type: 'DATETIME', key: 'updatedAt' },
     // Marks placeholder/demo listings so they can be filtered out or bulk-deleted.
     { type: 'BOOLEAN', displayName: 'Sample data', key: 'isSample' },
+    // Words, prefixes and one-letter variants of the listing's text, for search that tolerates typos.
+    { type: 'ARRAY_STRING', displayName: 'Search keys', key: 'searchKeys' },
+    // A paid promotion keeps the listing at the top of the feed until this time.
+    { type: 'DATETIME', displayName: 'Promoted until', key: 'promotedUntil' },
+    // One choice buyers make (e.g. Size), each value with its own stock: { name, values: [{ label, stock }] }.
+    { type: 'OBJECT', displayName: 'Item options', key: 'options' },
+    // When members who saved the listing were last told its price dropped (at most daily).
+    { type: 'DATETIME', displayName: 'Price alert sent', key: 'priceAlertedAt' },
   ],
   displayField: 'title',
   dataPermissions: {

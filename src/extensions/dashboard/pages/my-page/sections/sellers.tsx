@@ -106,7 +106,11 @@ export function SellersSection({ profiles, reviews, listings, busyId, onDeleteRe
             {visibleReviews.map((review) => (
               <tr className={rowClass} key={review._id}>
                 <td className={`${cellClass} whitespace-nowrap text-amber-500`} title={t('seller.stars', { count: review.rating ?? 0 })}>{stars(review.rating ?? 0)}</td>
-                <td className={`${cellClass} max-w-80`}>{review.comment || <span className="text-muted-foreground">{t('dash.sellers.noComment')}</span>}</td>
+                <td className={`${cellClass} max-w-80`}>
+                  {review.verified ? <span className="mb-1 inline-flex rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">{t('seller.verifiedPurchase')}</span> : null}
+                  <div>{review.comment || <span className="text-muted-foreground">{t('dash.sellers.noComment')}</span>}</div>
+                  {review.reply ? <div className="mt-1 border-l-2 pl-2 text-xs text-muted-foreground">{t('seller.replyFrom', { name: (review.sellerId && sellerName.get(review.sellerId)) || t('common.seller') })}: {review.reply}</div> : null}
+                </td>
                 <td className={cellClass}>{review.sellerId && sellerName.has(review.sellerId) ? sellerName.get(review.sellerId) || t('common.member') : '—'}</td>
                 <td className={cellClass}>{review.reviewerName || t('common.member')}</td>
                 <td className={`${cellClass} text-muted-foreground`}>{(review.listingId && listingTitle.get(review.listingId)) || '—'}</td>

@@ -1,19 +1,24 @@
 import type { APIRoute } from 'astro';
-import { COLLECTIONS, cleanText, elevatedQuery, handleError, json, apiError } from '../../../lib/server';
+import { COLLECTIONS, cleanText, elevatedQuery, handleError, json, optionalMemberId, apiError } from '../../../lib/server';
 import { countListings } from '../../../lib/listing-counts';
+import { reviewEligibility, type ReviewRule } from '../../../lib/reviews-server';
 
-/** Public seller profile: identity, rating summary, recent reviews and sales stats. */
+/**
+ * Public seller profile: identity, rating summary, recent reviews (with verified purchases and the
+ * seller's replies) and sales stats. `viewer` says whether the signed-in member may review.
+ */
 export const GET: APIRoute = async ({ params }) => {
   try {
     const memberId = cleanText(params.id, 100);
     if (!memberId) return apiError(404, 'api.sellerNotFound');
     // Counts come from the database so sellers with thousands of listings are reported correctly.
-    const [profiles, reviews, listings, activeCount, soldCount] = await Promise.all([
+    const [profiles, reviews, listings, activeCount, soldCount, viewerId] = await Promise.all([
       elevatedQuery(COLLECTIONS.profiles, { filter: { memberId }, paging: { limit: 1 } }),
       elevatedQuery(COLLECTIONS.reviews, { filter: { sellerId: memberId }, sort: [{ fieldName: 'createdAt', order: 'DESC' }], paging: { limit: 100 } }),
       elevatedQuery(COLLECTIONS.listings, { filter: { sellerId: memberId, status: { $in: ['ACTIVE', 'SOLD'] } }, paging: { limit: 1 } }),
       countListings({ sellerId: memberId, status: 'ACTIVE' }),
       countListings({ sellerId: memberId, status: 'SOLD' }),
+      optionalMemberId(),
     ]);
     const stored = profiles.items[0], firstListing = listings.items[0];
     if (stored?.suspended === true) return apiError(404, 'api.sellerNotFound');
@@ -31,6 +36,11 @@ export const GET: APIRoute = async ({ params }) => {
       activeCount,
       soldCount,
     };
-    return json({ profile, reviews: reviews.items.slice(0, 20) });
+    let viewer: { canReview: boolean; reviewRule: ReviewRule; isSeller: boolean } | null = null;
+    if (viewerId) {
+      const eligibility = viewerId === memberId ? null : await reviewEligibility(viewerId, memberId).catch(() => null);
+      viewer = { canReview: Boolean(eligibility?.allowed), reviewRule: eligibility?.rule ?? 'CONVERSATION', isSeller: viewerId === memberId };
+    }
+    return json({ profile, reviews: reviews.items.slice(0, 20), viewer });
   } catch (error) { return handleError(error); }
 };

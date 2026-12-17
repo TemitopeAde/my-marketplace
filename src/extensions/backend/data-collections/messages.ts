@@ -15,6 +15,11 @@ export default {
     { type: 'BOOLEAN', displayName: 'Read', key: 'read' },
     { type: 'DATETIME', displayName: 'Read at', key: 'readAt' },
     { type: 'TEXT', displayName: 'Read marker', key: 'readMarker' },
+    // Offer messages (messageType OFFER): what happened to which offer, and the amount.
+    { type: 'TEXT', displayName: 'Offer', key: 'offerId' },
+    { type: 'TEXT', displayName: 'Offer event', key: 'offerEvent' },
+    { type: 'NUMBER', displayName: 'Amount', key: 'amount' },
+    { type: 'TEXT', displayName: 'Currency', key: 'currency' },
   ],
   displayField: 'message',
   dataPermissions: {

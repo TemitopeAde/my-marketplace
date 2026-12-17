@@ -1,8 +1,9 @@
 import ui from '../../../../lib/marketplace-ui.module.css';
 import { applyWidgetEditorSettings, customCopy, EDITOR_ATTRIBUTES, EDITOR_COPY_ATTRIBUTES } from '../../../../lib/widget-editor-settings';
 import {
-  CONDITIONS, PAGES, type Category, type ListingSummary, type SearchArea, accountUrl, api, conditionLabel, currentPosition, errorMessage, escapeHtml, geocode, go, loadCategories, loadSearchArea, queryParam, saveSearchArea, watchUnread,
+  CONDITIONS, PAGES, type Category, type ListingSummary, type SearchArea, accountUrl, api, conditionLabel, currentPosition, errorMessage, escapeHtml, geocode, go, loadCategories, loadSearchArea, queryParam, saveSearchArea, watchUnread, withSignIn,
 } from '../../../../lib/site-client';
+import { cleanSearchParams, hasCriteria, type SavedSearchParams } from '../../../../lib/saved-searches';
 import { formatNumber, t, th } from '../../../../lib/i18n';
 import { loadSiteLanguage } from '../../../../lib/i18n/site';
 import { RADIUS_OPTIONS_KM } from '../../../../lib/geo';
@@ -12,10 +13,10 @@ import { subcategoriesOf, topLevelCategories } from '../../../../lib/categories'
 import { InfiniteLoader, supportsInfiniteScroll } from '../../../../lib/infinite-scroll';
 
 type Filters = { search: string; categoryId: string; subcategoryId: string; city: string; minPrice: string; maxPrice: string; condition: string; sort: string };
-type ListingsResponse = { listings: ListingSummary[]; hasMore: boolean; nextOffset: number };
+type ListingsResponse = { listings: ListingSummary[]; promoted?: ListingSummary[]; hasMore: boolean; nextOffset: number };
 
 const PAGE_SIZE = 24;
-const SORTS = ['newest', 'priceAsc', 'priceDesc', 'popular', 'nearest'] as const;
+const SORTS = ['relevance', 'newest', 'priceAsc', 'priceDesc', 'popular', 'nearest'] as const;
 
 /** Browse feed: search, category chips, filters, sorting, infinite scrolling, save hearts. */
 class MarketplaceWidget extends HTMLElement {
@@ -24,6 +25,9 @@ class MarketplaceWidget extends HTMLElement {
 
   private filters: Filters = { search: '', categoryId: '', subcategoryId: '', city: '', minPrice: '', maxPrice: '', condition: '', sort: 'newest' };
   private saved = new Set<string>();
+  private categories: Category[] = [];
+  /** Promoted listings shown above the results; the regular results skip them. */
+  private promotedIds = new Set<string>();
   private offset = 0;
   private requestId = 0;
   /** Set when searching within a radius; null means plain text matching on city. */
@@ -81,7 +85,7 @@ class MarketplaceWidget extends HTMLElement {
           </select>
         </form>
       </div>
-      <div class="${ui.sectionHead}"><h2 class="${ui.sectionTitle}" data-heading data-editor-text="heading">${th('browse.heading')}</h2><span class="${ui.status}" data-status role="status"></span></div>
+      <div class="${ui.sectionHead}"><h2 class="${ui.sectionTitle}" data-heading data-editor-text="heading">${th('browse.heading')}</h2><span class="${ui.row}"><span class="${ui.status}" data-status role="status"></span><button type="button" class="${ui.btn} ${ui.small}" data-save-search hidden>${icon('bookmark')}${th('saved.saveSearch')}</button></span></div>
       <div class="${ui.grid}" data-grid></div>
       <div data-empty hidden>${emptyState(t('browse.emptyTitle'), th('browse.emptyMessage'))}</div>
       <div data-sentinel aria-hidden="true"></div>
@@ -89,12 +93,16 @@ class MarketplaceWidget extends HTMLElement {
     </div></section>`;
 
     applyWidgetEditorSettings(this);
-    this.filters.search = await queryParam('q');
-    this.filters.categoryId = await queryParam('category');
-    this.filters.subcategoryId = this.filters.categoryId ? await queryParam('subcategory') : '';
-    (this.$('[data-search] input') as HTMLInputElement).value = this.filters.search;
+    await this.readUrl();
 
-    this.$('[data-search]')?.addEventListener('submit', (event) => { event.preventDefault(); this.filters.search = ((event.currentTarget as HTMLFormElement).elements.namedItem('search') as HTMLInputElement).value.trim(); void this.reload(); });
+    this.$('[data-search]')?.addEventListener('submit', (event) => {
+      event.preventDefault();
+      this.filters.search = ((event.currentTarget as HTMLFormElement).elements.namedItem('search') as HTMLInputElement).value.trim();
+      // A new search shows the best matches first unless the visitor chose another order.
+      if (this.filters.search && this.filters.sort === 'newest') this.setSort('relevance');
+      void this.reload();
+    });
+    this.$('[data-save-search]')?.addEventListener('click', (event) => void this.saveSearch(event.currentTarget as HTMLButtonElement));
     this.$('[data-filters]')?.addEventListener('change', () => this.readFilters());
     this.$('[data-filters]')?.addEventListener('submit', (event) => { event.preventDefault(); this.readFilters(); });
     this.$('[data-area]')?.addEventListener('change', () => void this.applyArea());
@@ -110,9 +118,71 @@ class MarketplaceWidget extends HTMLElement {
     const [categories, saved, hasMore] = await Promise.all([loadCategories(), loadSavedIds(), this.load(true)]);
     this.loader.start(hasMore === true);
     this.saved = saved;
+    this.categories = categories;
     this.syncHearts();
     this.renderCategories(categories);
     this.stopWatching = watchUnread((unread) => this.showUnread(unread));
+  }
+
+  /**
+   * Filters from the page address, so links (and saved searches) open the same results:
+   * q, category, subcategory, city, condition, min, max, and area=lat,lng,km with place.
+   */
+  private async readUrl() {
+    const [search, category, subcategory, city, condition, min, max, area, place] = await Promise.all(
+      ['q', 'category', 'subcategory', 'city', 'condition', 'min', 'max', 'area', 'place'].map((name) => queryParam(name)),
+    );
+    const number = (value: string) => (value && Number.isFinite(Number(value)) && Number(value) >= 0 ? value : '');
+    Object.assign(this.filters, {
+      search, categoryId: category, subcategoryId: category ? subcategory : '', condition: CONDITIONS.includes(condition as never) ? condition : '',
+      minPrice: number(min), maxPrice: number(max),
+    });
+    const [lat, lng, radiusKm] = area.split(',').map(Number);
+    if (area && Number.isFinite(lat) && Number.isFinite(lng) && radiusKm > 0) {
+      this.area = { latitude: lat, longitude: lng, radiusKm, label: place };
+      this.filters.city = '';
+    } else if (city) { this.area = null; this.filters.city = city; }
+    if (this.filters.search && this.filters.sort === 'newest') this.filters.sort = 'relevance';
+    (this.$('[data-search] input') as HTMLInputElement).value = this.filters.search;
+    const filters = this.$('[data-filters]') as HTMLFormElement, areaForm = this.$('[data-area]') as HTMLFormElement;
+    (filters.elements.namedItem('minPrice') as HTMLInputElement).value = this.filters.minPrice;
+    (filters.elements.namedItem('maxPrice') as HTMLInputElement).value = this.filters.maxPrice;
+    (filters.elements.namedItem('condition') as HTMLSelectElement).value = this.filters.condition;
+    (filters.elements.namedItem('sort') as HTMLSelectElement).value = this.filters.sort;
+    (areaForm.elements.namedItem('place') as HTMLInputElement).value = this.area?.label ?? this.filters.city;
+    const radius = areaForm.elements.namedItem('radius') as HTMLSelectElement;
+    if (this.area && ![...radius.options].some((option) => option.value === String(this.area?.radiusKm))) radius.add(new Option(t('browse.withinKm', { distance: this.area.radiusKm }), String(this.area.radiusKm)));
+    radius.value = this.area ? String(this.area.radiusKm) : '';
+  }
+
+  private setSort(sort: string) {
+    this.filters.sort = sort;
+    const select = (this.$('[data-filters]') as HTMLFormElement | null)?.elements.namedItem('sort') as HTMLSelectElement | null;
+    if (select) select.value = sort;
+  }
+
+  /** The current filters as a saved search. */
+  private searchParams(): SavedSearchParams {
+    const free = this.filters.categoryId === '__free';
+    return cleanSearchParams({
+      search: this.filters.search, categoryId: free ? '' : this.filters.categoryId, subcategoryId: free ? '' : this.filters.subcategoryId,
+      city: this.area ? '' : this.filters.city, condition: this.filters.condition,
+      minPrice: this.filters.minPrice, maxPrice: free ? 0 : this.filters.maxPrice,
+      lat: this.area?.latitude, lng: this.area?.longitude, radiusKm: this.area?.radiusKm ?? 0, place: this.area?.label ?? '',
+    });
+  }
+
+  private async saveSearch(button: HTMLButtonElement) {
+    const params = this.searchParams();
+    const category = this.categories.find((entry) => entry.slug === (params.subcategoryId || params.categoryId))?.title ?? '';
+    const name = [params.search, category, params.place || params.city].filter(Boolean).join(' · ') || t(this.filters.categoryId === '__free' ? 'browse.free' : 'saved.untitledSearch');
+    button.disabled = true;
+    try {
+      await withSignIn(() => api('/api/saved-searches', { method: 'POST', body: { name, params, alerts: true } }));
+      const status = this.$('[data-status]');
+      if (status) { status.textContent = t('saved.searchSaved'); status.dataset.tone = 'success'; }
+    } catch (error) { this.showError(errorMessage(error)); }
+    finally { button.disabled = false; }
   }
 
   private readFilters() {
@@ -225,7 +295,10 @@ class MarketplaceWidget extends HTMLElement {
     if (reset) this.offset = 0;
     status.textContent = reset ? '' : t('common.loadingMore'); status.dataset.tone = '';
     if (reset) { grid.innerHTML = skeletonTiles(8); (this.$('[data-empty]') as HTMLElement).hidden = true; }
+    const saveSearch = this.$('[data-save-search]');
+    if (saveSearch) saveSearch.hidden = !hasCriteria(this.searchParams());
     const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(this.offset), sort: this.filters.sort });
+    if (reset) params.set('promoted', '1');
     const free = this.filters.categoryId === '__free';
     if (this.filters.search) params.set('search', this.filters.search);
     if (this.filters.categoryId && !free) params.set('categoryId', this.filters.categoryId);
@@ -239,7 +312,9 @@ class MarketplaceWidget extends HTMLElement {
     try {
       const data = await api<ListingsResponse>(`/api/listings?${params}`);
       if (requestId !== this.requestId) return null;
-      const html = data.listings.map((listing) => listingTile(listing, { saved: this.saved.has(listing._id) })).join('');
+      if (reset) this.promotedIds = new Set((data.promoted ?? []).map((listing) => listing._id));
+      const promoted = reset ? (data.promoted ?? []).map((listing) => listingTile(listing, { saved: this.saved.has(listing._id), promoted: true })).join('') : '';
+      const html = promoted + data.listings.filter((listing) => !this.promotedIds.has(listing._id)).map((listing) => listingTile(listing, { saved: this.saved.has(listing._id) })).join('');
       if (reset) grid.innerHTML = html; else grid.insertAdjacentHTML('beforeend', html);
       bindTiles(grid, this.saved, (message) => this.showError(message));
       this.offset = data.nextOffset;

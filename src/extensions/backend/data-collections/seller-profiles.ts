@@ -16,6 +16,9 @@ export default {
     { type: 'BOOLEAN', displayName: 'Suspended', key: 'suspended' },
     { type: 'TEXT', displayName: 'Suspension reason', key: 'suspensionReason' },
     { type: 'DATETIME', displayName: 'Suspended at', key: 'suspendedAt' },
+    // Away mode: listings stay visible, but buyers can't buy or make offers.
+    { type: 'BOOLEAN', displayName: 'Away', key: 'away' },
+    { type: 'TEXT', displayName: 'Away message', key: 'awayMessage' },
   ],
   displayField: 'displayName',
   dataPermissions: {

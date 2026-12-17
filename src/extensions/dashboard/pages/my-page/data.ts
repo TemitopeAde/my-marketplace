@@ -4,14 +4,16 @@ export { COLLECTIONS };
 import type { DeliveryMethod, ListingCondition, ListingStatus } from '@/lib/types';
 import { uniqueListingSlug } from '@/lib/listing-slug';
 import { httpClient } from '@wix/essentials';
-import { sendImportantEmail, type ImportantEmailInput } from '@/lib/important-email';
+import { sendImportantEmail, type ImportantEmailInput, type ImportantEmailKind } from '@/lib/important-email';
 import { friendlyErrorMessage } from '@/lib/friendly-error';
 import { defaultCategories } from '@/lib/categories';
 import { formatDate as formatDateIn, formatNumber, t, translateKey, type Params } from '@/lib/i18n';
-import type { PayoutStatus, StripePlatformSummary } from '@/lib/stripe';
-import type { OrderItem, OrderPayout, OrderStatus, ShippingAddress } from '@/lib/commerce';
+import type { PayoutStatus, StripeMode, StripePlatformSummary } from '@/lib/stripe';
+import type { Fulfillment, OrderDispute, OrderIssue, OrderItem, OrderPayout, OrderStatus, ShippingAddress } from '@/lib/commerce';
 import { sellerUpdateText, type SellerUpdateDetails } from '@/lib/seller-notifications';
 import type { Locale } from '@/lib/i18n/locales';
+import { inventoryRemovalCondition, type ListingOptions } from '@/lib/inventory';
+import { listingSearchKeys } from '@/lib/search-index';
 
 /** Filter value for categories without a parent. */
 export const TOP_LEVEL = '__top__';
@@ -31,6 +33,7 @@ export type AdminListing = Item & {
   sellerId?: string; sellerName?: string; status?: ListingStatus; salePending?: boolean; rejectionReason?: string;
   views?: number; favoriteCount?: number; messageCount?: number; suspendedPreviousStatus?: ListingStatus;
   publishedAt?: Date | string | null; soldAt?: Date | string | null; createdAt?: Date | string; updatedAt?: Date | string;
+  searchKeys?: string[]; promotedUntil?: Date | string | null; options?: ListingOptions | null;
 };
 export type AdminCategory = Item & { slug?: string; title?: string; icon?: string; sortOrder?: number; enabled?: boolean; parentSlug?: string };
 export type AdminReport = Item & {
@@ -45,11 +48,23 @@ export type AdminConversation = Item & {
 };
 export type AdminMessage = Item & { conversationId?: string; senderId?: string; receiverId?: string; message?: string; read?: boolean; createdAt?: Date | string };
 export type AdminProfile = Item & { memberId?: string; displayName?: string; photo?: string; bio?: string; city?: string; memberSince?: Date | string; lastActiveAt?: Date | string; suspended?: boolean; suspensionReason?: string; suspendedAt?: Date | string | null };
-export type AdminReview = Item & { sellerId?: string; reviewerId?: string; reviewerName?: string; listingId?: string; rating?: number; comment?: string; createdAt?: Date | string };
+export type AdminReview = Item & {
+  sellerId?: string; reviewerId?: string; reviewerName?: string; listingId?: string; rating?: number; comment?: string; createdAt?: Date | string;
+  verified?: boolean; orderId?: string; reply?: string; repliedAt?: Date | string | null;
+};
 export type AdminSettings = Item & {
   requireApproval?: boolean; requireSellerApproval?: boolean; requireStripeOnboarding?: boolean; commissionPercent?: number; defaultCurrency?: string; language?: string;
+  promotionsEnabled?: boolean; promotionPrice?: number; promotionDays?: number;
 };
-export type SettingsValues = { requireApproval: boolean; requireSellerApproval: boolean; requireStripeOnboarding: boolean; commissionPercent: number; defaultCurrency: string };
+export type SettingsValues = {
+  requireApproval: boolean; requireSellerApproval: boolean; requireStripeOnboarding: boolean; commissionPercent: number; defaultCurrency: string;
+  promotionsEnabled: boolean; promotionPrice: number; promotionDays: number;
+};
+/** A seller's paid promotion of a listing. */
+export type AdminPromotion = Item & {
+  listingId?: string; listingTitle?: string; sellerId?: string; sellerName?: string; amount?: number; currency?: string; days?: number;
+  status?: 'PENDING' | 'PAID' | 'EXPIRED' | 'FAILED'; livemode?: boolean; createdAt?: Date | string; paidAt?: Date | string | null; endsAt?: Date | string | null;
+};
 /** A seller's Stripe connected account, as last synced from Stripe. Holds no secrets. */
 export type AdminStripeAccount = Item & {
   memberId?: string; accountId?: string; platformAccountId?: string; livemode?: boolean; country?: string;
@@ -60,6 +75,8 @@ export type AdminOrder = Item & {
   items?: OrderItem[]; payouts?: OrderPayout[]; currency?: string; subtotal?: number; shipping?: number; total?: number;
   commissionTotal?: number; commissionPercent?: number; refundedTotal?: number; shippingAddress?: ShippingAddress | null;
   paymentIntentId?: string; livemode?: boolean; createdAt?: Date | string; paidAt?: Date | string | null;
+  discount?: number; fulfillments?: Fulfillment[]; issues?: OrderIssue[];
+  dispute?: OrderDispute | null; disputeStatus?: string; needsAttention?: boolean;
 };
 export type VendorApplicationStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 export type AdminVendorApplication = Item & {
@@ -312,9 +329,30 @@ async function adminApi<T>(path: string, init: { method?: string; body?: unknown
   return data;
 }
 
+/** Settles a buyer's request from the dashboard: refund the seller's items, or close it with a note. */
+export const settleOrderRequest = (orderId: string, issueId: string, action: 'REFUND' | 'CLOSE', note = '') =>
+  adminApi<{ order: AdminOrder }>('/api/admin/order-requests', { method: 'POST', body: { orderId, issueId, action, note } }).then((result) => result.order);
+
+/** Adds search keys to listings that have none (created before typo-tolerant search). Returns how many were updated. */
+export async function indexListingsForSearch(): Promise<number> {
+  let offset = 0, updated = 0;
+  for (let batch = 0; batch < 200; batch++) {
+    const result = await adminApi<{ updated: number; nextOffset: number; done: boolean }>('/api/admin/listings', { method: 'POST', body: { action: 'INDEX', offset } });
+    updated += result.updated; offset = result.nextOffset;
+    if (result.done) break;
+  }
+  return updated;
+}
+
+/** The latest paid promotions, newest first. */
+export async function loadPromotions(limit = 20): Promise<AdminPromotion[]> {
+  const result = await items.query(COLLECTIONS.promotions).eq('status', 'PAID').descending('paidAt').limit(limit).find();
+  return result.items as unknown as AdminPromotion[];
+}
+
 /** The site owner's Stripe connection (never the key itself). */
 export const loadStripePlatform = () => adminApi<StripePlatformSummary>('/api/stripe/platform');
-export const connectStripe = (secretKey: string) => adminApi<StripePlatformSummary>('/api/stripe/platform', { method: 'POST', body: { secretKey } });
+export const connectStripe = (secretKey: string, mode: StripeMode) => adminApi<StripePlatformSummary>('/api/stripe/platform', { method: 'POST', body: { secretKey, mode } });
 export const disconnectStripe = () => adminApi<StripePlatformSummary>('/api/stripe/platform', { method: 'DELETE' });
 /** Re-reads every unfinished seller account from Stripe. */
 export const syncStripeAccounts = () => adminApi<{ checked: number }>('/api/stripe/sync', { method: 'POST' });
@@ -377,8 +415,16 @@ async function patch<T extends Item>(collectionId: string, current: T, changes: 
   return updated as unknown as T;
 }
 
-export function updateListing(listing: AdminListing, changes: Partial<AdminListing>) {
-  return patch(COLLECTIONS.listings, listing, { ...changes, updatedAt: new Date() });
+export async function updateListing(listing: AdminListing, changes: Partial<AdminListing>): Promise<AdminListing> {
+  // Search reads these keys: keep them in step with the text they come from.
+  const text = (['title', 'description', 'location', 'city'] as const).some((key) => changes[key] !== undefined);
+  const indexed = text ? { ...changes, searchKeys: listingSearchKeys({ ...listing, ...changes }) } : changes;
+  // Updating a whole listing from the dashboard can overwrite a checkout's newer stock or holds.
+  const fields = Object.entries({ ...indexed, updatedAt: new Date() }).filter(([fieldPath]) => fieldPath !== '_id');
+  const modifications = fields.map(([fieldPath, value]) => value === undefined
+    ? { fieldPath, action: 'REMOVE_FIELD' as const }
+    : { fieldPath, action: 'SET_FIELD' as const, value });
+  return items.patch<AdminListing>(COLLECTIONS.listings, listing._id, modifications);
 }
 
 /** Status transitions also stamp the dates the site relies on. */
@@ -389,6 +435,10 @@ export function setListingStatus(listing: AdminListing, status: ListingStatus, r
   if (status === 'REJECTED') changes.rejectionReason = rejectionReason ?? '';
   else if (listing.rejectionReason) changes.rejectionReason = '';
   return updateListing(listing, changes).then(async (saved) => {
+    // A listing going live alerts members whose saved searches it matches.
+    if (status === 'ACTIVE' && listing.status !== 'ACTIVE') {
+      await adminApi('/api/admin/listings', { method: 'POST', body: { action: 'PUBLISHED', listingId: listing._id } }).catch((error) => console.warn('Unable to send saved-search alerts', error));
+    }
     if (listing.sellerId && listing.sellerId !== 'site-admin' && listing.status !== status && ['ACTIVE', 'REJECTED'].includes(status)) {
       await notifySeller(listing.sellerId, {
         kind: status === 'ACTIVE' ? 'LISTING_APPROVED' : 'LISTING_REJECTED',
@@ -405,7 +455,7 @@ export function setListingStatus(listing: AdminListing, status: ListingStatus, r
  * if it changes later; the title and message are kept as a fallback. Notification failures never
  * undo the admin action that triggered them.
  */
-export async function notifySeller(memberId: string, details: SellerUpdateDetails, listingId?: string): Promise<void> {
+export async function notifySeller(memberId: string, details: SellerUpdateDetails & { kind: ImportantEmailKind }, listingId?: string): Promise<void> {
   const { title, message } = sellerUpdateText(details, t);
   const email: ImportantEmailInput = { kind: details.kind, memberId, listingTitle: details.listingTitle, reason: details.reason };
   const results = await Promise.allSettled([
@@ -426,14 +476,20 @@ export async function createListing(values: Partial<AdminListing>): Promise<Admi
     views: 0, favoriteCount: 0, messageCount: 0, salePending: false,
     sellerId: 'site-admin', sellerName: t('common.marketplaceTeam'),
     ...values,
-    slug,
+    slug, searchKeys: listingSearchKeys(values),
     publishedAt: values.status === 'ACTIVE' ? now : null,
     createdAt: now, updatedAt: now,
   });
   return created as unknown as AdminListing;
 }
 
-export const deleteListing = (id: string) => items.remove(COLLECTIONS.listings, id);
+export async function deleteListing(id: string) {
+  const listing = await items.get(COLLECTIONS.listings, id, { consistentRead: true });
+  if (!listing) return;
+  const condition = inventoryRemovalCondition(listing);
+  if (!condition) throw new Error(t('api.itemReserved'));
+  if (!await items.remove(COLLECTIONS.listings, id, { condition })) throw new Error(t('api.inventoryChanged'));
+}
 
 export function updateReport(report: AdminReport, status: ReportStatus, resolution: string, moderatorNotes = report.moderatorNotes ?? '') {
   return patch(COLLECTIONS.reports, report, { status, resolution, moderatorNotes, resolvedAt: status === 'OPEN' ? undefined : new Date() });

@@ -14,6 +14,9 @@ export default {
     { type: 'TEXT', key: 'kind' },
     { type: 'TEXT', key: 'listingTitle' },
     { type: 'TEXT', key: 'reason' },
+    // Formatted amount (offers, price drops) and saved-search name, for the update's text.
+    { type: 'TEXT', key: 'amount' },
+    { type: 'TEXT', key: 'search' },
     { type: 'BOOLEAN', key: 'read' },
     { type: 'DATETIME', key: 'createdAt' },
   ],
