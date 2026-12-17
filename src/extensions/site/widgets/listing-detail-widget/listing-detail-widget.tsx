@@ -167,17 +167,22 @@ class ListingDetailWidget extends HTMLElement {
   }
 
   /**
-   * Buy with the marketplace's checkout: shown when the item can be bought. Until the site owner
-   * connects Stripe it shows switched off, with the reason, for anything with a price.
+   * Buy with the marketplace's checkout, on every live listing. Until the site owner connects
+   * Stripe it shows switched off with that reason; after, it is switched off with the reason when
+   * the item can't be sold online or the seller can't take payments yet.
    */
   private buyPanel(listing: Listing): string {
     const purchase = this.purchase, id = listing._id;
     if (!purchase) { cartLog('warn', `No Add to cart on listing ${id}: the server sent no purchase details.`); return ''; }
     if (listing.status !== 'ACTIVE' || listing.salePending) { cartLog('info', `No Add to cart on listing ${id}: ${PURCHASE_BLOCK_NOTES.UNAVAILABLE}.`); return ''; }
     if (!purchase.enabled) {
-      if (!((listing.price ?? 0) > 0) || !listing.currency) { cartLog('info', `No Add to cart on listing ${id}: ${PURCHASE_BLOCK_NOTES.NOT_FOR_SALE}.`); return ''; }
       cartLog('warn', `Add to cart is disabled on listing ${id}. ${CHECKOUT_SETUP_HINT}`);
-      return this.checkoutOffPanel(listing, purchase);
+      if (!((listing.price ?? 0) > 0) || !listing.currency) cartLog('info', `Listing ${id} has no price or no currency, so it can’t be bought online even once Stripe is connected.`);
+      return this.disabledBuyPanel(listing, purchase, th('api.checkoutUnavailable'));
+    }
+    if (purchase.reason === 'NOT_FOR_SALE' || purchase.reason === 'SELLER_NOT_READY') {
+      cartLog('info', `Add to cart is disabled on listing ${id}: ${PURCHASE_BLOCK_NOTES[purchase.reason]} (${purchase.reason}).`);
+      return this.disabledBuyPanel(listing, purchase, th(`cart.reason.${purchase.reason}`));
     }
     if (purchase.reason && purchase.reason !== 'RESERVED') { cartLog('info', `No Add to cart on listing ${id}: ${PURCHASE_BLOCK_NOTES[purchase.reason]} (${purchase.reason}).`); return ''; }
     if (purchase.reason === 'RESERVED') cartLog('info', `Listing ${id}: ${PURCHASE_BLOCK_NOTES.RESERVED}; Add to cart still works and the buyer is told.`);
@@ -206,14 +211,15 @@ class ListingDetailWidget extends HTMLElement {
       <hr class="${ui.divider}"/>`;
   }
 
-  /** The buy panel while checkout is off: delivery cost, and Add to cart switched off with the reason. */
-  private checkoutOffPanel(listing: Listing, purchase: PurchaseInfo): string {
-    const shipping = purchase.deliveryMethod === 'PICKUP' ? ''
+  /** The buy panel when the item can't be bought now: delivery cost, and Add to cart switched off with `reasonHtml` under it. */
+  private disabledBuyPanel(listing: Listing, purchase: PurchaseInfo, reasonHtml: string): string {
+    // A shipping fee needs the listing's currency to be shown.
+    const shipping = purchase.deliveryMethod === 'PICKUP' || (purchase.shippingFee > 0 && !listing.currency) ? ''
       : `<span>${icon('truck')}${purchase.shippingFee > 0 ? th('cart.shippingCost', { price: formatPrice(purchase.shippingFee, listing.currency) }) : th('cart.freeShipping')}</span>`;
     return `<div class="${ui.stack}" style="gap:10px" data-buy>
         ${shipping ? `<div class="${ui.metaLine}">${shipping}</div>` : ''}
-        <button type="button" class="${ui.btn} ${ui.primary} ${ui.block} ${ui.large}" data-add-cart aria-disabled="true" aria-describedby="mp-checkout-off">${icon('cart')}<span data-editor-text="add-to-cart">${th('cart.add')}</span></button>
-        <p class="${ui.muted}" id="mp-checkout-off">${th('api.checkoutUnavailable')}</p>
+        <button type="button" class="${ui.btn} ${ui.primary} ${ui.block} ${ui.large}" data-add-cart aria-disabled="true" aria-describedby="mp-buy-note">${icon('cart')}<span data-editor-text="add-to-cart">${th('cart.add')}</span></button>
+        <p class="${ui.muted}" id="mp-buy-note">${reasonHtml}</p>
       </div>
       <hr class="${ui.divider}"/>`;
   }
@@ -371,7 +377,7 @@ class ListingDetailWidget extends HTMLElement {
     const add = this.$('[data-add-cart]') as HTMLButtonElement | null;
     add?.addEventListener('click', async () => {
       // Switched off with `aria-disabled` while checkout is off, so the reason stays reachable.
-      if (add.getAttribute('aria-disabled') === 'true') { cartLog('info', `Add to cart clicked on listing ${listing._id} while disabled. ${CHECKOUT_SETUP_HINT}`); return; }
+      if (add.getAttribute('aria-disabled') === 'true') { cartLog('info', `Add to cart clicked on listing ${listing._id} while disabled. ${this.purchase?.enabled ? `It can’t be bought: ${PURCHASE_BLOCK_NOTES[this.purchase.reason ?? 'NOT_FOR_SALE']}.` : CHECKOUT_SETUP_HINT}`); return; }
       const delivery = ((this.$('[data-delivery-choice]') as HTMLSelectElement | null)?.value ?? 'PICKUP') as DeliveryChoice;
       const quantity = this.querySelector<HTMLInputElement>('[data-buy-quantity]');
       if (quantity && !quantity.reportValidity()) return;
