@@ -1,10 +1,10 @@
 import type { APIRoute } from 'astro';
 import { currentMember, getSettings, handleError, json } from '../../lib/server';
 import { getSellerAccess } from '../../lib/vendor-server';
-import { cartCount } from '../../lib/commerce-server';
+import { cartSummary } from '../../lib/commerce-server';
 import { contextDb, platformRow, summarize } from '../../lib/stripe-server';
 
-/** Who is signed in, the cart count, and whether they may sell. Visitors get signedIn: false. */
+/** Who is signed in, the cart count and listings in it, and whether they may sell. Visitors get signedIn: false. */
 export const GET: APIRoute = async () => {
   try {
     const [member, settings, platform] = await Promise.all([currentMember().catch(() => null), getSettings(), platformRow(contextDb).catch(() => null)]);
@@ -14,7 +14,7 @@ export const GET: APIRoute = async () => {
       requireSellerApproval: settings.requireSellerApproval, checkout: summarize(platform).configured,
     };
     if (!member) return json({ signedIn: false, marketplace });
-    const [seller, cart] = await Promise.all([getSellerAccess(member.id), cartCount(member.id).catch(() => 0)]);
-    return json({ signedIn: true, memberId: member.id, name: member.name, photo: member.photo, marketplace, seller, cartCount: cart });
+    const [seller, cart] = await Promise.all([getSellerAccess(member.id), cartSummary(member.id).catch(() => ({ count: 0, listingIds: [] }))]);
+    return json({ signedIn: true, memberId: member.id, name: member.name, photo: member.photo, marketplace, seller, cartCount: cart.count, cartListingIds: cart.listingIds });
   } catch (error) { return handleError(error); }
 };

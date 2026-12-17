@@ -3,6 +3,7 @@ import type { SiteCatalog } from '../../types';
 const messages: SiteCatalog = {
   // Shared words
   'common.cancel': 'منسوخ کریں',
+  'common.close': "بند کریں",
   'common.save': 'محفوظ کریں',
   'common.saved': 'محفوظ شدہ',
   'common.share': 'شیئر کریں',
@@ -698,6 +699,7 @@ const messages: SiteCatalog = {
   'cart.addFailed': "یہ چیز آپ کی ٹوکری میں شامل نہیں ہو سکی",
   'cart.inCart': "آپ کی ٹوکری میں",
   'cart.viewCart': "ٹوکری دیکھیں",
+  'cart.chooseOptions': "آپشن منتخب کریں",
   'cart.delivery': "ترسیل",
   'cart.shippingCost': "شپنگ {price}",
   'cart.freeShipping': "مفت شپنگ",

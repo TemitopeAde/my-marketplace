@@ -10,6 +10,7 @@ import type { Catalog } from '../../core';
 const messages = {
   // Shared words
   'common.cancel': 'Cancel',
+  'common.close': "Close",
   'common.save': 'Save',
   'common.saved': 'Saved',
   'common.share': 'Share',
@@ -721,6 +722,7 @@ const messages = {
   'cart.addFailed': "Unable to add this item to your cart",
   'cart.inCart': "In your cart",
   'cart.viewCart': "View cart",
+  'cart.chooseOptions': "Choose options",
   'cart.delivery': "Delivery",
   'cart.shippingCost': "Shipping {price}",
   'cart.freeShipping': "Free shipping",

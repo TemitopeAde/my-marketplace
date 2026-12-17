@@ -2,6 +2,7 @@ import type { SiteCatalog } from '../../types';
 
 const messages = {
   'common.cancel': "Hủy",
+  'common.close': "Đóng",
   'common.save': "Lưu",
   'common.saved': "cứu",
   'common.share': "Chia sẻ",
@@ -262,6 +263,7 @@ const messages = {
   'cart.addFailed': "Không thể thêm món này vào giỏ hàng",
   'cart.inCart': "Đã có trong giỏ hàng",
   'cart.viewCart': "Xem giỏ hàng",
+  'cart.chooseOptions': "Chọn tùy chọn",
   'cart.delivery': "Hình thức nhận hàng",
   'cart.shippingCost': "Phí giao hàng {price}",
   'cart.freeShipping': "Miễn phí giao hàng",

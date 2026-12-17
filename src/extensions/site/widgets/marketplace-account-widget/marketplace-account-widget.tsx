@@ -96,13 +96,21 @@ class MarketplaceAccountWidget extends HTMLElement {
     if (this.tab === 'saved') void this.showTab();
   };
 
+  /** A listing card's Add to cart (src/lib/listing-tile.ts) sends the cart's new unit count. */
+  private readonly cartChanged = (event: Event) => this.setCartCount(Number((event as CustomEvent<number>).detail) || 0);
+
   connectedCallback() {
     window.addEventListener('marketplace:sidebar-removed', this.sidebarRemoval);
+    window.addEventListener('marketplace:cart-changed', this.cartChanged);
     void this.start();
     void location.onChange(() => { if (this.isConnected) void this.start(); });
   }
 
-  disconnectedCallback() { window.removeEventListener('marketplace:sidebar-removed', this.sidebarRemoval); this.sellingLoader?.stop(); }
+  disconnectedCallback() {
+    window.removeEventListener('marketplace:sidebar-removed', this.sidebarRemoval);
+    window.removeEventListener('marketplace:cart-changed', this.cartChanged);
+    this.sellingLoader?.stop();
+  }
 
   private $(selector: string) { return this.querySelector<HTMLElement>(selector); }
 

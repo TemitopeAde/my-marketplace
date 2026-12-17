@@ -81,9 +81,5 @@ export function searchQueryString(params: SavedSearchParams): string {
   if (params.condition) query.set('condition', params.condition);
   if (params.minPrice !== null) query.set('min', String(params.minPrice));
   if (params.maxPrice !== null) query.set('max', String(params.maxPrice));
-  if (params.radiusKm && params.lat !== null && params.lng !== null) {
-    query.set('area', `${params.lat},${params.lng},${params.radiusKm}`);
-    if (params.place) query.set('place', params.place);
-  }
   return query.toString();
 }

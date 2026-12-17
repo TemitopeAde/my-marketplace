@@ -3,6 +3,7 @@ import type { SiteCatalog } from '../../types';
 const messages: SiteCatalog = {
   // Shared words
   'common.cancel': 'Отмена',
+  'common.close': "Закрыть",
   'common.save': 'Сохранить',
   'common.saved': 'Сохранено',
   'common.share': 'Поделиться',
@@ -738,6 +739,7 @@ const messages: SiteCatalog = {
   'cart.addFailed': "Не удалось добавить товар в корзину",
   'cart.inCart': "В корзине",
   'cart.viewCart': "Открыть корзину",
+  'cart.chooseOptions': "Выбрать вариант",
   'cart.delivery': "Доставка",
   'cart.shippingCost': "Доставка {price}",
   'cart.freeShipping': "Бесплатная доставка",

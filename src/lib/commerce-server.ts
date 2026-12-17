@@ -121,9 +121,11 @@ export async function purchaseInfo(listing: DataItem, viewerId: string | null): 
 const cartRows = (memberId: string) => contextDb.find(COLLECTIONS.cartItems, { memberId }, MAX_CART_ITEMS, true);
 const openOrders = (buyerId: string) => contextDb.find(COLLECTIONS.orders, { buyerId, status: 'PENDING' }, 20, true);
 
-export async function cartCount(memberId: string): Promise<number> {
+/** How many units are in the member's cart, and which listings, so listing cards can show them as added. */
+export async function cartSummary(memberId: string): Promise<{ count: number; listingIds: string[] }> {
   const rows = await cartRows(memberId);
-  return [...new Map(rows.map((row) => [rowKey(row.listingId, row.option), orderQuantity(row.quantity)])).values()].reduce((total, quantity) => total + quantity, 0);
+  const count = [...new Map(rows.map((row) => [rowKey(row.listingId, row.option), orderQuantity(row.quantity)])).values()].reduce((total, quantity) => total + quantity, 0);
+  return { count, listingIds: [...new Set(rows.map((row) => String(row.listingId ?? '')).filter(Boolean))] };
 }
 
 /** Per-unit price after a percentage discount, in minor units. */

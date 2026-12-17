@@ -2,6 +2,7 @@ import type { SiteCatalog } from '../../types';
 
 const messages = {
   'common.cancel': "বাতিল করুন",
+  'common.close': "বন্ধ করুন",
   'common.save': "সংরক্ষণ করুন",
   'common.saved': "বাঁচানো",
   'common.share': "শেয়ার করুন",
@@ -262,6 +263,7 @@ const messages = {
   'cart.addFailed': "এই পণ্যটি আপনার কার্টে যোগ করা যায়নি",
   'cart.inCart': "আপনার কার্টে আছে",
   'cart.viewCart': "কার্ট দেখুন",
+  'cart.chooseOptions': "অপশন বেছে নিন",
   'cart.delivery': "ডেলিভারি",
   'cart.shippingCost': "শিপিং {price}",
   'cart.freeShipping': "ফ্রি শিপিং",

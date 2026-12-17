@@ -2,6 +2,7 @@ import type { SiteCatalog } from '../../types';
 
 const messages = {
   'common.cancel': "రద్దు చేయండి",
+  'common.close': "మూసివేయండి",
   'common.save': "సేవ్ చేయండి",
   'common.saved': "సేవ్ చేయబడింది",
   'common.share': "షేర్",
@@ -262,6 +263,7 @@ const messages = {
   'cart.addFailed': "ఈ వస్తువును మీ కార్ట్‌కు జోడించలేకపోయాం",
   'cart.inCart': "మీ కార్ట్‌లో ఉంది",
   'cart.viewCart': "కార్ట్ చూడండి",
+  'cart.chooseOptions': "ఎంపికను ఎంచుకోండి",
   'cart.delivery': "డెలివరీ",
   'cart.shippingCost': "షిప్పింగ్ {price}",
   'cart.freeShipping': "ఉచిత షిప్పింగ్",

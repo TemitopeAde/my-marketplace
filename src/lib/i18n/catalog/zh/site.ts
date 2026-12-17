@@ -2,6 +2,7 @@ import type { SiteCatalog } from '../../types';
 
 const messages = {
   'common.cancel': "取消",
+  'common.close': "关闭",
   'common.save': "保存",
   'common.saved': "拯救",
   'common.share': "分享",
@@ -262,6 +263,7 @@ const messages = {
   'cart.addFailed': "无法将此商品加入购物车",
   'cart.inCart': "已在购物车中",
   'cart.viewCart': "查看购物车",
+  'cart.chooseOptions': "选择选项",
   'cart.delivery': "交付方式",
   'cart.shippingCost': "运费 {price}",
   'cart.freeShipping': "包邮",

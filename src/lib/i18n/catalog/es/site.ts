@@ -2,6 +2,7 @@ import type { SiteCatalog } from '../../types';
 
 const messages = {
   'common.cancel': "Cancelar",
+  'common.close': "Cerrar",
   'common.save': "Guardar",
   'common.saved': "Guardado",
   'common.share': "Compartir",
@@ -657,6 +658,7 @@ const messages = {
   'cart.addFailed': "No se pudo añadir este artículo a tu carrito",
   'cart.inCart': "En tu carrito",
   'cart.viewCart': "Ver carrito",
+  'cart.chooseOptions': "Elegir opciones",
   'cart.delivery': "Entrega",
   'cart.shippingCost': "Envío {price}",
   'cart.freeShipping': "Envío gratis",

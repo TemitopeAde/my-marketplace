@@ -2,6 +2,7 @@ import type { SiteCatalog } from '../../types';
 
 const messages = {
   'common.cancel': "Batal",
+  'common.close': "Tutup",
   'common.save': "Simpen",
   'common.saved': "Disimpen",
   'common.share': "Bagekake",
@@ -657,6 +658,7 @@ const messages = {
   'cart.addFailed': "Ora bisa nglebokake barang iki menyang kranjang",
   'cart.inCart': "Ana ing kranjang sampeyan",
   'cart.viewCart': "Deleng kranjang",
+  'cart.chooseOptions': "Pilih pilihan",
   'cart.delivery': "Pangiriman",
   'cart.shippingCost': "Ongkir {price}",
   'cart.freeShipping': "Gratis ongkir",

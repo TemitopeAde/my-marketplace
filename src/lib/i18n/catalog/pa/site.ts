@@ -2,6 +2,7 @@ import type { SiteCatalog } from '../../types';
 
 const messages = {
   'common.cancel': "ਰੱਦ ਕਰੋ",
+  'common.close': "ਬੰਦ ਕਰੋ",
   'common.save': "ਸਾਂਭੋ",
   'common.saved': "ਸਵੈ",
   'common.share': "ਕਾਪੀਰਾਈਟ",
@@ -262,6 +263,7 @@ const messages = {
   'cart.addFailed': "ਇਹ ਚੀਜ਼ ਤੁਹਾਡੀ ਕਾਰਟ ਵਿੱਚ ਨਹੀਂ ਜੋੜੀ ਜਾ ਸਕੀ",
   'cart.inCart': "ਤੁਹਾਡੀ ਕਾਰਟ ਵਿੱਚ ਹੈ",
   'cart.viewCart': "ਕਾਰਟ ਦੇਖੋ",
+  'cart.chooseOptions': "ਵਿਕਲਪ ਚੁਣੋ",
   'cart.delivery': "ਡਿਲੀਵਰੀ",
   'cart.shippingCost': "ਸ਼ਿਪਿੰਗ {price}",
   'cart.freeShipping': "ਮੁਫ਼ਤ ਸ਼ਿਪਿੰਗ",

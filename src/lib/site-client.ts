@@ -187,6 +187,8 @@ export function loadCategories(): Promise<Category[]> {
 export interface ListingSummary {
   _id: string; slug?: string; title?: string; price?: number; currency?: string; city?: string; image?: string; coverImage?: string; images?: string[];
   status?: string; salePending?: boolean; distanceKm?: number; stockQuantity?: number;
+  /** Used by the card's Add to cart button: hidden on the viewer's own listings; with options, it opens the listing to choose. */
+  sellerId?: string; options?: unknown;
 }
 
 export function listingImage(listing: { image?: string; coverImage?: string; images?: string[] }): string {
@@ -234,15 +236,6 @@ export async function geocode(query: string): Promise<Place | null> {
   const place = match ? { latitude: Number(match.lat), longitude: Number(match.lon), label: match.display_name.split(',').slice(0, 2).join(',').trim() } : null;
   try { localStorage.setItem(GEOCODE_CACHE_KEY, JSON.stringify({ ...cache, [key]: place })); } catch { /* storage full or blocked */ }
   return place;
-}
-
-const SAVED_AREA_KEY = 'mp-search-area';
-export interface SearchArea extends Place { radiusKm: number }
-export function loadSearchArea(): SearchArea | null {
-  try { const area = JSON.parse(localStorage.getItem(SAVED_AREA_KEY) ?? 'null') as SearchArea | null; return area && Number.isFinite(area.latitude) ? area : null; } catch { return null; }
-}
-export function saveSearchArea(area: SearchArea | null): void {
-  try { if (area) localStorage.setItem(SAVED_AREA_KEY, JSON.stringify(area)); else localStorage.removeItem(SAVED_AREA_KEY); } catch { /* storage blocked */ }
 }
 
 export function formatDistance(km?: number): string {

@@ -2,6 +2,7 @@ import type { SiteCatalog } from '../../types';
 
 const messages = {
   'common.cancel': "취소",
+  'common.close': "닫기",
   'common.save': "저장",
   'common.saved': "구원",
   'common.share': "공유",
@@ -262,6 +263,7 @@ const messages = {
   'cart.addFailed': "이 상품을 장바구니에 담을 수 없습니다",
   'cart.inCart': "장바구니에 있음",
   'cart.viewCart': "장바구니 보기",
+  'cart.chooseOptions': "옵션 선택",
   'cart.delivery': "수령 방법",
   'cart.shippingCost': "배송비 {price}",
   'cart.freeShipping': "무료 배송",

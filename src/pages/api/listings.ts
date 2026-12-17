@@ -2,7 +2,7 @@ import type { APIRoute } from 'astro';
 import { COLLECTIONS, PUBLIC_STATUSES, assertMemberActive, cleanText, currentMember, currentMemberId, elevatedInsert, elevatedQuery, ensureProfile, getSettings, handleError, json, publicListing, readJson, validateListing, apiError } from '../../lib/server';
 import { runInBackground } from '../../backend/run-in-background';
 import type { ListingInput } from '../../lib/types';
-import { approximate, boundingBox, distanceKm, isValidCoordinates, type Coordinates } from '../../lib/geo';
+import { approximate, isValidCoordinates } from '../../lib/geo';
 import { createListingSlug } from '../../lib/listing-slug-server';
 import { assertCanSell } from '../../lib/vendor-server';
 import { sanitizeRichText } from '../../lib/rich-text';
@@ -11,8 +11,6 @@ import { listingOptions } from '../../lib/inventory';
 import { listingSearchKeys, queryKeyOptions, queryWords, relevanceScore } from '../../lib/search-index';
 import { alertNewListing } from '../../lib/saved-searches-server';
 
-/** Most listings a radius search ranks in memory; beyond this, results are the newest in the area. */
-const RADIUS_SCAN_LIMIT = 500;
 /** Most matches a search sorted by relevance ranks in memory; beyond this, the newest matches. */
 const RELEVANCE_SCAN_LIMIT = 300;
 /** Promoted listings shown above the feed's first page, picked at random from those that match. */
@@ -44,12 +42,12 @@ function indexMissing(rows: Row[]): void {
 }
 
 /** A few live promoted listings that match the feed's filters, in random order. */
-async function promotedListings(and: Record<string, unknown>[], keep: (row: Row) => boolean): Promise<Row[]> {
+async function promotedListings(and: Record<string, unknown>[]): Promise<Row[]> {
   const result = await elevatedQuery(COLLECTIONS.listings, {
     filter: { $and: [...and, { promotedUntil: { $exists: true } }] }, sort: [{ fieldName: 'promotedUntil', order: 'DESC' }], paging: { limit: PROMOTED_SCAN_LIMIT },
   });
   const now = Date.now();
-  const live = (result.items as Row[]).filter((row) => row.promotedUntil && new Date(row.promotedUntil).getTime() > now && keep(row));
+  const live = (result.items as Row[]).filter((row) => row.promotedUntil && new Date(row.promotedUntil).getTime() > now);
   for (let index = live.length - 1; index > 0; index--) {
     const other = Math.floor(Math.random() * (index + 1));
     [live[index], live[other]] = [live[other], live[index]];
@@ -58,17 +56,16 @@ async function promotedListings(and: Record<string, unknown>[], keep: (row: Row)
 }
 const CONDITIONS = ['NEW', 'LIKE_NEW', 'GOOD', 'FAIR', 'FOR_PARTS'];
 
-const numberParam = (value: string | null, allowNegative = false): number | null => {
+const numberParam = (value: string | null): number | null => {
   if (value === null || value.trim() === '') return null;
   const parsed = Number(value);
-  return Number.isFinite(parsed) && (allowNegative || parsed >= 0) ? parsed : null;
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
 };
 
 /**
  * Feed: ACTIVE listings with search and filters.
  * ?seller=<memberId>: a seller's public listings (active and sold).
  * ?mine=1: every listing of the signed-in member, any status.
- * ?lat=&lng=&radiusKm=: only listings within the radius, each with distanceKm. sort=nearest orders by distance.
  * ?search= matches every word, allowing for typos; sort=relevance ranks the best matches first.
  * ?promoted=1 also returns, on the first page, up to four promoted listings matching the filters (`promoted`).
  */
@@ -82,10 +79,6 @@ export const GET: APIRoute = async ({ url }) => {
     const sortKey = params.get('sort') ?? 'newest', sort = SORTS[sortKey] ?? SORTS.newest;
     const words = queryWords(search), ranked = sortKey === 'relevance' && words.length > 0;
     const feed = params.get('promoted') === '1' && offset === 0 && params.get('mine') !== '1' && !sellerId;
-    const center = { latitude: numberParam(params.get('lat'), true), longitude: numberParam(params.get('lng'), true) };
-    const origin: Coordinates | null = isValidCoordinates(center) ? center : null;
-    const radiusKm = origin ? Math.min(numberParam(params.get('radiusKm')) ?? (sortKey === 'nearest' ? 500 : 0), 1000) : 0;
-
     const and: Record<string, unknown>[] = [];
     if (params.get('mine') === '1') and.push({ sellerId: await currentMemberId() });
     else if (sellerId) and.push({ sellerId }, { status: { $in: PUBLIC_STATUSES } });
@@ -105,36 +98,17 @@ export const GET: APIRoute = async ({ url }) => {
     }
     if (!words.length && search) and.push({ $or: [{ title: { $contains: search } }, { description: { $contains: search } }, { location: { $contains: search } }] });
 
-    if (origin && radiusKm > 0) {
-      // Wix Data has no geo queries: narrow to a lat/lng box in the database, then measure exact distances here.
-      const box = boundingBox(origin, radiusKm);
-      and.push({ latitude: { $gte: box.minLat } }, { latitude: { $lte: box.maxLat } });
-      if (box.minLng >= -180 && box.maxLng <= 180) and.push({ longitude: { $gte: box.minLng } }, { longitude: { $lte: box.maxLng } });
-      const scan = await elevatedQuery(COLLECTIONS.listings, { filter: { $and: and }, sort: [sortKey === 'nearest' ? SORTS.newest : sort], paging: { limit: RADIUS_SCAN_LIMIT } });
-      const nearby = scan.items
-        .map((item) => ({ ...item, distanceKm: Math.round(distanceKm(origin, { latitude: Number(item.latitude), longitude: Number(item.longitude) }) * 10) / 10 }))
-        .filter((item) => item.distanceKm <= radiusKm);
-      if (sortKey === 'nearest') nearby.sort((a, b) => a.distanceKm - b.distanceKm);
-      const ordered = ranked ? byRelevance(nearby, words) : nearby;
-      const page = ordered.slice(offset, offset + limit);
-      if (words.length) indexMissing(page);
-      const promoted = feed ? await promotedListings(and, (row) => distanceKm(origin, { latitude: Number(row.latitude), longitude: Number(row.longitude) }) <= radiusKm).catch(() => []) : [];
-      return json({ listings: page.map(publicListing), promoted: promoted.map(publicListing), hasMore: ordered.length > offset + limit, nextOffset: offset + page.length, total: ordered.length });
-    }
-
-    const withDistance = (item: Row) => (origin && isValidCoordinates({ latitude: item.latitude, longitude: item.longitude })
-      ? { ...item, distanceKm: Math.round(distanceKm(origin, { latitude: item.latitude, longitude: item.longitude }) * 10) / 10 } : item);
-    const promoted = feed ? (await promotedListings(and, () => true).catch(() => [])).map(withDistance) : [];
+    const promoted = feed ? await promotedListings(and).catch(() => []) : [];
     if (ranked) {
       // Relevance is worked out here: read the newest matches, rank them, then page through.
       const scan = await elevatedQuery(COLLECTIONS.listings, { filter: { $and: and }, sort: [SORTS.newest], paging: { limit: RELEVANCE_SCAN_LIMIT } });
       const ordered = byRelevance(scan.items as Row[], words), page = ordered.slice(offset, offset + limit);
       indexMissing(page);
-      return json({ listings: page.map(withDistance).map(publicListing), promoted: promoted.map(publicListing), hasMore: ordered.length > offset + limit, nextOffset: offset + page.length });
+      return json({ listings: page.map(publicListing), promoted: promoted.map(publicListing), hasMore: ordered.length > offset + limit, nextOffset: offset + page.length });
     }
     const result = await elevatedQuery(COLLECTIONS.listings, { filter: { $and: and }, sort: [sort], paging: { limit, offset } });
     if (words.length) indexMissing(result.items as Row[]);
-    return json({ listings: result.items.map(withDistance).map(publicListing), promoted: promoted.map(publicListing), hasMore: result.items.length === limit, nextOffset: offset + result.items.length });
+    return json({ listings: result.items.map(publicListing), promoted: promoted.map(publicListing), hasMore: result.items.length === limit, nextOffset: offset + result.items.length });
   } catch (error) { return handleError(error); }
 };
 

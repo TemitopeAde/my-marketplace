@@ -3,6 +3,7 @@ import type { SiteCatalog } from '../../types';
 const messages: SiteCatalog = {
   // Shared words
   'common.cancel': 'إلغاء',
+  'common.close': "إغلاق",
   'common.save': 'حفظ',
   'common.saved': 'محفوظ',
   'common.share': 'مشاركة',
@@ -754,6 +755,7 @@ const messages: SiteCatalog = {
   'cart.addFailed': "تعذّرت إضافة هذا المنتج إلى سلتك",
   'cart.inCart': "في سلتك",
   'cart.viewCart': "عرض السلة",
+  'cart.chooseOptions': "اختر الخيارات",
   'cart.delivery': "التسليم",
   'cart.shippingCost': "الشحن {price}",
   'cart.freeShipping': "شحن مجاني",

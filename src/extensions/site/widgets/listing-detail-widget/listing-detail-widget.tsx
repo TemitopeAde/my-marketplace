@@ -1,10 +1,11 @@
+import { faFacebookF, faInstagram, faLinkedinIn, faTelegram, faWhatsapp, faXTwitter, type IconDefinition } from '@fortawesome/free-brands-svg-icons';
 import ui from '../../../../lib/marketplace-ui.module.css';
 import { applyWidgetEditorSettings, customCopy, EDITOR_ATTRIBUTES, EDITOR_COPY_ATTRIBUTES } from '../../../../lib/widget-editor-settings';
 import {
   conditionLabel, deliveryLabel, PAGES, type ListingSummary, accountUrl, api, errorMessage, escapeHtml, formatPrice, go,
-  formatDistance, loadCategories, loadSearchArea, mapEmbedUrl, pageId, pageUrl, queryParam, routeLinksThroughWix, sellerUrl, timeAgo, withSignIn,
+  loadCategories, mapEmbedUrl, pageId, pageUrl, queryParam, routeLinksThroughWix, sellerUrl, timeAgo, withSignIn,
 } from '../../../../lib/site-client';
-import { distanceKm, isValidCoordinates } from '../../../../lib/geo';
+import { isValidCoordinates } from '../../../../lib/geo';
 import { avatar, bindTiles, onSidebarRemoval, emptyState, listingTile, loadSavedIds, statusPill } from '../../../../lib/listing-tile';
 import { icon } from '../../../../lib/icons';
 import { richTextToHtml } from '../../../../lib/rich-text';
@@ -21,6 +22,12 @@ type Listing = ListingSummary & {
 };
 type ListingResponse = { listing: Listing; isOwner: boolean; purchase: PurchaseInfo | null };
 type SellerResponse = { profile: { displayName: string; photo: string; ratingAverage: number | null; ratingCount: number; memberSince: string | null; soldCount: number } };
+
+function brandIcon({ icon: [width, height, , , paths] }: IconDefinition): string {
+  return `<svg viewBox="0 0 ${width} ${height}" fill="currentColor" aria-hidden="true" focusable="false">
+    ${[paths].flat().map((path) => `<path d="${path}"/>`).join('')}
+  </svg>`;
+}
 
 const REPORT_REASONS = ['SCAM', 'PROHIBITED_ITEM', 'MISLEADING', 'WRONG_CATEGORY', 'DUPLICATE', 'OFFENSIVE', 'OTHER'] as const;
 
@@ -137,11 +144,11 @@ class ListingDetailWidget extends HTMLElement {
   private locationCard(listing: Listing, where: string): string {
     const coordinates = { latitude: listing.latitude, longitude: listing.longitude };
     if (!isValidCoordinates(coordinates)) return '';
-    const area = loadSearchArea(), away = area ? formatDistance(distanceKm(area, coordinates)) : '';
+
     return `<div class="${ui.card} ${ui.pad} ${ui.stack}">
       <h2 class="${ui.sectionTitle}">${th('detail.location')}</h2>
       <iframe class="${ui.mapFrame}" title="${th('detail.mapTitle', { title: listing.title ?? t('detail.theItem') })}" src="${escapeHtml(mapEmbedUrl(coordinates.latitude, coordinates.longitude))}" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
-      <p class="${ui.muted}">${icon('pin')} ${escapeHtml(where || t('detail.approximateArea'))}${away ? ` · ${escapeHtml(away)}` : ''} · ${th('detail.mapNote', { link: { html: '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>' } })}</p>
+      <p class="${ui.muted}">${icon('pin')} ${escapeHtml(where || t('detail.approximateArea'))} · ${th('detail.mapNote', { link: { html: '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>' } })}</p>
     </div>`;
   }
 
@@ -242,10 +249,36 @@ class ListingDetailWidget extends HTMLElement {
     }));
     this.$('[data-share]')?.addEventListener('click', async () => {
       const url = await pageUrl(), title = listing.title ?? t('detail.shareTitle');
-      try {
-        if (navigator.share) await navigator.share({ title, text: t('detail.shareText', { title, price: formatPrice(listing.price, listing.currency) }), url });
-        else { await navigator.clipboard.writeText(url); this.setStatus(t('detail.linkCopied'), 'success'); }
-      } catch { /* the visitor closed the share sheet */ }
+      const text = t('detail.shareText', { title, price: formatPrice(listing.price, listing.currency) });
+      const shareText = `${text} ${url}`;
+      const links = [
+        ['WhatsApp', ui.shareWhatsapp, brandIcon(faWhatsapp), `https://wa.me/?text=${encodeURIComponent(shareText)}`],
+        ['Facebook', ui.shareFacebook, brandIcon(faFacebookF), `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`],
+        ['X', ui.shareX, brandIcon(faXTwitter), `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`],
+        ['LinkedIn', ui.shareLinkedin, brandIcon(faLinkedinIn), `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(url)}`],
+        ['Telegram', ui.shareTelegram, brandIcon(faTelegram), `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`],
+        ['Email', ui.shareEmail, icon('mail'), `mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(shareText)}`],
+      ] as const;
+      const dialog = document.createElement('dialog');
+      dialog.className = ui.shareDialog;
+      dialog.setAttribute('aria-labelledby', 'mp-share-title');
+      dialog.innerHTML = `<div class="${ui.shareHead}">
+        <h2 id="mp-share-title">Share listing</h2>
+        <button type="button" class="${ui.iconOnly} ${ui.btn}" data-share-close aria-label="Close">${icon('x')}</button>
+      </div>
+      <div class="${ui.shareOptions}">
+        ${links.map(([name, style, logo, href]) => `<a class="${ui.shareOption} ${style}" href="${escapeHtml(href)}" ${href.startsWith('mailto:') ? '' : 'target="_blank" rel="noopener noreferrer"'}>
+          <span>${logo}</span>${name}
+        </a>`).join('')}
+        <button type="button" class="${ui.shareOption} ${ui.shareInstagram}" data-copy-share><span>${brandIcon(faInstagram)}</span>Instagram</button>
+      </div>
+      <button type="button" class="${ui.btn} ${ui.block}" data-copy-share>Copy listing link</button>`;
+      (this.$('[data-widget-root]') ?? this).append(dialog);
+      dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
+      dialog.querySelector('[data-share-close]')?.addEventListener('click', () => dialog.close());
+      dialog.querySelectorAll('[data-copy-share]').forEach((copyButton) => copyButton.addEventListener('click', async () => { try { await navigator.clipboard.writeText(url); dialog.close(); this.setStatus(t('detail.linkCopied'), 'success'); } catch { this.setStatus(url, ''); } }));
+      dialog.addEventListener('close', () => dialog.remove(), { once: true });
+      dialog.showModal();
     });
   }
 
@@ -270,12 +303,18 @@ class ListingDetailWidget extends HTMLElement {
     this.$('[data-report-cancel]')?.addEventListener('click', () => { if (reportForm) reportForm.hidden = true; });
     reportForm?.addEventListener('submit', async (event) => {
       event.preventDefault();
+      if (!reportForm.reportValidity()) return;
+      const submit = reportForm.querySelector<HTMLButtonElement>('button[type="submit"]');
+      if (submit?.disabled) return;
+      const originalContent = submit?.innerHTML;
+      if (submit) { submit.disabled = true; submit.setAttribute('aria-busy', 'true'); submit.innerHTML = `<span class="${ui.spinner}" aria-hidden="true"></span>${th('detail.submitReport')}`; }
       const form = new FormData(reportForm);
       try {
         await withSignIn(() => api('/api/reports', { method: 'POST', body: { listingId: listing._id, reason: form.get('reason'), description: form.get('description') } }));
         reportForm.hidden = true; reportForm.reset();
         this.setStatus(t('detail.reportThanks'), 'success');
       } catch (error) { this.setStatus(errorMessage(error, t('detail.reportFailed')), 'error'); }
+      finally { if (submit) { submit.disabled = false; submit.removeAttribute('aria-busy'); submit.innerHTML = originalContent ?? ''; } }
     });
   }
 

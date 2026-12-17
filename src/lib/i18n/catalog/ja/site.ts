@@ -2,6 +2,7 @@ import type { SiteCatalog } from '../../types';
 
 const messages = {
   'common.cancel': "キャンセル",
+  'common.close': "閉じる",
   'common.save': "保存",
   'common.saved': "救済",
   'common.share': "共有",
@@ -262,6 +263,7 @@ const messages = {
   'cart.addFailed': "この商品をカートに追加できませんでした",
   'cart.inCart': "カートに追加済み",
   'cart.viewCart': "カートを見る",
+  'cart.chooseOptions': "オプションを選択",
   'cart.delivery': "受け取り方法",
   'cart.shippingCost': "送料 {price}",
   'cart.freeShipping': "送料無料",

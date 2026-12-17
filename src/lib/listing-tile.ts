@@ -1,8 +1,10 @@
 import ui from './marketplace-ui.module.css';
-import { type ListingSummary, api, escapeHtml, formatDistance, formatPrice, go, listingImage, listingUrl, withSignIn, errorMessage } from './site-client';
+import { type ListingSummary, accountUrl, api, escapeHtml, formatDistance, formatPrice, go, listingImage, listingUrl, withSignIn, errorMessage } from './site-client';
 import { observeListingImpressions, trackListingClick } from './listing-tracking';
+import { listingOptions } from './inventory';
 import { icon } from './icons';
 import { t, th } from './i18n';
+import type { CartResponse } from './commerce';
 
 const initial = (name: string) => escapeHtml((name.trim()[0] ?? '?').toUpperCase());
 
@@ -25,6 +27,19 @@ export function heartButton(id: string, saved: boolean): string {
   return `<button type="button" class="${ui.heart}" data-heart="${escapeHtml(id)}" aria-pressed="${saved ? 'true' : 'false'}" aria-label="${th(saved ? 'listing.removeFromSaved' : 'listing.save')}">${icon('heart')}</button>`;
 }
 
+/**
+ * The card's Add to cart button, for a listing that looks for sale from its own data. It starts
+ * hidden: `bindTiles` shows it once it knows the marketplace takes payments and the listing isn't the
+ * viewer's own. The server still has the final say (seller payouts, away mode, units on hold).
+ * A listing with options opens its page, where the buyer picks one.
+ */
+function cartButton(listing: ListingSummary): string {
+  const forSale = listing.status === 'ACTIVE' && !listing.salePending && (listing.price ?? 0) > 0 && Boolean(listing.currency) && listing.stockQuantity !== 0;
+  if (!forSale) return '';
+  const choose = Boolean(listingOptions(listing)), label = th(choose ? 'cart.chooseOptions' : 'cart.add');
+  return `<button type="button" class="${ui.tileCart}" data-add-cart="${escapeHtml(listing._id)}" data-seller="${escapeHtml(listing.sellerId ?? '')}"${choose ? ` data-choose="${escapeHtml(listingUrl(listing))}"` : ''} aria-label="${label}" title="${label}" hidden>${icon('cart')}</button>`;
+}
+
 export function listingTile(listing: ListingSummary, options: { saved?: boolean; showHeart?: boolean; promoted?: boolean } = {}): string {
   // A paid promotion is labelled so buyers can tell it from the regular results.
   const pill = statusPill(listing) || (options.promoted ? `<span class="${ui.pill} ${ui.pillPending}">${icon('sparkle')} ${th('listing.promoted')}</span>` : '');
@@ -32,18 +47,18 @@ export function listingTile(listing: ListingSummary, options: { saved?: boolean;
   const heart = options.showHeart === false ? '' : heartButton(listing._id, Boolean(options.saved));
   const images = [listing.coverImage, ...(listing.images ?? [])].filter((image, index, all): image is string => Boolean(image) && all.indexOf(image) === index);
   return `<article class="${ui.tile}"${options.promoted ? ' data-promoted' : ''}>
-    <a class="${ui.tileLink}" href="${escapeHtml(listingUrl(listing))}" data-open data-listing-id="${escapeHtml(listing._id)}">
-      <span class="${ui.tileMedia}" data-carousel data-images="${escapeHtml(JSON.stringify(images))}" data-index="0">
+    <div class="${ui.tileMedia}" data-carousel data-images="${escapeHtml(JSON.stringify(images))}" data-index="0">
         <img class="${ui.tileImage}" loading="lazy" src="${escapeHtml(images[0] ?? listingImage(listing))}" alt="${escapeHtml(listing.title ?? t('common.listing'))}"/>
         ${images.length > 1 ? `<button type="button" class="${ui.carouselPrev}" data-carousel-step="-1" aria-label="Previous photo">‹</button><button type="button" class="${ui.carouselNext}" data-carousel-step="1" aria-label="Next photo">›</button><span class="${ui.carouselCount}" data-carousel-count>1 / ${images.length}</span>` : ''}
         ${pill ? `<span class="${ui.tileBadge}">${pill}</span>` : ''}
-      </span>
+      </div>
+      <a class="${ui.tileLink}" href="${escapeHtml(listingUrl(listing))}" data-open data-listing-id="${escapeHtml(listing._id)}">
       <span class="${ui.tileBody}">
         <span class="${ui.tilePrice}">${escapeHtml(formatPrice(listing.price, listing.currency))}</span>
         <span class="${ui.tileTitle}">${escapeHtml(listing.title ?? t('listing.untitled'))}</span>
         ${meta ? `<span class="${ui.tileMeta}">${icon('pin')}<span>${escapeHtml(meta)}</span></span>` : ''}
       </span>
-    </a>${heart}
+    </a>${heart}${cartButton(listing)}
   </article>`;
 }
 
@@ -110,6 +125,112 @@ export function bindTiles(container: HTMLElement, saved: Set<string>, onError: (
     const img = media.querySelector('img'); if (img) img.src = images[index];
     const count = media.querySelector('[data-carousel-count]'); if (count) count.textContent = `${index + 1} / ${images.length}`;
   }));
+  const carts = unbound<HTMLButtonElement>('[data-add-cart]');
+  if (carts.length) void bindCartButtons(carts, onError);
+}
+
+// ───────────────────────────── Add to cart ─────────────────────────────
+
+type CartContext = { checkout: boolean; memberId: string | null; inCart: Set<string> };
+let cartContext: Promise<CartContext> | null = null;
+
+/** Whether the marketplace takes payments, who is viewing, and which listings are in their cart: loaded once per page. */
+function loadCartContext(): Promise<CartContext> {
+  cartContext ??= api<{ memberId?: string; cartListingIds?: string[]; marketplace?: { checkout?: boolean } }>('/api/me')
+    .then((me) => ({ checkout: Boolean(me.marketplace?.checkout), memberId: me.memberId ?? null, inCart: new Set(me.cartListingIds ?? []) }))
+    .catch((): CartContext => { cartContext = null; return { checkout: false, memberId: null, inCart: new Set() }; });
+  return cartContext;
+}
+
+/** Once a listing is in the cart, its button shows a check and opens the cart. */
+function setCartState(button: HTMLButtonElement, inCart: boolean) {
+  const label = inCart ? `${t('cart.inCart')} · ${t('cart.viewCart')}` : t('cart.add');
+  button.toggleAttribute('data-in-cart', inCart);
+  button.setAttribute('aria-label', label);
+  button.title = label;
+  button.innerHTML = icon(inCart ? 'check' : 'cart');
+}
+
+async function bindCartButtons(buttons: HTMLButtonElement[], onError: (message: string) => void) {
+  const context = await loadCartContext();
+  if (!context.checkout) return;
+  for (const button of buttons) {
+    const id = button.dataset.addCart ?? '', choose = button.dataset.choose;
+    if (context.memberId && button.dataset.seller === context.memberId) continue;
+    if (choose === undefined && context.inCart.has(id)) setCartState(button, true);
+    button.hidden = false;
+    // Makes room in the card text for the button.
+    button.closest('article')?.setAttribute('data-cart', '');
+    button.addEventListener('click', async (event) => {
+      event.preventDefault(); event.stopPropagation();
+      if (choose !== undefined) { trackListingClick(id); go(choose); return; }
+      if (button.hasAttribute('data-in-cart')) { go(accountUrl('cart')); return; }
+      button.disabled = true;
+      button.setAttribute('aria-busy', 'true');
+      button.innerHTML = `<span class="${ui.spinner}" aria-hidden="true"></span>`;
+      try {
+        // No quantity or delivery: one unit, or what is already in the cart; delivery can be changed in the cart.
+        const cart = await withSignIn(() => api<CartResponse>('/api/cart', { method: 'POST', body: { listingId: id } }));
+        context.inCart.add(id);
+        setCartState(button, true);
+        cartToast(button.closest<HTMLElement>('[data-widget-root]') ?? document.body)();
+        window.dispatchEvent(new CustomEvent('marketplace:cart-changed', { detail: cart.items.reduce((total, item) => total + item.quantity, 0) }));
+      } catch (error) {
+        setCartState(button, false);
+        onError(errorMessage(error, t('cart.addFailed')));
+      } finally {
+        button.disabled = false;
+        button.removeAttribute('aria-busy');
+      }
+    });
+  }
+}
+
+const cartToasts = new WeakMap<HTMLElement, { toast: HTMLElement; show: () => void }>();
+
+/**
+ * "Added to your cart" with a View cart button, at the bottom of the screen. It lives in the
+ * widget's root so it takes the widget's design settings, and stays while hovered or focused.
+ */
+function cartToast(root: HTMLElement): () => void {
+  const existing = cartToasts.get(root);
+  if (existing?.toast.isConnected) return existing.show;
+  const toast = document.createElement('div');
+  toast.className = ui.cartToast;
+  toast.hidden = true;
+  toast.innerHTML = `${icon('check')}<span role="status" data-toast-message></span>
+    <button type="button" class="${ui.btn} ${ui.small} ${ui.primary}" data-toast-view>${icon('cart')}${th('cart.viewCart')}</button>
+    <button type="button" class="${ui.btn} ${ui.small} ${ui.ghost} ${ui.iconOnly}" data-toast-close aria-label="${th('common.close')}">${icon('x')}</button>`;
+  // In the top layer where supported, so no transform or stacking in the site's layout can clip it.
+  const popover = typeof toast.showPopover === 'function';
+  if (popover) toast.popover = 'manual';
+  root.append(toast);
+  const message = toast.querySelector<HTMLElement>('[data-toast-message]')!;
+  let timer = 0;
+  const hide = () => {
+    window.clearTimeout(timer);
+    if (popover && toast.matches(':popover-open')) toast.hidePopover();
+    toast.hidden = true;
+  };
+  const schedule = () => {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => { if (!toast.matches(':hover, :focus-within')) hide(); }, 6000);
+  };
+  toast.addEventListener('mouseleave', schedule);
+  toast.addEventListener('focusout', schedule);
+  toast.addEventListener('keydown', (event) => { if (event.key === 'Escape') hide(); });
+  toast.querySelector('[data-toast-close]')?.addEventListener('click', hide);
+  toast.querySelector('[data-toast-view]')?.addEventListener('click', () => { hide(); go(accountUrl('cart')); });
+  const show = () => {
+    toast.hidden = false;
+    if (popover && !toast.matches(':popover-open')) toast.showPopover();
+    // Cleared, then set once visible, so screen readers announce every add.
+    message.textContent = '';
+    window.setTimeout(() => { message.textContent = t('cart.added'); }, 60);
+    schedule();
+  };
+  cartToasts.set(root, { toast, show });
+  return show;
 }
 
 /** Saved listing ids for the signed-in member; empty for visitors. */

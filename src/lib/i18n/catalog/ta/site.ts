@@ -2,6 +2,7 @@ import type { SiteCatalog } from '../../types';
 
 const messages = {
   'common.cancel': "ரத்து செய்",
+  'common.close': "மூடு",
   'common.save': "சேமி",
   'common.saved': "காப்பாற்ற",
   'common.share': "பகிர்வு",
@@ -262,6 +263,7 @@ const messages = {
   'cart.addFailed': "இந்தப் பொருளை உங்கள் கூடையில் சேர்க்க முடியவில்லை",
   'cart.inCart': "உங்கள் கூடையில் உள்ளது",
   'cart.viewCart': "கூடையைப் பார்",
+  'cart.chooseOptions': "விருப்பத்தைத் தேர்வு செய்யவும்",
   'cart.delivery': "டெலிவரி",
   'cart.shippingCost': "அனுப்புதல் {price}",
   'cart.freeShipping': "இலவச அனுப்புதல்",
