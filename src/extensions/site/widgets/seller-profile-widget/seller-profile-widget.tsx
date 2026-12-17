@@ -2,7 +2,7 @@ import { location } from '@wix/site-location';
 import ui from '../../../../lib/marketplace-ui.module.css';
 import { applyWidgetEditorSettings, EDITOR_ATTRIBUTES, EDITOR_COPY_ATTRIBUTES } from '../../../../lib/widget-editor-settings';
 import { PAGES, type ListingSummary, api, errorMessage, escapeHtml, go, pageId, routeLinksThroughWix, stars, timeAgo, withSignIn } from '../../../../lib/site-client';
-import { avatar, bindTiles, emptyState, listingTile, loadSavedIds, skeletonTiles } from '../../../../lib/listing-tile';
+import { avatar, bindTiles, onSidebarRemoval, emptyState, listingTile, loadSavedIds, skeletonTiles } from '../../../../lib/listing-tile';
 import { icon } from '../../../../lib/icons';
 import { formatDate, formatNumber, t, th } from '../../../../lib/i18n';
 import { loadSiteLanguage } from '../../../../lib/i18n/site';
@@ -23,7 +23,12 @@ class SellerProfileWidget extends HTMLElement {
   static get observedAttributes() { return [...EDITOR_ATTRIBUTES, ...EDITOR_COPY_ATTRIBUTES]; }
   attributeChangedCallback() { applyWidgetEditorSettings(this); }
 
+  disconnectedCallback() { window.removeEventListener('marketplace:sidebar-removed', this.sidebarRemoval); }
+
+  private readonly sidebarRemoval = onSidebarRemoval(this, () => this.savedIds);
+
   connectedCallback() {
+    window.addEventListener('marketplace:sidebar-removed', this.sidebarRemoval);
     routeLinksThroughWix(this);
     void this.render();
     void location.onChange(() => { if (this.isConnected) void this.render(); });

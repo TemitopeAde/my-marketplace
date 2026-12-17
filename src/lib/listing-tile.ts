@@ -58,10 +58,19 @@ export function emptyState(title: string, message = '', iconName: Parameters<typ
   return `<div class="${ui.empty}"><span class="${ui.emptyIcon}">${icon(iconName)}</span><strong>${escapeHtml(title)}</strong>${message ? `<span>${message}</span>` : ''}${action}</div>`;
 }
 
-/**
- * Wires tile clicks (client-side navigation) and heart toggles inside a container.
- * `saved` is shared and mutated so every grid on the page agrees on saved state.
- */
+/** Keep mounted grids in sync when a listing is removed from the sidebar. */
+export function onSidebarRemoval(root: HTMLElement, saved: () => Set<string>, removed?: (id: string) => void) {
+  return (event: Event) => {
+    const id = (event as CustomEvent<string>).detail;
+    if (!saved().delete(id)) return;
+    root.querySelectorAll(`[data-heart="${CSS.escape(id)}"]`).forEach((button) => {
+      button.setAttribute('aria-pressed', 'false');
+      button.setAttribute('aria-label', t('listing.save'));
+    });
+    removed?.(id);
+  };
+}
+
 /**
  * Wires the tiles in `container`. Safe to call again after appending more tiles (infinite
  * scrolling): tiles that are already wired are skipped, so no click is handled twice.
@@ -95,7 +104,7 @@ export function bindTiles(container: HTMLElement, saved: Set<string>, onError: (
 /** Saved listing ids for the signed-in member; empty for visitors. */
 export async function loadSavedIds(): Promise<Set<string>> {
   try {
-    const data = await api<{ favorites: { listingId?: string }[] }>('/api/favorites');
+    const data = await api<{ favorites: { listingId?: string }[] }>('/api/favorites?expand=0');
     return new Set(data.favorites.map((item) => item.listingId ?? '').filter(Boolean));
   } catch { return new Set(); }
 }

@@ -92,12 +92,17 @@ class MarketplaceAccountWidget extends HTMLElement {
   /** Whether sellers can promote listings, and for how much. */
   private promotion: PromotionOffer | null = null;
 
+  private readonly sidebarRemoval = () => {
+    if (this.tab === 'saved') void this.showTab();
+  };
+
   connectedCallback() {
+    window.addEventListener('marketplace:sidebar-removed', this.sidebarRemoval);
     void this.start();
     void location.onChange(() => { if (this.isConnected) void this.start(); });
   }
 
-  disconnectedCallback() { this.sellingLoader?.stop(); }
+  disconnectedCallback() { window.removeEventListener('marketplace:sidebar-removed', this.sidebarRemoval); this.sellingLoader?.stop(); }
 
   private $(selector: string) { return this.querySelector<HTMLElement>(selector); }
 

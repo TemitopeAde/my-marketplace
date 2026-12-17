@@ -5,7 +5,7 @@ import {
   formatDistance, loadCategories, loadSearchArea, mapEmbedUrl, pageId, pageUrl, queryParam, routeLinksThroughWix, sellerUrl, timeAgo, withSignIn,
 } from '../../../../lib/site-client';
 import { distanceKm, isValidCoordinates } from '../../../../lib/geo';
-import { avatar, bindTiles, emptyState, listingTile, loadSavedIds, statusPill } from '../../../../lib/listing-tile';
+import { avatar, bindTiles, onSidebarRemoval, emptyState, listingTile, loadSavedIds, statusPill } from '../../../../lib/listing-tile';
 import { icon } from '../../../../lib/icons';
 import { richTextToHtml } from '../../../../lib/rich-text';
 import { location } from '@wix/site-location';
@@ -31,7 +31,18 @@ class ListingDetailWidget extends HTMLElement {
   private saved = new Set<string>();
   private purchase: PurchaseInfo | null = null;
 
+  disconnectedCallback() { window.removeEventListener('marketplace:sidebar-removed', this.sidebarRemoval); }
+
+  private readonly sidebarRemoval = onSidebarRemoval(this, () => this.saved, (id) => {
+    const button = this.$('[data-save]');
+    if (!button || button.dataset.save !== id) return;
+    button.setAttribute('aria-pressed', 'false');
+    const label = button.querySelector('[data-save-label]');
+    if (label) label.textContent = customCopy(this, 'editor-copy-save') || t('common.save');
+  });
+
   connectedCallback() {
+    window.addEventListener('marketplace:sidebar-removed', this.sidebarRemoval);
     routeLinksThroughWix(this);
     void this.render();
     // Opening a similar item stays on this page with a new ?slug=, so re-render on navigation.
@@ -179,7 +190,7 @@ class ListingDetailWidget extends HTMLElement {
     const unavailable = available ? '' : `<div class="${ui.dialog}"><strong>${th(listing.status === 'SOLD' ? 'detail.sold' : 'detail.notAvailable')}</strong><span class="${ui.muted}">${th('detail.browseSimilar')}</span></div>`;
     return `${away}${buy}${unavailable}
       <div class="${ui.row}" style="gap:6px">
-        <button type="button" class="${ui.btn} ${ui.small}" data-editor-section="actions" data-save aria-pressed="${isSaved}">${icon('heart')}<span data-save-label data-editor-text="save">${th(isSaved ? 'common.saved' : 'common.save')}</span></button>
+        <button type="button" class="${ui.btn} ${ui.small}" data-editor-section="actions" data-save="${escapeHtml(listing._id)}" aria-pressed="${isSaved}">${icon('heart')}<span data-save-label data-editor-text="save">${th(isSaved ? 'common.saved' : 'common.save')}</span></button>
         <button type="button" class="${ui.btn} ${ui.small}" data-share>${icon('share')}${th('common.share')}</button>
         <button type="button" class="${ui.btn} ${ui.small} ${ui.ghost}" data-editor-section="actions" data-report-toggle style="margin-inline-start:auto">${icon('flag')}<span data-editor-text="report">${th('common.report')}</span></button>
       </div>

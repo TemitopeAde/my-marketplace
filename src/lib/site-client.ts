@@ -36,9 +36,28 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
     throw new ApiClientError(response.status, message, data.code);
   }
   if (new URL(path, window.location.href).pathname.endsWith('/api/favorites') && ['POST', 'DELETE'].includes((init.method ?? 'GET').toUpperCase())) {
-    window.dispatchEvent(new CustomEvent('marketplace:favorites-changed'));
+    const result = data as { favorite?: { listing?: ListingSummary }; listingId?: string };
+    window.dispatchEvent(new CustomEvent('marketplace:favorites-changed', {
+      detail: { listing: result.favorite?.listing, removedId: result.listingId },
+    }));
+    try { localStorage.setItem('marketplace:favorites-changed', String(Date.now())); } catch { /* Storage may be disabled. */ }
   }
   return data;
+}
+
+// The embedded sidebar runs on the site's origin. Use the widget's app URL and
+// Wix member session whenever a marketplace widget is present on the page.
+if (typeof window !== 'undefined') {
+  Object.assign(window, {
+    marketplaceSavedItems: {
+      page: (offset: number, limit: number) =>
+        api<{ listings: ListingSummary[]; hasMore: boolean; nextOffset: number }>(
+          `/api/favorites?expand=1&limit=${limit}&offset=${offset}`,
+        ),
+      remove: (listingId: string) => api('/api/favorites', { method: 'DELETE', body: { listingId } }),
+    },
+  });
+  window.dispatchEvent(new CustomEvent('marketplace:favorites-ready'));
 }
 
 /** Opens the Wix login dialog. Resolves true once the visitor is signed in. */
@@ -166,12 +185,12 @@ export function loadCategories(): Promise<Category[]> {
 }
 
 export interface ListingSummary {
-  _id: string; slug?: string; title?: string; price?: number; currency?: string; city?: string; coverImage?: string; images?: string[];
+  _id: string; slug?: string; title?: string; price?: number; currency?: string; city?: string; image?: string; coverImage?: string; images?: string[];
   status?: string; salePending?: boolean; distanceKm?: number; stockQuantity?: number;
 }
 
-export function listingImage(listing: { coverImage?: string; images?: string[] }): string {
-  return listing.coverImage || listing.images?.[0] || '';
+export function listingImage(listing: { image?: string; coverImage?: string; images?: string[] }): string {
+  return listing.coverImage || listing.images?.[0] || listing.image || '';
 }
 
 /** A message safe to show visitors: never raw browser text such as "Failed to fetch". */

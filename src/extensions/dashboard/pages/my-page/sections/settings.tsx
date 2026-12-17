@@ -211,7 +211,7 @@ export function SettingsSection({ settings, siteCurrency, languageSaving, saving
       <div className="max-w-2xl">
         <Panel title="Saved items button">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="max-w-md text-sm text-muted-foreground">Add a saved-items counter to your site. Visitors can open it to view or remove their saved listings.</p>
+            <p className="max-w-md text-sm text-muted-foreground">Add an animated heart button to your site. Visitors can open it to view or remove their saved listings.</p>
             <Button disabled={installingSavedItems} onClick={() => void installSavedItems()} type="button" variant="outline"><HeartIcon />{installingSavedItems ? 'Adding…' : 'Add to site'}</Button>
           </div>
         </Panel>

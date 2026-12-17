@@ -7,7 +7,7 @@ import { cleanSearchParams, hasCriteria, type SavedSearchParams } from '../../..
 import { t, th } from '../../../../lib/i18n';
 import { loadSiteLanguage } from '../../../../lib/i18n/site';
 import { RADIUS_OPTIONS_KM } from '../../../../lib/geo';
-import { bindTiles, emptyState, listingTile, loadSavedIds, skeletonTiles } from '../../../../lib/listing-tile';
+import { bindTiles, onSidebarRemoval, emptyState, listingTile, loadSavedIds, skeletonTiles } from '../../../../lib/listing-tile';
 import { icon } from '../../../../lib/icons';
 import { subcategoriesOf, topLevelCategories } from '../../../../lib/categories';
 import { InfiniteLoader, supportsInfiniteScroll } from '../../../../lib/infinite-scroll';
@@ -36,9 +36,14 @@ class MarketplaceWidget extends HTMLElement {
   /** Loads the next page as the visitor nears the end of the grid. */
   private loader: InfiniteLoader | null = null;
 
-  connectedCallback() { void this.init(); }
+  private readonly sidebarRemoval = onSidebarRemoval(this, () => this.saved);
 
-  disconnectedCallback() { this.loader?.stop(); }
+  connectedCallback() {
+    window.addEventListener('marketplace:sidebar-removed', this.sidebarRemoval);
+    void this.init();
+  }
+
+  disconnectedCallback() { window.removeEventListener('marketplace:sidebar-removed', this.sidebarRemoval); this.loader?.stop(); }
 
   private $(selector: string) { return this.querySelector<HTMLElement>(selector); }
 
@@ -114,7 +119,9 @@ class MarketplaceWidget extends HTMLElement {
     this.loader = new InfiniteLoader(sentinel, () => this.load(false));
     const [categories, saved, hasMore] = await Promise.all([loadCategories(), loadSavedIds(), this.load(true)]);
     this.loader.start(hasMore === true);
-    this.saved = saved;
+    // The first page's click handlers already hold this set.
+    this.saved.clear();
+    saved.forEach((id) => this.saved.add(id));
     this.categories = categories;
     this.syncHearts();
     this.renderCategories(categories);

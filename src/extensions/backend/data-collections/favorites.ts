@@ -8,6 +8,7 @@ export default {
   fields: [
     { type: 'TEXT', displayName: 'Member', key: 'memberId' },
     { type: 'TEXT', displayName: 'Listing', key: 'listingId' },
+    { type: 'OBJECT', displayName: 'Listing details at save time', key: 'listing' },
     { type: 'DATETIME', displayName: 'Created', key: 'createdAt' },
   ],
   displayField: 'listingId',
