@@ -1,7 +1,7 @@
 import ui from '../../../../lib/marketplace-ui.module.css';
 import { applyWidgetEditorSettings, customCopy, EDITOR_ATTRIBUTES, EDITOR_COPY_ATTRIBUTES } from '../../../../lib/widget-editor-settings';
 import {
-  CONDITIONS, PAGES, type Category, type ListingSummary, accountUrl, api, conditionLabel, errorMessage, escapeHtml, go, loadCategories, queryParam, withSignIn,
+  CONDITIONS, type Category, type ListingSummary, api, conditionLabel, errorMessage, escapeHtml, go, loadCategories, queryParam, withSignIn,
 } from '../../../../lib/site-client';
 import { cleanSearchParams, hasCriteria, type SavedSearchParams } from '../../../../lib/saved-searches';
 import { t, th } from '../../../../lib/i18n';
@@ -53,39 +53,41 @@ class MarketplaceWidget extends HTMLElement {
             <span class="${ui.eyebrow}" style="color:rgb(255 255 255 / 85%)">${icon('store')} <span data-editor-text="eyebrow">${th('common.marketplace')}</span></span>
             <h1 class="${ui.heroTitle}"><span data-editor-text="banner-title">${th('browse.title')}</span></h1>
           </div>
-          <div class="${ui.heroActions}" data-editor-section="actions">
-            <button type="button" class="${ui.btn}" data-account>${icon('tag')}<span data-editor-text="account">${th('browse.account')}</span></button>
-            <button type="button" class="${ui.btn} ${ui.primary}" data-sell>${icon('plus')}<span data-editor-text="create-listing">${th('common.createListing')}</span></button>
-          </div>
         </div>
         <form class="${ui.heroSearch}" data-editor-section="search" data-search role="search">
           <label class="${ui.withIcon}">${icon('search')}<input class="${ui.input}" name="search" type="search" placeholder="${th('browse.searchPlaceholder')}" aria-label="${th('browse.searchLabel')}" data-editor-placeholder="search"/></label>
           <button type="submit" class="${ui.btn} ${ui.primary}"><span data-editor-text="search-button">${th('common.search')}</span></button>
         </form>
       </header>
-      <div class="${ui.chips}" data-categories role="toolbar" aria-label="${th('browse.categories')}"></div>
-      <div class="${ui.chips}" data-subcategories role="toolbar" aria-label="${th('browse.subcategories')}" hidden></div>
-      <div class="${ui.card} ${ui.filterBar}" data-editor-section="filters">
-        <form data-city>
-          <label class="${ui.withIcon}">${icon('pin')}<input class="${ui.input}" name="city" data-editor-placeholder="city" placeholder="${th('browse.placePlaceholder')}" aria-label="${th('browse.location')}"/></label>
-        </form>
-        <span class="${ui.filterSep}" aria-hidden="true"></span>
-        <form data-filters>
-          <input class="${ui.input}" name="minPrice" type="number" min="0" placeholder="${th('browse.minPrice')}" aria-label="${th('browse.minPriceLabel')}"/>
-          <input class="${ui.input}" name="maxPrice" type="number" min="0" placeholder="${th('browse.maxPrice')}" aria-label="${th('browse.maxPriceLabel')}"/>
-          <select class="${ui.select}" name="condition" aria-label="${th('browse.condition')}">
-            <option value="">${th('browse.anyCondition')}</option>${CONDITIONS.map((condition) => `<option value="${condition}">${escapeHtml(conditionLabel(condition))}</option>`).join('')}
-          </select>
-          <select class="${ui.select}" name="sort" aria-label="${th('browse.sortBy')}">
-            ${SORTS.map((sort) => `<option value="${sort}">${th(`sort.${sort}`)}</option>`).join('')}
-          </select>
-        </form>
+      <div class="${ui.browseLayout}">
+        <aside class="${ui.browseSidebar}" data-editor-section="filters" aria-label="${th('browse.categories')}">
+          <section class="${ui.sidebarSection}"><h2 class="${ui.sidebarTitle}">${th('browse.categories')}</h2>
+            <div class="${ui.sidebarCategories}" data-categories aria-label="${th('browse.categories')}"></div>
+          </section>
+          <section class="${ui.sidebarSection}"><h2 class="${ui.sidebarTitle}">${th('panel.element.filters')}</h2>
+            <form class="${ui.sidebarFilters}" data-city>
+              <label class="${ui.withIcon}">${icon('pin')}<input class="${ui.input}" name="city" data-editor-placeholder="city" placeholder="${th('browse.placePlaceholder')}" aria-label="${th('browse.location')}"/></label>
+            </form>
+            <form class="${ui.sidebarFilters}" data-filters>
+              <input class="${ui.input}" name="minPrice" type="number" min="0" placeholder="${th('browse.minPrice')}" aria-label="${th('browse.minPriceLabel')}"/>
+              <input class="${ui.input}" name="maxPrice" type="number" min="0" placeholder="${th('browse.maxPrice')}" aria-label="${th('browse.maxPriceLabel')}"/>
+              <select class="${ui.select}" name="condition" aria-label="${th('browse.condition')}">
+                <option value="">${th('browse.anyCondition')}</option>${CONDITIONS.map((condition) => `<option value="${condition}">${escapeHtml(conditionLabel(condition))}</option>`).join('')}
+              </select>
+              <select class="${ui.select}" name="sort" aria-label="${th('browse.sortBy')}">
+                ${SORTS.map((sort) => `<option value="${sort}">${th(`sort.${sort}`)}</option>`).join('')}
+              </select>
+            </form>
+          </section>
+        </aside>
+        <main class="${ui.browseResults}">
+          <div class="${ui.sectionHead}"><h2 class="${ui.sectionTitle}" data-heading data-editor-text="heading">${th('browse.heading')}</h2><span class="${ui.row}"><span class="${ui.status}" data-status role="status"></span><button type="button" class="${ui.btn} ${ui.small}" data-save-search hidden>${icon('bookmark')}<span data-editor-text="save-search">${th('saved.saveSearch')}</span></button></span></div>
+          <div class="${ui.grid}" data-grid></div>
+          <div data-empty hidden>${emptyState(t('browse.emptyTitle'), th('browse.emptyMessage'))}</div>
+          <div data-sentinel aria-hidden="true"></div>
+          <div class="${ui.state}" data-more-wrap hidden><button type="button" class="${ui.btn}" data-more>${th('common.loadMore')}</button></div>
+        </main>
       </div>
-      <div class="${ui.sectionHead}"><h2 class="${ui.sectionTitle}" data-heading data-editor-text="heading">${th('browse.heading')}</h2><span class="${ui.row}"><span class="${ui.status}" data-status role="status"></span><button type="button" class="${ui.btn} ${ui.small}" data-save-search hidden>${icon('bookmark')}<span data-editor-text="save-search">${th('saved.saveSearch')}</span></button></span></div>
-      <div class="${ui.grid}" data-grid></div>
-      <div data-empty hidden>${emptyState(t('browse.emptyTitle'), th('browse.emptyMessage'))}</div>
-      <div data-sentinel aria-hidden="true"></div>
-      <div class="${ui.state}" data-more-wrap hidden><button type="button" class="${ui.btn}" data-more>${th('common.loadMore')}</button></div>
     </div></section>`;
 
     applyWidgetEditorSettings(this);
@@ -98,15 +100,21 @@ class MarketplaceWidget extends HTMLElement {
       if (this.filters.search && this.filters.sort === 'newest') this.setSort('relevance');
       void this.reload();
     });
+    // The native search field's clear button emits `input`. Drop the active term and
+    // refresh immediately when a visitor clears it, without requiring another submit.
+    this.$('[data-search] input')?.addEventListener('input', (event) => {
+      const input = event.currentTarget as HTMLInputElement;
+      if (input.value === '' && this.filters.search) {
+        this.filters.search = '';
+        void this.reload();
+      }
+    });
     this.$('[data-save-search]')?.addEventListener('click', (event) => void this.saveSearch(event.currentTarget as HTMLButtonElement));
     this.$('[data-filters]')?.addEventListener('change', () => this.readFilters());
     this.$('[data-filters]')?.addEventListener('submit', (event) => { event.preventDefault(); this.readFilters(); });
     this.$('[data-city]')?.addEventListener('change', () => this.applyCity());
     this.$('[data-city]')?.addEventListener('submit', (event) => { event.preventDefault(); this.applyCity(); });
     this.$('[data-more]')?.addEventListener('click', () => void this.loader?.next());
-    this.$('[data-sell]')?.addEventListener('click', () => go(PAGES.sell));
-    this.$('[data-account]')?.addEventListener('click', () => go(accountUrl('selling')));
-
     const sentinel = this.$('[data-sentinel]') as HTMLElement;
     this.loader = new InfiniteLoader(sentinel, () => this.load(false));
     const [categories, saved, hasMore] = await Promise.all([loadCategories(), loadSavedIds(), this.load(true)]);
@@ -189,37 +197,33 @@ class MarketplaceWidget extends HTMLElement {
     const container = this.$('[data-categories]');
     if (!container) return;
     const chip = (slug: string, label: string) => `<button type="button" class="${ui.chip}" data-category="${escapeHtml(slug)}" aria-pressed="${this.filters.categoryId === slug}">${escapeHtml(label)}</button>`;
-    container.innerHTML = chip('', t('browse.all')) + chip('__free', t('browse.free')) + topLevelCategories(categories).map((category) => chip(category.slug, `${category.icon} ${category.title}`.trim())).join('');
-    this.renderSubcategories(categories);
+    container.innerHTML = chip('', t('browse.all')) + chip('__free', t('browse.free')) + topLevelCategories(categories).map((category) => {
+      const children = subcategoriesOf(categories, category.slug);
+      const subcategoryChips = children.map((child) => `<button type="button" class="${ui.chip}" data-subcategory="${escapeHtml(child.slug)}" aria-pressed="${this.filters.subcategoryId === child.slug}">${escapeHtml(child.title)}</button>`).join('');
+      const accordion = children.length ? `<details class="${ui.subcategoryAccordion}" data-subcategory-accordion="${escapeHtml(category.slug)}"><summary aria-label="${th('sell.subcategory')}"></summary><div class="${ui.sidebarSubcategories}" role="toolbar" aria-label="${th('sell.subcategory')}">${subcategoryChips}</div></details>` : '';
+      return `<div class="${ui.categoryGroup}">${chip(category.slug, `${category.icon} ${category.title}`.trim())}${accordion}</div>`;
+    }).join('');
+    const selectedCategory = categories.find((category) => category.slug === this.filters.categoryId);
+    const selectedSubcategory = categories.find((category) => category.slug === this.filters.subcategoryId && category.parentSlug === this.filters.categoryId);
+    if (selectedCategory) this.setHeading(selectedSubcategory?.title ?? `${selectedCategory.icon} ${selectedCategory.title}`.trim());
     container.querySelectorAll<HTMLButtonElement>('[data-category]').forEach((button) => button.addEventListener('click', () => {
       const slug = button.dataset.category ?? '';
       container.querySelectorAll('[data-category]').forEach((other) => other.setAttribute('aria-pressed', String(other === button)));
       this.filters.categoryId = slug;
       this.filters.subcategoryId = '';
       this.setHeading(slug ? button.textContent ?? '' : '');
-      this.renderSubcategories(categories);
+      container.querySelectorAll('[data-subcategory]').forEach((other) => other.setAttribute('aria-pressed', 'false'));
       void this.reload();
     }));
-  }
-
-  /** Second row of chips with the selected category's subcategories; hidden when it has none. */
-  private renderSubcategories(categories: Category[]) {
-    const container = this.$('[data-subcategories]');
-    if (!container) return;
-    const parent = categories.find((category) => category.slug === this.filters.categoryId && !category.parentSlug);
-    const children = subcategoriesOf(categories, parent?.slug);
-    container.hidden = children.length === 0;
-    if (!parent || !children.length) { container.innerHTML = ''; return; }
-    const parentLabel = `${parent.icon} ${parent.title}`.trim();
-    const chip = (slug: string, label: string) => `<button type="button" class="${ui.chip}" data-subcategory="${escapeHtml(slug)}" aria-pressed="${this.filters.subcategoryId === slug}">${escapeHtml(label)}</button>`;
-    container.innerHTML = chip('', t('browse.allIn', { category: parent.title })) + children.map((child) => chip(child.slug, child.title)).join('');
-    const selected = children.find((child) => child.slug === this.filters.subcategoryId);
-    this.setHeading(selected ? selected.title : parentLabel);
     container.querySelectorAll<HTMLButtonElement>('[data-subcategory]').forEach((button) => button.addEventListener('click', () => {
       const slug = button.dataset.subcategory ?? '';
-      container.querySelectorAll('[data-subcategory]').forEach((other) => other.setAttribute('aria-pressed', String(other === button)));
+      const parent = categories.find((category) => category.slug === button.closest('[data-subcategory-accordion]')?.getAttribute('data-subcategory-accordion'));
+      if (!parent) return;
+      this.filters.categoryId = parent.slug;
       this.filters.subcategoryId = slug;
-      this.setHeading(slug ? button.textContent ?? '' : parentLabel);
+      container.querySelectorAll('[data-category]').forEach((other) => other.setAttribute('aria-pressed', String((other as HTMLButtonElement).dataset.category === parent.slug)));
+      container.querySelectorAll('[data-subcategory]').forEach((other) => other.setAttribute('aria-pressed', String(other === button)));
+      this.setHeading(button.textContent ?? '');
       void this.reload();
     }));
   }
