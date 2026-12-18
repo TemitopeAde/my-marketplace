@@ -125,7 +125,7 @@ async function list<T>(collectionId: string, sortField?: string): Promise<T[]> {
   let query = items.query(collectionId).limit(QUERY_LIMIT);
   if (sortField) query = query.descending(sortField);
   const result = await query.find();
-  return result.items as unknown as T[];
+  return (Array.isArray(result.items) ? result.items : []) as unknown as T[];
 }
 
 export const loadListings = () => list<AdminListing>(COLLECTIONS.listings, '_createdDate');

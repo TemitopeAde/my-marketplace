@@ -8,7 +8,9 @@ import { DataTable, Empty, Panel, Section, TextInput, cellClass, rowClass } from
 
 type Props = { listings: AdminListing[]; busyId: string | null; onEdit: (listing: AdminListing) => void };
 
-export function InventorySection({ listings, busyId, onEdit }: Props) {
+export function InventorySection({ listings: suppliedListings = [], busyId, onEdit }: Props) {
+  // Keep the dashboard usable if Wix returns a missing collection result during capsule startup.
+  const listings = Array.isArray(suppliedListings) ? suppliedListings : [];
   const [search, setSearch] = useState('');
   const rows = useMemo(() => listings.filter((listing) => `${listing.title ?? ''} ${listing.sellerName ?? ''}`.toLowerCase().includes(search.toLowerCase())), [listings, search]);
   const lowStock = listings.filter((listing) => stockQuantity(listing) <= 5).length;
@@ -21,7 +23,7 @@ export function InventorySection({ listings, busyId, onEdit }: Props) {
     </div>
     <Panel padded={false}>
       <div className="flex gap-3 border-b p-4"><div className="relative min-w-56 flex-1"><SearchIcon className="pointer-events-none absolute top-1/2 start-2.5 size-4 -translate-y-1/2 text-muted-foreground"/><TextInput aria-label={t('dash.inventory.search')} className="ps-8" onChange={(event) => setSearch(event.target.value)} placeholder={t('dash.inventory.search')} type="search" value={search}/></div></div>
-      {rows.length ? <DataTable headers={[t('dash.field.title'), t('common.seller'), t('dash.inventory.stock'), t('dash.inventory.options'), '']}>
+      {rows.length ? <DataTable headings={[t('dash.field.title'), t('common.seller'), t('dash.inventory.stock'), t('dash.inventory.options'), '']}>
         {rows.map((listing) => { const options = listingOptions(listing); const quantity = stockQuantity(listing); return <tr className={rowClass} key={listing._id}>
           <td className={`${cellClass} font-medium`}>{listing.title || t('dash.untitled')}</td><td className={cellClass}>{listing.sellerName || '—'}</td>
           <td className={`${cellClass} tabular-nums`}><span className={quantity <= 5 ? 'font-semibold text-amber-700' : ''}>{formatNumber(quantity)}</span></td>

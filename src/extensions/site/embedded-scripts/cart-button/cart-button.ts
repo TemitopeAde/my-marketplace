@@ -1,4 +1,5 @@
 import { httpClient } from '@wix/essentials';
+import { openCartSidebar } from '../../../../lib/cart-sidebar';
 
 type CartItem = { quantity?: number };
 type CartResponse = { items?: CartItem[] };
@@ -38,15 +39,16 @@ async function initializeCartButton() {
       @media (max-width: 520px) { .button { inset-inline-end: 12px; bottom: 76px; } }
       @media (prefers-reduced-motion: reduce) { .button { transition-duration: .01ms; } }
     </style>
-    <a class="button" href="/my-marketplace?tab=cart" aria-label="Open cart">
+    <button class="button" type="button" aria-label="Open cart">
       <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
         <path d="M3 3h2l2.2 11.2a2 2 0 0 0 2 1.6h8.6a2 2 0 0 0 2-1.6L21 8H6"/>
         <circle cx="10" cy="20" r="1"/><circle cx="18" cy="20" r="1"/>
       </svg>
       <span class="count" aria-hidden="true">0</span>
-    </a>`;
+    </button>`;
 
-  const button = root.querySelector<HTMLAnchorElement>('.button')!;
+  const button = root.querySelector<HTMLButtonElement>('.button')!;
+  button.addEventListener('click', () => void openCartSidebar(document.body));
   const badge = root.querySelector<HTMLSpanElement>('.count')!;
   let cartChangedSinceLoad = false;
 
