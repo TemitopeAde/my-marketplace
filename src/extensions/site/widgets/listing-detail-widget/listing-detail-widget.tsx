@@ -14,6 +14,7 @@ import { formatNumber, t, th } from '../../../../lib/i18n';
 import { loadSiteLanguage } from '../../../../lib/i18n/site';
 import type { DeliveryChoice, PurchaseBlock, PurchaseInfo } from '../../../../lib/commerce';
 import { stockQuantity } from '../../../../lib/inventory';
+import { openCartSidebar } from '../../../../lib/cart-sidebar';
 
 type Listing = ListingSummary & {
   description?: string; categoryId?: string; subcategoryId?: string; condition?: string; deliveryMethod?: string; location?: string; country?: string;
@@ -365,7 +366,7 @@ class ListingDetailWidget extends HTMLElement {
   }
 
   private bindBuy(listing: Listing) {
-    this.$('[data-view-cart]')?.addEventListener('click', () => go(accountUrl('cart')));
+    this.$('[data-view-cart]')?.addEventListener('click', () => void openCartSidebar(this));
     const option = this.$('[data-buy-option]') as HTMLSelectElement | null;
     // Each option value has its own stock.
     option?.addEventListener('change', () => {
@@ -391,7 +392,7 @@ class ListingDetailWidget extends HTMLElement {
         // The divider after the panel stays; only the panel is swapped.
         if (panel) panel.outerHTML = this.inCartPanel().replace(/<hr[^>]*>\s*$/, '');
         applyWidgetEditorSettings(this);
-        this.$('[data-view-cart]')?.addEventListener('click', () => go(accountUrl('cart')));
+        this.$('[data-view-cart]')?.addEventListener('click', () => void openCartSidebar(this));
         this.setStatus(t('cart.added'), 'success');
       } catch (error) { this.setStatus(errorMessage(error, t('cart.addFailed')), 'error'); add.disabled = false; }
     });

@@ -1,13 +1,14 @@
 import { window as wixWindow } from '@wix/site-window';
 import ui from '../../../../lib/marketplace-ui.module.css';
 import { applyWidgetEditorSettings, customCopy, EDITOR_ATTRIBUTES } from '../../../../lib/widget-editor-settings';
-import { PAGES, accountUrl, api, errorMessage, escapeHtml, formatPrice, go, openCheckout, siteUrl } from '../../../../lib/site-client';
+import { PAGES, api, errorMessage, escapeHtml, formatPrice, go, openCheckout, siteUrl } from '../../../../lib/site-client';
 import { testModePill } from '../../../../lib/payouts-ui';
 import { icon } from '../../../../lib/icons';
 import { formatNumber, t, th, type MessageKey } from '../../../../lib/i18n';
 import { loadSiteLanguage } from '../../../../lib/i18n/site';
 import type { CartResponse } from '../../../../lib/commerce';
 import { PLUGIN_ATTRIBUTES, TEXT_SETTINGS, TOGGLE_SETTINGS } from './settings';
+import { openCartSidebar } from '../../../../lib/cart-sidebar';
 
 type Summary = Pick<CartResponse, 'total' | 'currency' | 'payable' | 'livemode'> & { count: number };
 
@@ -101,7 +102,7 @@ class MarketplaceCheckoutPlugin extends HTMLElement {
     </div>`;
     applyWidgetEditorSettings(this);
     if (preview) return;
-    this.querySelector('[data-view-cart]')?.addEventListener('click', () => go(accountUrl('cart')));
+    this.querySelector('[data-view-cart]')?.addEventListener('click', () => void openCartSidebar(this));
     const checkout = this.querySelector<HTMLButtonElement>('[data-checkout]');
     checkout?.addEventListener('click', () => void this.checkout(checkout));
   }

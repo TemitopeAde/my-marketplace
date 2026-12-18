@@ -1,5 +1,6 @@
 import ui from './marketplace-ui.module.css';
-import { type ListingSummary, accountUrl, api, escapeHtml, formatDistance, formatPrice, go, listingImage, listingUrl, withSignIn, errorMessage } from './site-client';
+import { type ListingSummary, api, escapeHtml, formatDistance, formatPrice, go, listingImage, listingUrl, withSignIn, errorMessage } from './site-client';
+import { openCartSidebar } from './cart-sidebar';
 import { observeListingImpressions, trackListingClick } from './listing-tracking';
 import { listingOptions } from './inventory';
 import { icon } from './icons';
@@ -245,7 +246,7 @@ async function bindCartButtons(buttons: HTMLButtonElement[], skipped: HTMLElemen
         return;
       }
       if (choose !== undefined) { trackListingClick(id); go(choose); return; }
-      if (button.hasAttribute('data-in-cart')) { go(accountUrl('cart')); return; }
+      if (button.hasAttribute('data-in-cart')) { void openCartSidebar(button.closest<HTMLElement>('[data-widget-root]') ?? document.body); return; }
       button.disabled = true;
       button.setAttribute('aria-busy', 'true');
       button.innerHTML = `<span class="${ui.spinner}" aria-hidden="true"></span>`;
@@ -304,7 +305,7 @@ function cartToast(root: HTMLElement): () => void {
   toast.addEventListener('focusout', schedule);
   toast.addEventListener('keydown', (event) => { if (event.key === 'Escape') hide(); });
   toast.querySelector('[data-toast-close]')?.addEventListener('click', hide);
-  toast.querySelector('[data-toast-view]')?.addEventListener('click', () => { hide(); go(accountUrl('cart')); });
+  toast.querySelector('[data-toast-view]')?.addEventListener('click', () => { hide(); void openCartSidebar(root); });
   const show = () => {
     toast.hidden = false;
     if (popover && !toast.matches(':popover-open')) toast.showPopover();
