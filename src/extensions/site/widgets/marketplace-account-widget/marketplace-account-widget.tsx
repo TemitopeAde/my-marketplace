@@ -409,7 +409,9 @@ class MarketplaceAccountWidget extends HTMLElement {
 
   private renderCart(cart: CartResponse) {
     const panel = this.$('[data-panel]');
-    this.setCartCount(cart.items.reduce((total, item) => total + item.quantity, 0));
+    const count = cart.items.reduce((total, item) => total + item.quantity, 0);
+    this.setCartCount(count);
+    window.dispatchEvent(new CustomEvent('marketplace:cart-changed', { detail: count }));
     if (!panel) return;
     if (!cart.items.length) {
       panel.innerHTML = `<div class="${ui.card}">${emptyState(t('cart.emptyTitle'), th('cart.emptyMessage'), 'cart', `<button type="button" class="${ui.btn} ${ui.primary}" data-browse-items>${icon('store')}${th('common.browse')}</button>`)}</div>`;

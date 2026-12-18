@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { embeddedScripts } from '@wix/app-management';
-import { HeartIcon } from 'lucide-react';
+import { HeartIcon, ShoppingCartIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { formatDate, formatPrice, indexListingsForSearch, loadPromotions, type AdminPromotion, type AdminSettings, type SettingsValues } from '../data';
 import { currencyOptions } from '@/lib/currencies';
@@ -12,6 +12,7 @@ import { toast } from 'sonner';
 import { PROMOTION_DAYS, toPromotionDays } from '@/lib/promotions';
 
 const SAVED_ITEMS_SCRIPT_ID = 'e3788192-b9b4-47fd-b198-abf9ebaf62fa';
+const CART_BUTTON_SCRIPT_ID = 'f9b89e18-36df-4289-b4be-24c16638ae06';
 
 type Props = {
   settings: AdminSettings | null; siteCurrency: string; languageSaving: boolean; saving: boolean; onSave: (values: SettingsValues) => Promise<void>;
@@ -71,6 +72,7 @@ function SearchIndexPanel() {
 
 export function SettingsSection({ settings, siteCurrency, languageSaving, saving, onSave, stripe, stripeBusy, onConnectStripe, onDisconnectStripe }: Props) {
   const [installingSavedItems, setInstallingSavedItems] = useState(false);
+  const [installingCartButton, setInstallingCartButton] = useState(false);
   const savedApproval = settings?.requireApproval === true;
   const savedSellerApproval = settings?.requireSellerApproval !== false;
   const savedStripeRequired = settings?.requireStripeOnboarding !== false;
@@ -129,6 +131,17 @@ export function SettingsSection({ settings, siteCurrency, languageSaving, saving
       console.error('Unable to add the saved items script', error);
       toast.error('Could not add the saved items button. Check the embedded script permission in Wix Dev Center.');
     } finally { setInstallingSavedItems(false); }
+  }
+
+  async function installCartButton() {
+    setInstallingCartButton(true);
+    try {
+      await embeddedScripts.embedScript({ parameters: { enabled: 'true' } }, { componentId: CART_BUTTON_SCRIPT_ID });
+      toast.success('Cart button added to your site.');
+    } catch (error) {
+      console.error('Unable to add the cart button script', error);
+      toast.error('Could not add the cart button. Check the embedded script permission in Wix Dev Center.');
+    } finally { setInstallingCartButton(false); }
   }
 
   return (
@@ -213,6 +226,14 @@ export function SettingsSection({ settings, siteCurrency, languageSaving, saving
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="max-w-md text-sm text-muted-foreground">Add an animated heart button to your site. Visitors can open it to view or remove their saved listings.</p>
             <Button disabled={installingSavedItems} onClick={() => void installSavedItems()} type="button" variant="outline"><HeartIcon />{installingSavedItems ? 'Adding…' : 'Add to site'}</Button>
+          </div>
+        </Panel>
+      </div>
+      <div className="max-w-2xl">
+        <Panel title="Cart button">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="max-w-md text-sm text-muted-foreground">Add a floating cart button that shows the current item count and opens the marketplace cart.</p>
+            <Button disabled={installingCartButton} onClick={() => void installCartButton()} type="button" variant="outline"><ShoppingCartIcon />{installingCartButton ? 'Adding…' : 'Add to site'}</Button>
           </div>
         </Panel>
       </div>

@@ -32,11 +32,12 @@ import { AuditLogSection } from './sections/audit-log';
 import { PerformanceSection } from './sections/performance';
 import { VendorApplicationsSection } from './sections/vendor-applications';
 import { OrdersSection } from './sections/orders';
+import { InventorySection } from './sections/inventory';
 import type { StripeMode, StripePlatformSummary } from '@/lib/stripe';
 import { FloatingChecklist, useChecklistMode, type ChecklistItem } from './checklist';
 import { Select, type Icon } from './ui';
 
-const SECTIONS = ['overview', 'performance', 'listings', 'reports', 'categories', 'applications', 'sellers', 'orders', 'activity', 'settings'] as const;
+const SECTIONS = ['overview', 'performance', 'listings', 'inventory', 'reports', 'categories', 'applications', 'sellers', 'orders', 'activity', 'settings'] as const;
 export type SectionId = typeof SECTIONS[number];
 
 const SECTION_STORAGE_KEY = 'marketplace-dashboard:section';
@@ -358,6 +359,7 @@ export default function DashboardPage() {
     { id: 'overview', label: t('dash.nav.overview'), icon: LayoutDashboardIcon },
     { id: 'performance', label: t('dash.nav.performance'), icon: ChartColumnIcon },
     { id: 'listings', label: t('dash.nav.listings'), icon: PackageIcon, count: counts.pending || data.listings.length, attention: counts.pending > 0 },
+    { id: 'inventory', label: t('dash.nav.inventory'), icon: PackageIcon, count: data.listings.filter((listing) => (listing.stockQuantity ?? 1) <= 5).length },
     { id: 'reports', label: t('dash.nav.reports'), icon: FlagIcon, count: counts.openReports, attention: counts.openReports > 0 },
     { id: 'categories', label: t('dash.nav.categories'), icon: TagsIcon, count: data.categories.length },
     { id: 'applications', label: t('dash.nav.applications'), icon: UserCheckIcon, count: counts.pendingApplications, attention: counts.pendingApplications > 0 },
@@ -413,6 +415,8 @@ export default function DashboardPage() {
             onStatus={(listing, status, reason) => changeStatus(listing, status, reason)} search={listingSearch}
           />
         );
+      case 'inventory':
+        return <InventorySection listings={data.listings} busyId={busyId} onEdit={openListing} />;
       case 'reports':
         return (
           <ReportsSection
