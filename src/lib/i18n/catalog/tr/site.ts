@@ -67,6 +67,7 @@ const messages: SiteCatalog = {
   'api.unknownAction': 'Bilinmeyen işlem',
   'api.listingInReview': 'Bu ilan hâlâ inceleniyor',
   'api.changeNotAvailable': 'Bu değişiklik bu ilan için kullanılamıyor',
+  'api.planListingLimit': "Basic en fazla {limit} etkin ilana izin verir. Daha fazlasını etkinleştirmek için uygulama planınızı yükseltin.",
   'api.chooseReportReason': 'Şikayetiniz için bir neden seçin',
   'api.invalidReview': 'Geçersiz değerlendirme',
   'api.cannotReviewSelf': 'Kendinizi değerlendiremezsiniz',

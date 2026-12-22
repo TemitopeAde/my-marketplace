@@ -62,6 +62,7 @@ const messages = {
   'api.unknownAction': "未知の行動",
   'api.listingInReview': "このリストはまだ検討中です。",
   'api.changeNotAvailable': "この変更は、このリストに利用できません。",
+  'api.planListingLimit': "Basicでは有効な出品を最大{limit}件まで登録できます。さらに有効にするにはアプリプランをアップグレードしてください。",
   'api.chooseReportReason': "報告の理由を選択する",
   'api.invalidReview': "障害者レビュー",
   'api.cannotReviewSelf': "自分を評価できない",

@@ -62,6 +62,7 @@ const messages = {
   'api.unknownAction': "తెలియని చర్య",
   'api.listingInReview': "ఈ జాబితా ఇప్పటికీ సమీక్షలో ఉంది",
   'api.changeNotAvailable': "ఈ జాబితా కోసం ఈ మార్పు అందుబాటులో లేదు",
+  'api.planListingLimit': "Basicలో గరిష్ఠంగా {limit} క్రియాశీల జాబితాలను అనుమతిస్తుంది. మరిన్ని క్రియాశీలం చేయడానికి యాప్ ప్లాన్‌ను అప్‌గ్రేడ్ చేయండి.",
   'api.chooseReportReason': "మీ నివేదిక కోసం ఒక కారణాన్ని ఎంచుకోండి",
   'api.invalidReview': "చెల్లని సమీక్ష",
   'api.cannotReviewSelf': "మీరు మీరే సమీక్షించలేరు",

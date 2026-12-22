@@ -19,6 +19,7 @@ export default {
     { type: 'TEXT', key: 'condition' },
     { type: 'TEXT', key: 'location' },
     { type: 'TEXT', key: 'city' },
+    { type: 'TEXT', displayName: 'State / province', key: 'state' },
     { type: 'TEXT', key: 'country' },
     { type: 'NUMBER', key: 'latitude' },
     { type: 'NUMBER', key: 'longitude' },

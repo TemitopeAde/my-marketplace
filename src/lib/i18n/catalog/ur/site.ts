@@ -1009,6 +1009,7 @@ const messages: SiteCatalog = {
   'api.savedSearchNotFound': "یہ محفوظ تلاش اب موجود نہیں ہے۔",
   'api.reviewNeedsPurchase': "ریویو دینے سے پہلے اس فروخت کنندہ سے خریداری کریں۔",
   'api.reviewNotFound': "ریویو نہیں ملا۔",
+  'api.planListingLimit': "Basic میں زیادہ سے زیادہ {limit} فعال فہرستوں کی اجازت ہے۔ مزید فعال کرنے کے لیے ایپ پلان اپ گریڈ کریں۔",
 };
 
 export default messages;

@@ -508,6 +508,12 @@ const messages = {
   'dash.search.rebuilding': "دوبارہ بن رہا ہے…",
   'dash.search.done': { one: "{count} اشتہار اپ ڈیٹ ہوا۔", other: "{count} اشتہارات اپ ڈیٹ ہوئے۔" },
   'dash.search.failed': "تلاش کا انڈیکس دوبارہ نہیں بن سکا۔ دوبارہ کوشش کریں۔",
+  'dash.plan.current': "موجودہ پلان: {plan}",
+  'dash.plan.listings': "{limit} میں سے {count} فعال فہرستیں",
+  'dash.plan.listingsUnlimited': "{count} فعال فہرستیں · کوئی حد نہیں",
+  'dash.plan.startTrial': "3 دن کا مفت ٹرائل شروع کریں",
+  'dash.plan.upgrade': "پلان دیکھیں",
+  'dash.plan.unrecognized': "اس پلان ID کی ترتیب موجود نہیں۔ Basic کی حدود لاگو ہیں.",
 } satisfies Required<DashboardCatalog>;
 
 export default messages;

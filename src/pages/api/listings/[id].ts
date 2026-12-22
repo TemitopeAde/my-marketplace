@@ -11,6 +11,7 @@ import { saveStock } from '../../../lib/inventory-server';
 import { inventoryRemovalCondition, isStockQuantity, listingOptions } from '../../../lib/inventory';
 import { listingSearchKeys } from '../../../lib/search-index';
 import { alertNewListing, alertPriceDrop } from '../../../lib/saved-searches-server';
+import { assertListingCapacity, reconcileExpiredPlan } from '../../../lib/app-plan';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- Wix Data items are schemaless records */
 type Row = Record<string, any> & { _id: string };
@@ -23,7 +24,7 @@ function sendAlerts(before: Record<string, any>, saved: Record<string, any>): vo
   else if (Number(after.price) < Number(before.price)) runInBackground('Alert price drop', () => alertPriceDrop(contextOps, after, Number(before.price)));
 }
 
-const EDITABLE_FIELDS: (keyof ListingInput)[] = ['title', 'description', 'price', 'categoryId', 'subcategoryId', 'condition', 'deliveryMethod', 'shippingFee', 'stockQuantity', 'location', 'city', 'country', 'images', 'coverImage'];
+const EDITABLE_FIELDS: (keyof ListingInput)[] = ['title', 'description', 'price', 'categoryId', 'subcategoryId', 'condition', 'deliveryMethod', 'shippingFee', 'stockQuantity', 'location', 'city', 'state', 'country', 'images', 'coverImage'];
 type SellerAction = 'MARK_SOLD' | 'MARK_AVAILABLE' | 'MARK_SALE_PENDING' | 'ARCHIVE';
 type PatchBody = Partial<ListingInput> & { action?: SellerAction; previousStockQuantity?: number; latitude?: number | null; longitude?: number | null };
 
@@ -36,6 +37,7 @@ async function getOwnedListing(id: string, memberId: string) {
 
 export const GET: APIRoute = async ({ params }) => {
   try {
+    await reconcileExpiredPlan();
     // Detail links use the listing's slug; older links still carry its ID.
     const key = cleanText(params.id, 120);
     const [bySlug, viewerId] = await Promise.all([
@@ -85,6 +87,7 @@ export const PATCH: APIRoute = async ({ params, request }) => {
       // Relisting puts the item back in front of buyers: the seller needs finished payouts if the marketplace requires them.
       if (body.action === 'MARK_AVAILABLE' && existing.status !== 'ACTIVE') await assertPayoutsReady(memberId);
       if (body.action === 'MARK_AVAILABLE' && existing.status === 'ARCHIVED' && (await getSettings()).requireApproval) change.status = 'PENDING';
+      if (change.status === 'ACTIVE' && existing.status !== 'ACTIVE') await assertListingCapacity();
       const saved = await patchFields(COLLECTIONS.listings, id, { ...change, updatedAt: now });
       sendAlerts(existing, saved);
       return json({ listing: publicListing(saved) });
@@ -108,6 +111,7 @@ export const PATCH: APIRoute = async ({ params, request }) => {
     // A rejected listing goes back through review once the seller fixes it.
     if (existing.status === 'REJECTED') await assertPayoutsReady(memberId);
     const resubmit = existing.status === 'REJECTED' ? { status: (await getSettings()).requireApproval ? 'PENDING' : 'ACTIVE', rejectionReason: '' } : {};
+    if (resubmit.status === 'ACTIVE') await assertListingCapacity();
     const fields: Record<string, unknown> = { ...edits, ...resubmit, updatedAt: now };
     if (['title', 'description', 'location', 'city'].some((key) => edits[key] !== undefined)) fields.searchKeys = listingSearchKeys({ ...existing, ...edits });
     // Options replace the stock count: it becomes the sum of the values' stock. null removes them.

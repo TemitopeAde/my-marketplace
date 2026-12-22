@@ -62,6 +62,7 @@ const messages = {
   'api.unknownAction': "hành động không rõ",
   'api.listingInReview': "Danh sách này vẫn đang được xem xét",
   'api.changeNotAvailable': "Thay đổi này không sẵn dùng cho danh sách này",
+  'api.planListingLimit': "Basic cho phép tối đa {limit} tin đăng đang hoạt động. Hãy nâng cấp gói ứng dụng để kích hoạt thêm.",
   'api.chooseReportReason': "Chọn lý do cho báo cáo của bạn",
   'api.invalidReview': "Invalid review Đánh giá",
   'api.cannotReviewSelf': "Bạn không thể tự xem xét",

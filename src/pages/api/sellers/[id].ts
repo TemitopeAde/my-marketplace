@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 import { COLLECTIONS, cleanText, elevatedQuery, handleError, json, optionalMemberId, apiError } from '../../../lib/server';
 import { countListings } from '../../../lib/listing-counts';
 import { reviewEligibility } from '../../../lib/reviews-server';
+import { reconcileExpiredPlan } from '../../../lib/app-plan';
 
 /**
  * Public seller profile: identity, rating summary, recent reviews (with verified purchases and the
@@ -9,6 +10,7 @@ import { reviewEligibility } from '../../../lib/reviews-server';
  */
 export const GET: APIRoute = async ({ params }) => {
   try {
+    await reconcileExpiredPlan();
     const memberId = cleanText(params.id, 100);
     if (!memberId) return apiError(404, 'api.sellerNotFound');
     // Counts come from the database so sellers with thousands of listings are reported correctly.

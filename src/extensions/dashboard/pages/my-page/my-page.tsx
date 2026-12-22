@@ -16,7 +16,7 @@ import {
   addMissingDefaultCategories, createCategory, createListing, deleteCategory, deleteListing, deleteReview, errorMessage,
   loadCategories, loadListings, loadProfiles, loadReports, loadReviews, loadSettings,
   notifySeller, saveSettings, setListingStatus, updateCategory, updateListing, updateProfile, updateReport, createAuditLog, loadAuditLog,
-  loadVendorApplications, reviewVendorApplication, loadSiteCurrency, saveLanguage, type AdminVendorApplication, type SettingsValues,
+  loadVendorApplications, reviewVendorApplication, loadSiteCurrency, loadPlan, saveLanguage, type AdminVendorApplication, type SettingsValues,
   loadStripePlatform, loadStripeAccounts, connectStripe, disconnectStripe, syncStripeAccounts, payoutStatuses, type AdminStripeAccount,
   type AdminCategory, type AdminListing, type AdminProfile, type AdminReport,
   type AdminReview, type AdminSettings, type AdminAuditEntry, type ReportStatus,
@@ -34,6 +34,7 @@ import { VendorApplicationsSection } from './sections/vendor-applications';
 import { OrdersSection } from './sections/orders';
 import { InventorySection } from './sections/inventory';
 import type { StripeMode, StripePlatformSummary } from '@/lib/stripe';
+import type { PlanState } from '@/lib/app-plan';
 import { FloatingChecklist, useChecklistMode, type ChecklistItem } from './checklist';
 import { Select, type Icon } from './ui';
 
@@ -41,6 +42,7 @@ const SECTIONS = ['overview', 'performance', 'listings', 'inventory', 'reports',
 export type SectionId = typeof SECTIONS[number];
 
 const SECTION_STORAGE_KEY = 'marketplace-dashboard:section';
+const APP_ID = '9a86bda9-ea6b-44da-8105-2f9a5408c065';
 
 function readSection(): SectionId {
   try {
@@ -63,14 +65,16 @@ type Data = {
   /** The site owner's Stripe connection, and sellers' Stripe accounts. */
   stripe: StripePlatformSummary | null;
   stripeAccounts: AdminStripeAccount[];
+  plan: PlanState | null;
 };
 
-const emptyData: Data = { listings: [], categories: [], reports: [], profiles: [], reviews: [], settings: null, auditLog: [], applications: [], siteCurrency: '', stripe: null, stripeAccounts: [] };
+const emptyData: Data = { listings: [], categories: [], reports: [], profiles: [], reviews: [], settings: null, auditLog: [], applications: [], siteCurrency: '', stripe: null, stripeAccounts: [], plan: null };
 
 const LOAD_LABELS: Record<keyof Data, MessageKey> = {
   listings: 'dash.load.listings', categories: 'dash.load.categories', reports: 'dash.load.reports',
   profiles: 'dash.load.profiles', reviews: 'dash.load.reviews', settings: 'dash.load.settings', auditLog: 'dash.load.auditLog',
   applications: 'dash.load.applications', siteCurrency: 'dash.load.siteCurrency', stripe: 'dash.load.stripe', stripeAccounts: 'dash.load.stripeAccounts',
+  plan: 'dash.settings.pricing',
 };
 
 /** Toast after a listing status change, per new status. */
@@ -103,16 +107,23 @@ export default function DashboardPage() {
 
   const load = useCallback(async () => {
     setLoading(true);
+    const planResult = await Promise.allSettled([loadPlan()]);
     const loaders = {
       listings: loadListings, categories: loadCategories, reports: loadReports,
       profiles: loadProfiles, reviews: loadReviews, settings: loadSettings, auditLog: loadAuditLog, applications: loadVendorApplications, siteCurrency: loadSiteCurrency,
       stripe: loadStripePlatform, stripeAccounts: loadStripeAccounts,
     } as const;
-    const keys = Object.keys(loaders) as (keyof Data)[];
+    const keys = Object.keys(loaders) as (keyof typeof loaders)[];
     const results = await Promise.allSettled(keys.map((key) => loaders[key]()));
     const next = { ...emptyData } as Record<keyof Data, unknown>;
     const failed: (keyof Data)[] = [];
     let reason: unknown;
+    const plan = planResult[0];
+    if (plan?.status === 'fulfilled') next.plan = plan.value;
+    else {
+      failed.push('plan');
+      if (plan?.status === 'rejected') reason = plan.reason;
+    }
     results.forEach((result, index) => {
       if (result.status === 'fulfilled') next[keys[index]] = result.value;
       else { failed.push(keys[index]); reason ??= result.reason; console.error(`Unable to load ${keys[index]}`, result.reason); }
@@ -369,6 +380,10 @@ export default function DashboardPage() {
     { id: 'settings', label: t('dash.nav.settings'), icon: SettingsIcon },
   ];
   const current = nav.find((item) => item.id === section) ?? nav[0];
+  const planLabel = data.plan?.tier === 'basic' ? 'Basic' : data.plan?.tier === 'pro' ? 'Pro' : data.plan?.tier === 'business' ? 'Business' : '';
+  const upgradeUrl = data.plan?.instanceId
+    ? `https://www.wix.com/apps/upgrade/${APP_ID}?appInstanceId=${encodeURIComponent(data.plan.instanceId)}`
+    : '';
 
   const checklist: ChecklistItem[] = [
     { id: 'categories', label: t('dash.checklist.categories.label'), description: t('dash.checklist.categories.description'), done: data.categories.length > 0, action: t('dash.checklist.categories.action'), onAction: () => navigate('categories') },
@@ -557,6 +572,26 @@ export default function DashboardPage() {
               <Button onClick={() => { setSection('listings'); setEditor({ listing: null }); }} size="lg" type="button"><PlusIcon />{t('dash.newListing')}</Button>
             </div>
           </header>
+
+          {data.plan ? (
+            <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3" aria-label={data.plan.tier === 'unknown' ? t('dash.plan.unrecognized') : t('dash.plan.current', { plan: planLabel })}>
+              <div className="space-y-1">
+                <p className="font-medium">{data.plan.tier === 'unknown' ? t('dash.plan.unrecognized') : t('dash.plan.current', { plan: planLabel })}</p>
+                {data.plan.tier !== 'unknown' ? (
+                  <p className="text-sm text-muted-foreground">
+                    {data.plan.listingLimit === null
+                      ? t('dash.plan.listingsUnlimited', { count: data.plan.activeListingCount })
+                      : t('dash.plan.listings', { count: data.plan.activeListingCount, limit: data.plan.listingLimit })}
+                  </p>
+                ) : null}
+              </div>
+              {data.plan.tier !== 'business' && upgradeUrl ? (
+                <Button render={<a href={upgradeUrl} rel="noreferrer" target="_blank" />} type="button">
+                  {data.plan.freeTrialAvailable ? t('dash.plan.startTrial') : t('dash.plan.upgrade')}
+                </Button>
+              ) : null}
+            </section>
+          ) : null}
 
           {loadError ? (
             <div className="flex gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive" role="alert">

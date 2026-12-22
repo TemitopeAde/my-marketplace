@@ -13,6 +13,7 @@ import type { Fulfillment, OrderDispute, OrderIssue, OrderItem, OrderPayout, Ord
 import { MARKETPLACE_SELLER_ID } from '@/lib/commerce';
 import { sellerUpdateText, type SellerUpdateDetails } from '@/lib/seller-notifications';
 import type { Locale } from '@/lib/i18n/locales';
+import type { PlanState } from '@/lib/app-plan';
 import { inventoryRemovalCondition, type ListingOptions } from '@/lib/inventory';
 import { listingSearchKeys } from '@/lib/search-index';
 
@@ -30,9 +31,9 @@ export type Item = { _id: string; _createdDate?: Date | string; _updatedDate?: D
 export type AdminListing = Item & {
   title?: string; description?: string; price?: number; currency?: string;
   categoryId?: string; subcategoryId?: string; condition?: ListingCondition; deliveryMethod?: DeliveryMethod;
-  location?: string; city?: string; country?: string; images?: string[]; coverImage?: string; image?: string;
+  location?: string; city?: string; state?: string; country?: string; images?: string[]; coverImage?: string; image?: string;
   sellerId?: string; sellerName?: string; status?: ListingStatus; salePending?: boolean; rejectionReason?: string;
-  views?: number; favoriteCount?: number; suspendedPreviousStatus?: ListingStatus;
+  views?: number; favoriteCount?: number; stockQuantity?: number; suspendedPreviousStatus?: ListingStatus;
   publishedAt?: Date | string | null; soldAt?: Date | string | null; createdAt?: Date | string; updatedAt?: Date | string;
   searchKeys?: string[]; promotedUntil?: Date | string | null; options?: ListingOptions | null;
 };
@@ -308,6 +309,9 @@ export async function loadSiteCurrency(): Promise<string> {
   return data.marketplace?.siteCurrency ?? '';
 }
 
+/** The current Wix app plan and the trial eligibility shown to site admins. */
+export const loadPlan = () => adminApi<{ plan: PlanState }>('/api/me?view=plan').then(({ plan }) => plan);
+
 /**
  * Calls one of the app's admin API routes as the signed-in Wix user. A failure carries the API's
  * explanation in the dashboard language.
@@ -321,6 +325,13 @@ async function adminApi<T>(path: string, init: { method?: string; body?: unknown
   const data = await response.json().catch(() => ({})) as T & { errorKey?: string; errorParams?: Params };
   if (!response.ok) throw Object.assign(new Error(data.errorKey ? translateKey(data.errorKey, data.errorParams) : ''), { status: response.status });
   return data;
+}
+
+async function assertDashboardListingCapacity(): Promise<void> {
+  const plan = await loadPlan();
+  if (plan.listingLimit !== null && plan.activeListingCount >= plan.listingLimit) {
+    throw new Error(t('api.planListingLimit', { limit: plan.listingLimit }));
+  }
 }
 
 export type TeamFulfillmentAction = 'SHIP' | 'HANDED_OVER' | 'DELIVERED';
@@ -380,6 +391,7 @@ async function patch<T extends Item>(collectionId: string, current: T, changes: 
 }
 
 export async function updateListing(listing: AdminListing, changes: Partial<AdminListing>): Promise<AdminListing> {
+  if (changes.status === 'ACTIVE' && listing.status !== 'ACTIVE') await assertDashboardListingCapacity();
   // Search reads these keys: keep them in step with the text they come from.
   const text = (['title', 'description', 'location', 'city'] as const).some((key) => changes[key] !== undefined);
   const indexed = text ? { ...changes, searchKeys: listingSearchKeys({ ...listing, ...changes }) } : changes;
@@ -433,6 +445,7 @@ export async function notifySeller(memberId: string, details: SellerUpdateDetail
 }
 
 export async function createListing(values: Partial<AdminListing>): Promise<AdminListing> {
+  if (values.status === 'ACTIVE') await assertDashboardListingCapacity();
   const now = new Date();
   // Listing detail links use this slug, so it is set at creation and never changed.
   const slug = await uniqueListingSlug(values.title ?? '', async (candidate) => (await items.query(COLLECTIONS.listings).eq('slug', candidate).count()) > 0);

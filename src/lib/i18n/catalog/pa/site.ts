@@ -62,6 +62,7 @@ const messages = {
   'api.unknownAction': "ਨੈਸ਼ੂ ਕਾਰਵਾਈ",
   'api.listingInReview': "ਇਹ ਲਿਸਟਮ ਨੂੰ ਹਮੇਸ਼ਾ ਟੈਸਟ ਕੀਤਾ ਹੈ",
   'api.changeNotAvailable': "ਇਹ ਨੁਕਸਾਨ ਇਸ ਲਿਸਟਮ ਲਈ ਉਪਲੱਬਧ ਨਹੀਂ ਹੈ",
+  'api.planListingLimit': "Basic ਵਿੱਚ ਵੱਧ ਤੋਂ ਵੱਧ {limit} ਸਰਗਰਮ ਸੂਚੀਆਂ ਦੀ ਇਜਾਜ਼ਤ ਹੈ। ਹੋਰ ਸਰਗਰਮ ਕਰਨ ਲਈ ਐਪ ਪਲਾਨ ਅੱਪਗ੍ਰੇਡ ਕਰੋ।",
   'api.chooseReportReason': "ਆਪਣੇ ਪ੍ਰਤੀਜੇ ਲਈ ਇੱਕ காரணத்தை ਚੁਣੋ",
   'api.invalidReview': "Invalid ਟੈਸਟ",
   'api.cannotReviewSelf': "ਤੁਹਾਨੂੰ ਆਪਣੇ ਆਪ ਨੂੰ ਖੋਜ ਕਰ ਸਕਦਾ ਹੈ",

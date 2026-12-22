@@ -508,6 +508,12 @@ const messages = {
   'dash.search.rebuilding': "पुन्हा तयार होत आहे…",
   'dash.search.done': { one: "{count} लिस्टिंग अपडेट झाली.", other: "{count} लिस्टिंग अपडेट झाल्या." },
   'dash.search.failed': "शोध इंडेक्स पुन्हा तयार होऊ शकला नाही. पुन्हा प्रयत्न करा.",
+  'dash.plan.current': "सध्याची योजना: {plan}",
+  'dash.plan.listings': "{limit} पैकी {count} सक्रिय सूची",
+  'dash.plan.listingsUnlimited': "{count} सक्रिय सूची · मर्यादा नाही",
+  'dash.plan.startTrial': "3-दिवसांची विनामूल्य चाचणी सुरू करा",
+  'dash.plan.upgrade': "योजना पहा",
+  'dash.plan.unrecognized': "या योजनेचा ID कॉन्फिगर केलेला नाही. Basic मर्यादा लागू आहेत.",
 } satisfies DashboardCatalog;
 
 export default messages;

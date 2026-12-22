@@ -574,6 +574,7 @@ const messages = {
   'api.savedSearchNotFound': "இந்தச் சேமித்த தேடல் இனி இல்லை.",
   'api.reviewNeedsPurchase': "மதிப்புரை எழுதும் முன் இந்த விற்பனையாளரிடம் வாங்குங்கள்.",
   'api.reviewNotFound': "மதிப்புரை கிடைக்கவில்லை.",
+  'api.planListingLimit': "Basic-இல் அதிகபட்சம் {limit} செயலில் உள்ள பட்டியல்களுக்கு அனுமதி உண்டு. மேலும் செயல்படுத்த பயன்பாட்டுத் திட்டத்தை மேம்படுத்துங்கள்.",
 } satisfies SiteCatalog;
 
 export default messages;

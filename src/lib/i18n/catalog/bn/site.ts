@@ -62,6 +62,7 @@ const messages = {
   'api.unknownAction': "অজ্ঞাত কর্ম",
   'api.listingInReview': "এই তালিকা এখনও পরীক্ষা করা হয়েছে",
   'api.changeNotAvailable': "এই পরিবর্তনটি এই তালিকাতে পাওয়া যায় না",
+  'api.planListingLimit': "Basic-এ সর্বোচ্চ {limit}টি সক্রিয় তালিকা রাখা যায়। আরও সক্রিয় করতে অ্যাপ প্ল্যান আপগ্রেড করুন।",
   'api.chooseReportReason': "আপনার রিপোর্টের জন্য একটি কারণ নির্বাচন করুন",
   'api.invalidReview': "অ্যালব্রড পরীক্ষা",
   'api.cannotReviewSelf': "আপনি নিজেকে পরীক্ষা করতে পারবেন না",

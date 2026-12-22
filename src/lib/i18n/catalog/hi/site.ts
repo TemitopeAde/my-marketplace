@@ -62,6 +62,7 @@ const messages = {
   'api.unknownAction': "अज्ञात कार्रवाई",
   'api.listingInReview': "इस सूची की समीक्षा अभी भी हो रही है।",
   'api.changeNotAvailable': "इस सूची में परिवर्तन उपलब्ध नहीं है",
+  'api.planListingLimit': "Basic में अधिकतम {limit} सक्रिय लिस्टिंग की अनुमति है। और सक्रिय करने के लिए ऐप प्लान अपग्रेड करें।",
   'api.chooseReportReason': "अपनी रिपोर्ट के लिए एक कारण चुनें",
   'api.invalidReview': "अयोग्य समीक्षा",
   'api.cannotReviewSelf': "आप खुद को नहीं देख सकते",

@@ -62,6 +62,7 @@ const messages = {
   'api.unknownAction': "알려지지 않은 행동",
   'api.listingInReview': "이 목록은 여전히 검토 중입니다.",
   'api.changeNotAvailable': "이 변경 사항은 이 목록에 사용할 수 없습니다.",
+  'api.planListingLimit': "Basic에서는 활성 목록을 최대 {limit}개까지 허용합니다. 더 활성화하려면 앱 요금제를 업그레이드하세요.",
   'api.chooseReportReason': "보고서에 대한 이유를 선택하십시오.",
   'api.invalidReview': "장애가 있는 리뷰",
   'api.cannotReviewSelf': "스스로 검토할 수 없음",

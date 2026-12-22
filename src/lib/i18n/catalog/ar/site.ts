@@ -67,6 +67,7 @@ const messages: SiteCatalog = {
   'api.unknownAction': 'إجراء غير معروف',
   'api.listingInReview': 'هذا الإعلان لا يزال قيد المراجعة',
   'api.changeNotAvailable': 'هذا التغيير غير متاح لهذا الإعلان',
+  'api.planListingLimit': "تسمح Basic بما يصل إلى {limit} من الإعلانات النشطة. قم بترقية خطة التطبيق لتفعيل المزيد.",
   'api.chooseReportReason': 'اختر سببًا للإبلاغ',
   'api.invalidReview': 'مراجعة غير صالحة',
   'api.cannotReviewSelf': 'لا يمكنك تقييم نفسك',

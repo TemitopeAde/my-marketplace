@@ -36,6 +36,7 @@ export const listingDetailsSchema = z.object({
   options: listingOptionsSchema.nullable().optional(),
   location: text(200),
   city: text(100),
+  state: z.string().trim().max(100, 'validation.tooLong').optional().default(''),
   country: text(100),
 });
 

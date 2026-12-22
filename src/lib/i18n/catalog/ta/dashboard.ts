@@ -508,6 +508,12 @@ const messages = {
   'dash.search.rebuilding': "மீண்டும் உருவாக்குகிறது…",
   'dash.search.done': { one: "{count} பட்டியல் புதுப்பிக்கப்பட்டது.", other: "{count} பட்டியல்கள் புதுப்பிக்கப்பட்டன." },
   'dash.search.failed': "தேடல் குறியீட்டை மீண்டும் உருவாக்க முடியவில்லை. மீண்டும் முயலவும்.",
+  'dash.plan.current': "தற்போதைய திட்டம்: {plan}",
+  'dash.plan.listings': "{limit}-இல் {count} செயலில் உள்ள பட்டியல்கள்",
+  'dash.plan.listingsUnlimited': "{count} செயலில் உள்ள பட்டியல்கள் · வரம்பில்லை",
+  'dash.plan.startTrial': "3 நாள் இலவச சோதனையைத் தொடங்கவும்",
+  'dash.plan.upgrade': "திட்டங்களைப் பார்க்கவும்",
+  'dash.plan.unrecognized': "இந்தத் திட்ட ID உள்ளமைக்கப்படவில்லை. Basic வரம்புகள் பொருந்தும்.",
 } satisfies Required<DashboardCatalog>;
 
 export default messages;

@@ -62,6 +62,7 @@ const messages = {
   'api.unknownAction': "Acción desconocida",
   'api.listingInReview': "El anuncio aún está en revisión",
   'api.changeNotAvailable': "Ese cambio no está disponible para este anuncio",
+  'api.planListingLimit': "Basic permite hasta {limit} anuncios activos. Mejora el plan de la app para activar más.",
   'api.chooseReportReason': "Elige el motivo del reporte",
   'api.invalidReview': "La reseña no es válida",
   'api.cannotReviewSelf': "No puedes dejar una reseña sobre ti",

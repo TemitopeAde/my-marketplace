@@ -523,6 +523,7 @@ const messages = {
   'api.savedSearchNotFound': "हा जतन केलेला शोध आता अस्तित्वात नाही.",
   'api.reviewNeedsPurchase': "पुनरावलोकन देण्यापूर्वी या विक्रेत्याकडून खरेदी करा.",
   'api.reviewNotFound': "पुनरावलोकन सापडले नाही.",
+  'api.planListingLimit': "Basic मध्ये जास्तीत जास्त {limit} सक्रिय सूचींना परवानगी आहे. आणखी सक्रिय करण्यासाठी अॅप योजना अपग्रेड करा.",
 } satisfies SiteCatalog;
 
 export default messages;

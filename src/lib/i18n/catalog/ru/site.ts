@@ -67,6 +67,7 @@ const messages: SiteCatalog = {
   'api.unknownAction': 'Неизвестное действие',
   'api.listingInReview': 'Это объявление ещё на проверке',
   'api.changeNotAvailable': 'Для этого объявления такое изменение недоступно',
+  'api.planListingLimit': "В Basic можно иметь до {limit} активных объявлений. Перейдите на другой план, чтобы активировать больше.",
   'api.chooseReportReason': 'Выберите причину жалобы',
   'api.invalidReview': 'Некорректный отзыв',
   'api.cannotReviewSelf': 'Нельзя оценить самого себя',

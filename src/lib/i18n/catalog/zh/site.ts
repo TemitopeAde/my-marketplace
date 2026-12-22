@@ -62,6 +62,7 @@ const messages = {
   'api.unknownAction': "未知的行动",
   'api.listingInReview': "此列表仍在审查中",
   'api.changeNotAvailable': "此更改未可在此列表中",
+  'api.planListingLimit': "Basic 最多允许 {limit} 个有效商品。升级应用套餐后可激活更多商品。",
   'api.chooseReportReason': "选择您的报告的理由",
   'api.invalidReview': "残疾评论",
   'api.cannotReviewSelf': "你不能自己审查",

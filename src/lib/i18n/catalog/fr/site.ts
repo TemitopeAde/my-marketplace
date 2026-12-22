@@ -67,6 +67,7 @@ const messages: SiteCatalog = {
   'api.unknownAction': 'Action inconnue',
   'api.listingInReview': 'Cette annonce est toujours en cours de vérification',
   'api.changeNotAvailable': 'Cette modification n’est pas possible pour cette annonce',
+  'api.planListingLimit': "Basic autorise jusqu’à {limit} annonces actives. Passez à un forfait supérieur pour en activer davantage.",
   'api.chooseReportReason': 'Choisissez un motif de signalement',
   'api.invalidReview': 'Avis non valide',
   'api.cannotReviewSelf': 'Vous ne pouvez pas vous évaluer vous-même',

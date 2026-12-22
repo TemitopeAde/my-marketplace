@@ -62,6 +62,7 @@ const messages = {
   'api.unknownAction': "Aksi ora dikenal",
   'api.listingInReview': "Iklan iki isih lagi dipriksa",
   'api.changeNotAvailable': "Owahan kuwi ora kasedhiya kanggo iklan iki",
+  'api.planListingLimit': "Basic ngidini nganti {limit} iklan aktif. Upgrade paket app kanggo ngaktifake luwih akeh.",
   'api.chooseReportReason': "Pilih alesan laporan sampeyan",
   'api.invalidReview': "Ulasan ora valid",
   'api.cannotReviewSelf': "Sampeyan ora bisa menehi ulasan kanggo dhiri dhewe",

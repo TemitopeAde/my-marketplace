@@ -67,6 +67,7 @@ const messages: SiteCatalog = {
   'api.unknownAction': 'Unbekannte Aktion',
   'api.listingInReview': 'Diese Anzeige wird noch geprüft',
   'api.changeNotAvailable': 'Diese Änderung ist für diese Anzeige nicht möglich',
+  'api.planListingLimit': "Basic erlaubt bis zu {limit} aktive Anzeigen. Upgrade den App-Tarif, um weitere zu aktivieren.",
   'api.chooseReportReason': 'Wähle einen Grund für deine Meldung',
   'api.invalidReview': 'Ungültige Bewertung',
   'api.cannotReviewSelf': 'Du kannst dich nicht selbst bewerten',

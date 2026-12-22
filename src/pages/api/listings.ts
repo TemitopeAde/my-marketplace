@@ -10,6 +10,7 @@ import { contextOps } from '../../lib/stripe-server';
 import { listingOptions } from '../../lib/inventory';
 import { listingSearchKeys, queryKeyOptions, queryWords, relevanceScore } from '../../lib/search-index';
 import { alertNewListing } from '../../lib/saved-searches-server';
+import { assertListingCapacity, reconcileExpiredPlan } from '../../lib/app-plan';
 
 /** Most matches a search sorted by relevance ranks in memory; beyond this, the newest matches. */
 const RELEVANCE_SCAN_LIMIT = 300;
@@ -71,6 +72,7 @@ const numberParam = (value: string | null): number | null => {
  */
 export const GET: APIRoute = async ({ url }) => {
   try {
+    await reconcileExpiredPlan();
     const params = url.searchParams;
     const search = cleanText(params.get('search'), 100), categoryId = cleanText(params.get('categoryId'), 100), subcategoryId = cleanText(params.get('subcategoryId'), 100), city = cleanText(params.get('city'), 100);
     const sellerId = cleanText(params.get('seller'), 100), exclude = cleanText(params.get('exclude'), 100), condition = cleanText(params.get('condition'), 20);
@@ -120,6 +122,7 @@ export const POST: APIRoute = async ({ request }) => {
     if (validationError) return apiError(400, validationError);
     const { requireApproval, defaultCurrency } = await getSettings();
     const now = new Date(), status = requireApproval ? 'PENDING' : 'ACTIVE';
+    if (status === 'ACTIVE') await assertListingCapacity();
     const slug = await createListingSlug(body.title ?? '');
     // With options, the stock is the sum of the values' stock.
     const options = listingOptions(body);

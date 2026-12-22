@@ -17,7 +17,7 @@ import { stockQuantity } from '../../../../lib/inventory';
 import { openCartSidebar } from '../../../../lib/cart-sidebar';
 
 type Listing = ListingSummary & {
-  description?: string; categoryId?: string; subcategoryId?: string; condition?: string; deliveryMethod?: string; location?: string; country?: string;
+  description?: string; categoryId?: string; subcategoryId?: string; condition?: string; deliveryMethod?: string; location?: string; state?: string; country?: string;
   sellerId?: string; sellerName?: string; sellerPhoto?: string; views?: number; favoriteCount?: number;
   rejectionReason?: string; _createdDate?: string; latitude?: number; longitude?: number;
 };
@@ -101,7 +101,7 @@ class ListingDetailWidget extends HTMLElement {
     const subcategory = listing.subcategoryId ? categories.find((item) => item.slug === listing.subcategoryId && item.parentSlug === listing.categoryId) : undefined;
     const images = [listing.coverImage, ...(listing.images ?? [])].filter((image, index, all): image is string => Boolean(image) && all.indexOf(image) === index);
     const available = listing.status === 'ACTIVE' && listing.stockQuantity !== 0;
-    const where = listing.location || [listing.city, listing.country].filter(Boolean).join(', ');
+    const where = listing.location || [listing.city, listing.state, listing.country].filter(Boolean).join(', ');
 
     root.innerHTML = `<div class="${ui.inner}">
       <a class="${ui.backLink}" href="${PAGES.browse}" data-back>${icon('back')}<span data-editor-text="back">${th('common.backToMarketplace')}</span></a>

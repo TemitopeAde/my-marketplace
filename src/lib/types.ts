@@ -8,7 +8,7 @@ export type DeliveryMethod = 'PICKUP' | 'SHIPPING' | 'BOTH';
 export interface ListingInput {
   title: string; description: string; price: number; currency?: string;
   categoryId: string; subcategoryId?: string; condition: ListingCondition;
-  location: string; city: string; country: string; images: string[]; coverImage?: string;
+  location: string; city: string; state?: string; country: string; images: string[]; coverImage?: string;
   deliveryMethod?: DeliveryMethod;
   /** What the seller charges to ship (listing currency). Ignored for pickup-only items. */
   shippingFee?: number | null;
@@ -18,7 +18,7 @@ export interface ListingInput {
 }
 
 export interface Listing extends ListingInput {
-  _id: string; sellerId: string; sellerName: string; sellerPhoto?: string; status: ListingStatus;
+  _id: string; sellerId: string; sellerName: string; sellerPhoto?: string; status: ListingStatus; state?: string;
   salePending?: boolean; views: number; favoriteCount: number;
   rejectionReason?: string; soldAt?: string;
   /** A paid promotion shows the listing first in the feed until then. */
