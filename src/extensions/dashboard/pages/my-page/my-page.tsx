@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Toaster, toast } from 'sonner';
 import {
   ChartColumnIcon, FlagIcon, GlobeIcon, LayoutDashboardIcon, ReceiptIcon, ListChecksIcon, PackageIcon, PlusIcon, RefreshCwIcon,
-  ScrollTextIcon, SettingsIcon, StoreIcon, TagsIcon, TriangleAlertIcon, UserCheckIcon, UsersIcon,
+  ScrollTextIcon, SettingsIcon, StoreIcon, TagsIcon, TriangleAlertIcon, UserCheckIcon, UsersIcon, CreditCardIcon,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -13,7 +13,7 @@ import { formatList, formatNumber, isLocale, LOCALES, t, type MessageKey } from 
 import { rememberedLanguage, setDashboardLanguage } from '@/lib/i18n/dashboard';
 import { useLocale } from '@/lib/i18n/react';
 import {
-  addMissingDefaultCategories, createCategory, createListing, deleteCategory, deleteListing, deleteReview, errorMessage,
+  createCategory, createListing, deleteCategory, deleteListing, deleteReview, errorMessage,
   loadCategories, loadListings, loadProfiles, loadReports, loadReviews, loadSettings,
   notifySeller, saveSettings, setListingStatus, updateCategory, updateListing, updateProfile, updateReport, createAuditLog, loadAuditLog,
   loadVendorApplications, reviewVendorApplication, loadSiteCurrency, loadPlan, saveLanguage, type AdminVendorApplication, type SettingsValues,
@@ -33,12 +33,13 @@ import { PerformanceSection } from './sections/performance';
 import { VendorApplicationsSection } from './sections/vendor-applications';
 import { OrdersSection } from './sections/orders';
 import { InventorySection } from './sections/inventory';
+import { PricingSection } from './sections/pricing';
 import type { StripeMode, StripePlatformSummary } from '@/lib/stripe';
 import type { PlanState } from '@/lib/app-plan';
 import { FloatingChecklist, useChecklistMode, type ChecklistItem } from './checklist';
 import { Select, type Icon } from './ui';
 
-const SECTIONS = ['overview', 'performance', 'listings', 'inventory', 'reports', 'categories', 'applications', 'sellers', 'orders', 'activity', 'settings'] as const;
+const SECTIONS = ['overview', 'performance', 'listings', 'inventory', 'reports', 'categories', 'applications', 'sellers', 'orders', 'activity', 'pricing', 'settings'] as const;
 export type SectionId = typeof SECTIONS[number];
 
 const SECTION_STORAGE_KEY = 'marketplace-dashboard:section';
@@ -228,14 +229,14 @@ export default function DashboardPage() {
     }, t('dash.toast.archivedAndResolved'), t('dash.toast.archiveFailed'));
 
   const addCategory = async (values: Partial<AdminCategory>) => {
-    await run('new-category', async () => {
+    return attempt('new-category', async () => {
       const created = await createCategory(values);
       setData((current) => ({ ...current, categories: [...current.categories, created].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)) }));
     }, t('dash.toast.categoryAdded'), t('dash.toast.addCategoryFailed'));
   };
 
   const editCategory = async (category: AdminCategory, changes: Partial<AdminCategory>) => {
-    await run(category._id, async () => {
+    return attempt(category._id, async () => {
       const saved = await updateCategory(category, changes);
       setData((current) => ({
         ...current,
@@ -244,11 +245,16 @@ export default function DashboardPage() {
     }, t('dash.toast.categoryUpdated'), t('dash.toast.updateCategoryFailed'));
   };
 
-  const importDefaultCategories = () =>
-    run('import-categories', async () => {
-      const created = await addMissingDefaultCategories(data.categories);
-      setData((current) => ({ ...current, categories: [...current.categories, ...created].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)) }));
-    }, t('dash.toast.defaultsAdded'), t('dash.toast.addDefaultsFailed'));
+  const reorderCategories = (ordered: AdminCategory[]) =>
+    run('reorder-categories', async () => {
+      const saved = await Promise.all(ordered.map((category, index) => updateCategory(category, { sortOrder: index + 1 })));
+      const savedById = new Map(saved.map((category) => [category._id, category]));
+      setData((current) => ({
+        ...current,
+        categories: current.categories.map((category) => savedById.get(category._id) ?? category)
+          .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)),
+      }));
+    }, t('dash.toast.categoryUpdated'), t('dash.toast.updateCategoryFailed'));
 
   const removeCategory = (category: AdminCategory) =>
     run(category._id, async () => {
@@ -377,10 +383,10 @@ export default function DashboardPage() {
     { id: 'sellers', label: t('dash.nav.sellers'), icon: UsersIcon, count: counts.sellers },
     { id: 'orders', label: t('dash.nav.orders'), icon: ReceiptIcon },
     { id: 'activity', label: t('dash.nav.activity'), icon: ScrollTextIcon, count: data.auditLog.length },
+    { id: 'pricing', label: t('dash.nav.pricing'), icon: CreditCardIcon },
     { id: 'settings', label: t('dash.nav.settings'), icon: SettingsIcon },
   ];
   const current = nav.find((item) => item.id === section) ?? nav[0];
-  const planLabel = data.plan?.tier === 'basic' ? 'Basic' : data.plan?.tier === 'pro' ? 'Pro' : data.plan?.tier === 'business' ? 'Business' : '';
   const upgradeUrl = data.plan?.instanceId
     ? `https://www.wix.com/apps/upgrade/${APP_ID}?appInstanceId=${encodeURIComponent(data.plan.instanceId)}`
     : '';
@@ -443,7 +449,7 @@ export default function DashboardPage() {
         return (
           <CategoriesSection
             busyId={busyId} categories={data.categories} listings={data.listings}
-            onCreate={addCategory} onDelete={removeCategory} onImportDefaults={importDefaultCategories} onUpdate={editCategory}
+            onCreate={addCategory} onDelete={removeCategory} onReorder={reorderCategories} onUpdate={editCategory}
           />
         );
       case 'applications':
@@ -466,6 +472,8 @@ export default function DashboardPage() {
         );
       case 'orders':
         return <OrdersSection stripeConnected={Boolean(data.stripe?.configured)} />;
+      case 'pricing':
+        return <PricingSection plan={data.plan} upgradeUrl={upgradeUrl} />;
       case 'settings':
         return (
           <SettingsSection
@@ -572,26 +580,6 @@ export default function DashboardPage() {
               <Button onClick={() => { setSection('listings'); setEditor({ listing: null }); }} size="lg" type="button"><PlusIcon />{t('dash.newListing')}</Button>
             </div>
           </header>
-
-          {data.plan ? (
-            <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3" aria-label={data.plan.tier === 'unknown' ? t('dash.plan.unrecognized') : t('dash.plan.current', { plan: planLabel })}>
-              <div className="space-y-1">
-                <p className="font-medium">{data.plan.tier === 'unknown' ? t('dash.plan.unrecognized') : t('dash.plan.current', { plan: planLabel })}</p>
-                {data.plan.tier !== 'unknown' ? (
-                  <p className="text-sm text-muted-foreground">
-                    {data.plan.listingLimit === null
-                      ? t('dash.plan.listingsUnlimited', { count: data.plan.activeListingCount })
-                      : t('dash.plan.listings', { count: data.plan.activeListingCount, limit: data.plan.listingLimit })}
-                  </p>
-                ) : null}
-              </div>
-              {data.plan.tier !== 'business' && upgradeUrl ? (
-                <Button render={<a href={upgradeUrl} rel="noreferrer" target="_blank" />} type="button">
-                  {data.plan.freeTrialAvailable ? t('dash.plan.startTrial') : t('dash.plan.upgrade')}
-                </Button>
-              ) : null}
-            </section>
-          ) : null}
 
           {loadError ? (
             <div className="flex gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive" role="alert">

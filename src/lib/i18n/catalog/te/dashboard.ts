@@ -514,6 +514,6 @@ const messages = {
   'dash.search.rebuilding': "మళ్లీ నిర్మిస్తోంది…",
   'dash.search.done': { one: "{count} లిస్టింగ్ అప్‌డేట్ అయింది.", other: "{count} లిస్టింగ్‌లు అప్‌డేట్ అయ్యాయి." },
   'dash.search.failed': "శోధన ఇండెక్స్‌ను మళ్లీ నిర్మించలేకపోయాం. మళ్లీ ప్రయత్నించండి.",
-} satisfies Required<DashboardCatalog>;
+} satisfies DashboardCatalog;
 
 export default messages;

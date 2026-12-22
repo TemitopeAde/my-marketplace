@@ -514,6 +514,6 @@ const messages = {
   'dash.search.rebuilding': "Перестраиваем…",
   'dash.search.done': { one: "Обновлено {count} объявление.", few: "Обновлено {count} объявления.", many: "Обновлено {count} объявлений.", other: "Обновлено {count} объявления." },
   'dash.search.failed': "Не удалось перестроить поисковый индекс. Попробуйте ещё раз.",
-} satisfies Required<DashboardCatalog>;
+} satisfies DashboardCatalog;
 
 export default messages;

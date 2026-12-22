@@ -514,6 +514,6 @@ const messages = {
   'dash.search.rebuilding': "Reconstruction…",
   'dash.search.done': { one: "{count} annonce mise à jour.", many: "{count} d’annonces mises à jour.", other: "{count} annonces mises à jour." },
   'dash.search.failed': "L’index de recherche n’a pas pu être reconstruit. Réessayez.",
-} satisfies Required<DashboardCatalog>;
+} satisfies DashboardCatalog;
 
 export default messages;

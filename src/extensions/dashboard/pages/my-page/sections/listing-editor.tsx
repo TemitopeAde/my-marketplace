@@ -3,7 +3,7 @@ import { dashboard } from '@wix/dashboard';
 import { Button } from '@/components/ui/button';
 import type { DeliveryMethod, ListingCondition, ListingStatus } from '@/lib/types';
 import { listingInputSchema } from '@/lib/validation';
-import { categoryTitle, defaultCategories } from '@/lib/categories';
+import { categoryTitle } from '@/lib/categories';
 import { formatNumber, t, translateKey, type DashboardKey } from '@/lib/i18n';
 import { richTextForEditor } from '@/lib/rich-text';
 import { LISTING_STATUSES, conditionOptions, deliveryOptions, errorMessage, type AdminCategory, type AdminListing } from '../data';
@@ -42,7 +42,7 @@ function initialState(listing: AdminListing | null, categories: AdminCategory[])
 /** Enabled categories from the collection, or the built-in ones while the collection has none. */
 function selectableCategories(stored: AdminCategory[]): AdminCategory[] {
   const enabled = stored.filter((category) => category.enabled !== false && category.slug);
-  return enabled.length ? enabled : defaultCategories.map((category) => ({ ...category, _id: category.slug }) as AdminCategory);
+  return enabled;
 }
 
 export function ListingEditor({ listing, categories: storedCategories, defaultCurrency, onCancel, onSave }: Props) {
@@ -118,7 +118,7 @@ export function ListingEditor({ listing, categories: storedCategories, defaultCu
 
   const subcategoryOptions = categories.filter((category) => category.parentSlug && category.parentSlug === form.categoryId).map((category) => ({ value: category.slug ?? '', label: categoryTitle({ slug: category.slug ?? '', title: category.title }) || category.slug || '' }));
   if (form.subcategoryId && !subcategoryOptions.some((option) => option.value === form.subcategoryId)) subcategoryOptions.unshift({ value: form.subcategoryId, label: form.subcategoryId });
-  const categoryOptions = categories.filter((category) => !category.parentSlug).map((category) => ({ value: category.slug ?? '', label: `${category.icon ?? ''} ${categoryTitle({ slug: category.slug ?? '', title: category.title }) || category.slug}`.trim() }));
+  const categoryOptions = categories.filter((category) => !category.parentSlug).map((category) => ({ value: category.slug ?? '', label: categoryTitle({ slug: category.slug ?? '', title: category.title }) || category.slug || '' }));
   if (form.categoryId && !categoryOptions.some((option) => option.value === form.categoryId)) categoryOptions.unshift({ value: form.categoryId, label: form.categoryId });
 
   return (

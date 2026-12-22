@@ -54,6 +54,7 @@ export default extensions.editorReactComponent({
     }
   ),
   installation: {
+    autoAdd: false,
     presets: { large: 'default', small: 'default' },
     initialSize: {
       width: {

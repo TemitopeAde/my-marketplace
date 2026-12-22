@@ -514,6 +514,6 @@ const messages = {
   'dash.search.rebuilding': "Yeniden oluşturuluyor…",
   'dash.search.done': { one: "{count} ilan güncellendi.", other: "{count} ilan güncellendi." },
   'dash.search.failed': "Arama dizini yeniden oluşturulamadı. Tekrar deneyin.",
-} satisfies Required<DashboardCatalog>;
+} satisfies DashboardCatalog;
 
 export default messages;

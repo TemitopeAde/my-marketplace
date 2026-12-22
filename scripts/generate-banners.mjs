@@ -268,8 +268,12 @@ for (const [name, draw] of Object.entries(banners)) {
   const png = await sharp(Buffer.from(draw())).png({ compressionLevel: 9 }).toBuffer();
   // Widgets (custom elements) and Editor React components share the same artwork.
   for (const suffix of ['widget-banner', 'react-banner']) {
+    const labeled = suffix === 'react-banner'
+      ? draw().replace('</svg>', `${rect(32, 292, 430, 60, { r: 12, fill: C.accent })}${text(247, 333, 'Editor 2 / Harmony', { size: 32, weight: 700, fill: '#fff', anchor: 'middle' })}</svg>`)
+      : draw();
+    const output = suffix === 'react-banner' ? await sharp(Buffer.from(labeled)).png().toBuffer() : png;
     const file = path.join(OUT, `${name}-${suffix}.png`);
-    await sharp(png).toFile(file);
+    await sharp(output).toFile(file);
     console.log('wrote', path.relative(process.cwd(), file));
   }
 }

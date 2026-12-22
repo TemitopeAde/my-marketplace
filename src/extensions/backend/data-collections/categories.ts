@@ -1,5 +1,4 @@
 import type { DataCollection } from '@wix/astro/builders'
-import { defaultCategories } from '../../../lib/categories';
 
 export const collectionIdSuffix = 'categories';
 
@@ -23,5 +22,5 @@ export default {
     itemUpdate: 'PRIVILEGED',
   },
   indexes: [],
-  initialData: defaultCategories.map((category) => ({ ...category, enabled: true })),
+  initialData: [],
 } satisfies DataCollection;

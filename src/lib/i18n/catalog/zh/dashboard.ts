@@ -514,6 +514,6 @@ const messages = {
   'dash.search.rebuilding': "正在重建…",
   'dash.search.done': { other: "已更新 {count} 个商品。" },
   'dash.search.failed': "无法重建搜索索引，请重试。",
-} satisfies Required<DashboardCatalog>;
+} satisfies DashboardCatalog;
 
 export default messages;

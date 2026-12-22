@@ -155,7 +155,7 @@ class AddListingWidget extends HTMLElement {
             </div>
           </div>
           <div class="${ui.formGrid}">
-            <label class="${ui.field}">${th('sell.category')}<select class="${ui.select}" name="categoryId" required data-category-select>${option('', t('sell.chooseCategory'))}${topLevelCategories(categories).map((category) => option(category.slug, `${category.icon} ${category.title}`.trim(), listing?.categoryId)).join('')}</select></label>
+            <label class="${ui.field}">${th('sell.category')}<select class="${ui.select}" name="categoryId" required data-category-select>${option('', t('sell.chooseCategory'))}${topLevelCategories(categories).map((category) => option(category.slug, category.title, listing?.categoryId)).join('')}</select></label>
             <label class="${ui.field}" data-subcategory-field hidden>${th('sell.subcategory')}<select class="${ui.select}" name="subcategoryId" data-subcategory-select></select></label>
           </div>
           <div class="${ui.formGrid}">
@@ -218,6 +218,8 @@ class AddListingWidget extends HTMLElement {
     const state = this.$('[name="state"]') as HTMLSelectElement | null;
     const city = this.$('[name="city"]') as HTMLSelectElement | null;
     if (!country || !state || !city) return;
+    const stateSelect = state;
+    const citySelect = city;
     const placeholder = (select: HTMLSelectElement, label: string) => { select.innerHTML = `<option value="">${escapeHtml(label)}</option>`; };
     const locationError = () => this.setStatus(t('sell.locationFailed'), 'error');
 
@@ -228,64 +230,64 @@ class AddListingWidget extends HTMLElement {
     }
 
     async function loadCities(widget: AddListingWidget, countryCodeValue: string, stateCode: string, preferredCity?: string) {
-      city.disabled = true;
-      placeholder(city, t('sell.locationLoading'));
+      citySelect.disabled = true;
+      placeholder(citySelect, t('sell.locationLoading'));
       try {
         const values = await api<LocationCity[]>(`/api/location?type=cities&country=${encodeURIComponent(countryCodeValue)}&state=${encodeURIComponent(stateCode)}`);
         const entries = Array.isArray(values) ? values : [];
-        city.innerHTML = `<option value="">${escapeHtml(th('sell.cityPlaceholder'))}</option>${entries.map((item) => `<option value="${escapeHtml(item.name)}">${escapeHtml(item.name)}</option>`).join('')}`;
+        citySelect.innerHTML = `<option value="">${escapeHtml(th('sell.cityPlaceholder'))}</option>${entries.map((item) => `<option value="${escapeHtml(item.name)}">${escapeHtml(item.name)}</option>`).join('')}`;
         if (preferredCity && !entries.some((item) => item.name.toLocaleLowerCase() === preferredCity.toLocaleLowerCase())) {
-          city.insertAdjacentHTML('beforeend', `<option value="${escapeHtml(preferredCity)}">${escapeHtml(preferredCity)}</option>`);
+          citySelect.insertAdjacentHTML('beforeend', `<option value="${escapeHtml(preferredCity)}">${escapeHtml(preferredCity)}</option>`);
         }
-        city.value = entries.find((item) => item.name.toLocaleLowerCase() === preferredCity?.toLocaleLowerCase())?.name ?? preferredCity ?? '';
-        city.disabled = entries.length === 0 && !preferredCity;
+        citySelect.value = entries.find((item) => item.name.toLocaleLowerCase() === preferredCity?.toLocaleLowerCase())?.name ?? preferredCity ?? '';
+        citySelect.disabled = entries.length === 0 && !preferredCity;
         widget.setStatus('');
       } catch (error) {
         console.error('Unable to load listing cities', error);
-        placeholder(city, th('sell.cityPlaceholder'));
+        placeholder(citySelect, th('sell.cityPlaceholder'));
         locationError();
       }
     }
 
     async function loadStates(widget: AddListingWidget, countryCodeValue: string, preferredState?: string, preferredCity?: string) {
-      state.disabled = true;
-      city.disabled = true;
-      placeholder(state, t('sell.locationLoading'));
-      placeholder(city, th('sell.cityPlaceholder'));
+      stateSelect.disabled = true;
+      citySelect.disabled = true;
+      placeholder(stateSelect, t('sell.locationLoading'));
+      placeholder(citySelect, th('sell.cityPlaceholder'));
       try {
         const values = await api<LocationState[]>(`/api/location?type=states&country=${encodeURIComponent(countryCodeValue)}`);
         const entries = Array.isArray(values) ? values : [];
-        state.innerHTML = `<option value="">${escapeHtml(th('sell.statePlaceholder'))}</option>${entries.map((item) => `<option value="${escapeHtml(item.iso2)}">${escapeHtml(item.name)}</option>`).join('')}`;
+        stateSelect.innerHTML = `<option value="">${escapeHtml(th('sell.statePlaceholder'))}</option>${entries.map((item) => `<option value="${escapeHtml(item.iso2)}">${escapeHtml(item.name)}</option>`).join('')}`;
         const selected = entries.find((item) => item.iso2.toLocaleLowerCase() === preferredState?.toLocaleLowerCase() || item.name.toLocaleLowerCase() === preferredState?.toLocaleLowerCase());
-        state.value = selected?.iso2 ?? '';
-        state.disabled = entries.length === 0;
+        stateSelect.value = selected?.iso2 ?? '';
+        stateSelect.disabled = entries.length === 0;
         if (selected) await loadCities(widget, countryCodeValue, selected.iso2, preferredCity);
         else if (preferredCity) {
           // Keep a legacy city visible while the seller chooses its state.
-          city.innerHTML = `<option value="">${escapeHtml(th('sell.cityPlaceholder'))}</option><option value="${escapeHtml(preferredCity)}" selected>${escapeHtml(preferredCity)}</option>`;
-          city.disabled = true;
+          citySelect.innerHTML = `<option value="">${escapeHtml(th('sell.cityPlaceholder'))}</option><option value="${escapeHtml(preferredCity)}" selected>${escapeHtml(preferredCity)}</option>`;
+          citySelect.disabled = true;
         }
         widget.setStatus('');
       } catch (error) {
         console.error('Unable to load listing states', error);
-        placeholder(state, th('sell.statePlaceholder'));
+        placeholder(stateSelect, th('sell.statePlaceholder'));
         locationError();
       }
     }
 
     country.addEventListener('change', () => {
       this.gpsPosition = null;
-      placeholder(state, th('sell.statePlaceholder'));
-      placeholder(city, th('sell.cityPlaceholder'));
-      state.disabled = true;
-      city.disabled = true;
+      placeholder(stateSelect, th('sell.statePlaceholder'));
+      placeholder(citySelect, th('sell.cityPlaceholder'));
+      stateSelect.disabled = true;
+      citySelect.disabled = true;
       if (country.value) void loadStates(this, country.value);
     });
-    state.addEventListener('change', () => {
+    stateSelect.addEventListener('change', () => {
       this.gpsPosition = null;
-      placeholder(city, th('sell.cityPlaceholder'));
-      city.disabled = true;
-      if (country.value && state.value) void loadCities(this, country.value, state.value);
+      placeholder(citySelect, th('sell.cityPlaceholder'));
+      citySelect.disabled = true;
+      if (country.value && stateSelect.value) void loadCities(this, country.value, stateSelect.value);
     });
 
     const initialCountry = countryCode(listing?.country, countries);

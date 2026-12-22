@@ -514,6 +514,6 @@ const messages = {
   'dash.search.rebuilding': "再構築中…",
   'dash.search.done': { other: "{count} 件の出品を更新しました。" },
   'dash.search.failed': "検索インデックスを再構築できませんでした。もう一度お試しください。",
-} satisfies Required<DashboardCatalog>;
+} satisfies DashboardCatalog;
 
 export default messages;

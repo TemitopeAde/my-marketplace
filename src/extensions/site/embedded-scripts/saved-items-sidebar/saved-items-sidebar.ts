@@ -140,7 +140,7 @@ async function initializeSavedItems() {
     </div>`.repeat(4);
   let loading = false;
   let requestId = 0;
-  const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
+  const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? '');
   const listingHref = (listing: Listing) => '/listing-detail?' + (listing.slug ? 'slug=' + encodeURIComponent(listing.slug) : 'id=' + encodeURIComponent(listing._id));
   const showMessage = (text: string, signIn = false) => {
     content.innerHTML = `<p class="message">${escapeHtml(text)}${signIn ? ' <a class="signin" href="/my-marketplace?tab=saved">Sign in</a>' : ''}</p>`;
@@ -266,7 +266,7 @@ async function initializeSavedItems() {
   toggle.addEventListener('click', () => setOpen(backdrop.dataset.open !== 'true'));
   close.addEventListener('click', () => setOpen(false));
   backdrop.addEventListener('click', (event) => { if (event.target === backdrop) setOpen(false); });
-  root.addEventListener('keydown', (event) => { if (event.key === 'Escape' && backdrop.dataset.open === 'true') setOpen(false); });
+  root.addEventListener('keydown', (event) => { if (event instanceof KeyboardEvent && event.key === 'Escape' && backdrop.dataset.open === 'true') setOpen(false); });
   content.addEventListener('click', async (event) => {
     const target = event.target;
     if (!(target instanceof Element)) return;

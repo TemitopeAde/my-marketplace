@@ -1,6 +1,5 @@
 import type { APIRoute } from 'astro';
 import { COLLECTIONS, elevatedQuery, json } from '../../lib/server';
-import { defaultCategories } from '../../lib/categories';
 
 export const GET: APIRoute = async () => {
   try {
@@ -8,9 +7,9 @@ export const GET: APIRoute = async () => {
     const categories = result.items
       .filter((item) => typeof item.slug === 'string' && item.slug)
       .map((item) => ({ slug: item.slug as string, title: String(item.title ?? item.slug), icon: String(item.icon ?? ''), sortOrder: Number(item.sortOrder ?? 0), ...(item.parentSlug ? { parentSlug: String(item.parentSlug) } : {}) }));
-    return json({ categories: categories.length ? categories : defaultCategories });
+    return json({ categories });
   } catch (error) {
-    console.error('Unable to query categories; serving the built-in ones', error);
-    return json({ categories: defaultCategories });
+    console.error('Unable to query categories', error);
+    return json({ categories: [] });
   }
 };

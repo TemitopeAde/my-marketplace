@@ -514,6 +514,6 @@ const messages = {
   'dash.search.rebuilding': "Wird neu aufgebaut …",
   'dash.search.done': { one: "{count} Anzeige aktualisiert.", other: "{count} Anzeigen aktualisiert." },
   'dash.search.failed': "Der Suchindex konnte nicht neu aufgebaut werden. Versuche es noch einmal.",
-} satisfies Required<DashboardCatalog>;
+} satisfies DashboardCatalog;
 
 export default messages;

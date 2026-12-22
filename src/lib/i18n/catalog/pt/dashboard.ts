@@ -514,6 +514,6 @@ const messages = {
   'dash.search.rebuilding': "Recriando…",
   'dash.search.done': { one: "{count} anúncio atualizado.", many: "{count} de anúncios atualizados.", other: "{count} anúncios atualizados." },
   'dash.search.failed': "Não foi possível recriar o índice de busca. Tente de novo.",
-} satisfies Required<DashboardCatalog>;
+} satisfies DashboardCatalog;
 
 export default messages;

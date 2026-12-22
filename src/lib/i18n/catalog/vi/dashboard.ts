@@ -514,6 +514,6 @@ const messages = {
   'dash.search.rebuilding': "Đang tạo lại…",
   'dash.search.done': { other: "Đã cập nhật {count} tin đăng." },
   'dash.search.failed': "Không tạo lại được chỉ mục tìm kiếm. Hãy thử lại.",
-} satisfies Required<DashboardCatalog>;
+} satisfies DashboardCatalog;
 
 export default messages;

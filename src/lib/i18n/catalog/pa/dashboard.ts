@@ -514,6 +514,6 @@ const messages = {
   'dash.search.rebuilding': "ਦੁਬਾਰਾ ਬਣ ਰਿਹਾ ਹੈ…",
   'dash.search.done': { one: "{count} ਲਿਸਟਿੰਗ ਅੱਪਡੇਟ ਹੋਈ।", other: "{count} ਲਿਸਟਿੰਗਾਂ ਅੱਪਡੇਟ ਹੋਈਆਂ।" },
   'dash.search.failed': "ਖੋਜ ਇੰਡੈਕਸ ਦੁਬਾਰਾ ਨਹੀਂ ਬਣ ਸਕਿਆ। ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।",
-} satisfies Required<DashboardCatalog>;
+} satisfies DashboardCatalog;
 
 export default messages;

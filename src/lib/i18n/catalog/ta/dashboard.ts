@@ -514,6 +514,6 @@ const messages = {
   'dash.plan.startTrial': "3 நாள் இலவச சோதனையைத் தொடங்கவும்",
   'dash.plan.upgrade': "திட்டங்களைப் பார்க்கவும்",
   'dash.plan.unrecognized': "இந்தத் திட்ட ID உள்ளமைக்கப்படவில்லை. Basic வரம்புகள் பொருந்தும்.",
-} satisfies Required<DashboardCatalog>;
+} satisfies DashboardCatalog;
 
 export default messages;

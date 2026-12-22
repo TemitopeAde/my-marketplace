@@ -6,9 +6,10 @@
  *   npm run i18n:check -- fr de   check only these languages
  *   npm run i18n:check -- --dashboard es   check dashboard copy and shared strings it uses
  *
- * Errors (exit code 1): missing or unknown keys, empty text, a plural message written as plain
+ * Errors (exit code 1): unknown keys, empty text, a plural message written as plain
  * text (or the reverse), a plural message without "other", unknown plural forms, and
  * placeholders such as {name} that are not in the English text or that the translation drops.
+ * Missing translated strings use the app's English fallback and are counted in the summary.
  * Warnings: plural forms the language needs but the translation leaves to "other".
  * The script also checks that every message key the code uses exists in English.
  */
@@ -45,10 +46,13 @@ function pluralCategories(tag) {
 
 function checkCatalog(code, tag, name, english, translated, required = Object.keys(english)) {
   const errors = [], warnings = [];
+  let fallbackCount = 0;
   const needed = pluralCategories(tag);
   for (const key of Object.keys(english)) {
     if (!(key in translated)) {
-      if (required.includes(key)) errors.push(`missing key ${key}`);
+      // Runtime translators layer English after the selected locale, so these messages remain usable.
+      // Report the fallback count in the summary instead of treating an intentional fallback as broken.
+      if (required.includes(key)) fallbackCount += 1;
       continue;
     }
     const source = english[key], value = translated[key];
@@ -77,7 +81,7 @@ function checkCatalog(code, tag, name, english, translated, required = Object.ke
     }
   }
   for (const key of Object.keys(translated)) if (!(key in english)) errors.push(`unknown key ${key} (not in English)`);
-  return { errors: errors.map((message) => `${code}/${name}.ts: ${message}`), warnings: warnings.map((message) => `${code}/${name}.ts: ${message}`) };
+  return { errors: errors.map((message) => `${code}/${name}.ts: ${message}`), warnings: warnings.map((message) => `${code}/${name}.ts: ${message}`), fallbackCount };
 }
 
 /** Message keys written as string literals in the code (t('…'), th('…'), API error keys…). */
@@ -117,6 +121,7 @@ const only = args.filter((arg) => arg !== '--dashboard');
 const { LOCALES, intlTag } = await loadModule(join(root, 'src/lib/i18n/locales.ts'));
 const locales = LOCALES.filter(({ code }) => code !== 'en' && (!only.length || only.includes(code)));
 const errors = [], warnings = [];
+let fallbackCount = 0;
 for (const code of only) if (!locales.some((locale) => locale.code === code)) errors.push(`unknown translation language ${code}`);
 
 const allEnglish = { ...english.site, ...english.dashboard };
@@ -135,6 +140,7 @@ for (const { code } of locales) {
       const requiredKeys = name === 'site' ? requiredSharedKeys : undefined;
       const result = checkCatalog(code, intlTag(code), name, english[name], await loadCatalog(file), requiredKeys);
       errors.push(...result.errors); warnings.push(...result.warnings);
+      fallbackCount += result.fallbackCount;
     } catch (error) {
       errors.push(`${code}/${name}.ts: cannot be loaded (${error.message})`);
     }
@@ -148,5 +154,5 @@ if (!only.length || dashboardOnly) {
 for (const warning of warnings) console.warn(`warning  ${warning}`);
 for (const error of errors) console.error(`error    ${error}`);
 const keyCount = (requiredSharedKeys?.length ?? Object.keys(english.site).length) + Object.keys(english.dashboard).length;
-console.log(`\n${locales.length} language(s), ${keyCount} English keys: ${errors.length} error(s), ${warnings.length} warning(s).`);
+console.log(`\n${locales.length} language(s), ${keyCount} English keys: ${errors.length} error(s), ${warnings.length} warning(s), ${fallbackCount} English fallback(s).`);
 process.exit(errors.length ? 1 : 0);

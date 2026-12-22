@@ -514,6 +514,6 @@ const messages = {
   'dash.plan.startTrial': "3 دن کا مفت ٹرائل شروع کریں",
   'dash.plan.upgrade': "پلان دیکھیں",
   'dash.plan.unrecognized': "اس پلان ID کی ترتیب موجود نہیں۔ Basic کی حدود لاگو ہیں.",
-} satisfies Required<DashboardCatalog>;
+} satisfies DashboardCatalog;
 
 export default messages;

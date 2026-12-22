@@ -6,7 +6,6 @@ import { uniqueListingSlug } from '@/lib/listing-slug';
 import { httpClient } from '@wix/essentials';
 import { sendImportantEmail, type ImportantEmailInput, type ImportantEmailKind } from '@/lib/important-email';
 import { friendlyErrorMessage } from '@/lib/friendly-error';
-import { defaultCategories } from '@/lib/categories';
 import { formatDate as formatDateIn, formatNumber, t, translateKey, type Params } from '@/lib/i18n';
 import type { PayoutStatus, StripeMode, StripePlatformSummary } from '@/lib/stripe';
 import type { Fulfillment, OrderDispute, OrderIssue, OrderItem, OrderPayout, OrderStatus, ShippingAddress } from '@/lib/commerce';
@@ -486,16 +485,6 @@ export async function createCategory(values: Partial<AdminCategory>): Promise<Ad
   return (await items.insert(COLLECTIONS.categories, { enabled: true, ...values })) as unknown as AdminCategory;
 }
 export const deleteCategory = (id: string) => items.remove(COLLECTIONS.categories, id);
-/** Inserts the built-in categories and subcategories whose slugs are not in the collection yet. */
-export async function addMissingDefaultCategories(existing: AdminCategory[]): Promise<AdminCategory[]> {
-  const known = new Set(existing.map((category) => category.slug));
-  const missing = defaultCategories.filter((category) => !known.has(category.slug));
-  if (!missing.length) return [];
-  await items.bulkInsert(COLLECTIONS.categories, missing.map((category) => ({ ...category, enabled: true })));
-  const added = new Set(missing.map((category) => category.slug));
-  return (await loadCategories()).filter((category) => added.has(category.slug ?? ''));
-}
-
 export const deleteReview = (id: string) => items.remove(COLLECTIONS.reviews, id);
 
 export async function saveSettings(current: AdminSettings | null, values: SettingsValues): Promise<AdminSettings> {

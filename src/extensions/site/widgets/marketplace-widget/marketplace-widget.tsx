@@ -176,15 +176,15 @@ class MarketplaceWidget extends HTMLElement {
     container.innerHTML = chip('', t('browse.all')) + chip('__free', t('browse.free')) + topLevelCategories(categories).map((category) => {
       const children = subcategoriesOf(categories, category.slug);
       const subcategoryChips = children.map((child) => `<button type="button" class="${ui.chip}" data-subcategory="${escapeHtml(child.slug)}" aria-pressed="${this.filters.subcategoryId === child.slug}">${escapeHtml(child.title)}</button>`).join('');
-      if (!children.length) return `<div class="${ui.categoryGroup}">${chip(category.slug, `${category.icon} ${category.title}`.trim())}</div>`;
-      return `<details class="${ui.categoryAccordion}" data-subcategory-accordion="${escapeHtml(category.slug)}"><summary class="${ui.chip}" data-category="${escapeHtml(category.slug)}" aria-pressed="${this.filters.categoryId === category.slug}"><span>${escapeHtml(`${category.icon} ${category.title}`.trim())}</span><span data-chevron></span></summary><div class="${ui.sidebarSubcategories}" data-subcategories role="toolbar" aria-label="${th('sell.subcategory')}">${subcategoryChips}</div></details>`;
+      if (!children.length) return `<div class="${ui.categoryGroup}">${chip(category.slug, category.title)}</div>`;
+      return `<details class="${ui.categoryAccordion}" data-subcategory-accordion="${escapeHtml(category.slug)}"><summary class="${ui.chip}" data-category="${escapeHtml(category.slug)}" aria-pressed="${this.filters.categoryId === category.slug}"><span>${escapeHtml(category.title)}</span><span data-chevron></span></summary><div class="${ui.sidebarSubcategories}" data-subcategories role="toolbar" aria-label="${th('sell.subcategory')}">${subcategoryChips}</div></details>`;
     }).join('');
     container.querySelectorAll<HTMLElement>('[data-chevron]').forEach((target) => {
       createRoot(target).render(createElement(ChevronDown, { size: 16, 'aria-hidden': true }));
     });
     const selectedCategory = categories.find((category) => category.slug === this.filters.categoryId);
     const selectedSubcategory = categories.find((category) => category.slug === this.filters.subcategoryId && category.parentSlug === this.filters.categoryId);
-    if (selectedCategory) this.setHeading(selectedSubcategory?.title ?? `${selectedCategory.icon} ${selectedCategory.title}`.trim());
+    if (selectedCategory) this.setHeading(selectedSubcategory?.title ?? selectedCategory.title);
     container.querySelectorAll<HTMLButtonElement>('[data-category]').forEach((button) => button.addEventListener('click', () => {
       const slug = button.dataset.category ?? '';
       container.querySelectorAll('[data-category]').forEach((other) => other.setAttribute('aria-pressed', String(other === button)));

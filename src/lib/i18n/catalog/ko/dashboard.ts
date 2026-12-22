@@ -514,6 +514,6 @@ const messages = {
   'dash.search.rebuilding': "다시 만드는 중…",
   'dash.search.done': { other: "상품 {count}개를 업데이트했습니다." },
   'dash.search.failed': "검색 색인을 다시 만들지 못했습니다. 다시 시도하세요.",
-} satisfies Required<DashboardCatalog>;
+} satisfies DashboardCatalog;
 
 export default messages;

@@ -4,7 +4,7 @@ import { authentication } from '@wix/site-members';
 
 import { friendlyErrorMessage, genericMessage, networkMessage, serverMessage } from './friendly-error';
 import { PAGES } from './pages';
-import { categoryTitle, defaultCategories } from './categories';
+import { categoryTitle } from './categories';
 import { formatNumber, formatPrice as formatPriceIn, t, timeAgo as timeAgoIn, translateKey, type Params } from './i18n';
 import type { DeliveryMethod, ListingCondition } from './types';
 
@@ -178,9 +178,9 @@ let categoriesPromise: Promise<Category[]> | null = null;
 export function loadCategories(): Promise<Category[]> {
   // Fall back to the built-in categories so listing forms always have something to choose from.
   categoriesPromise ??= api<{ categories: Category[] }>('/api/categories')
-    .then((data) => (data.categories?.length ? data.categories : defaultCategories))
+    .then((data) => data.categories ?? [])
     .then((categories) => categories.map((category) => ({ ...category, title: categoryTitle(category) })))
-    .catch((error) => { console.warn('Unable to load categories', error); categoriesPromise = null; return defaultCategories; });
+    .catch((error) => { console.warn('Unable to load categories', error); categoriesPromise = null; return []; });
   return categoriesPromise;
 }
 
