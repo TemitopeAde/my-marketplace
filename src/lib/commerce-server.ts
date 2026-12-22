@@ -29,7 +29,9 @@ import type { DeliveryMethod } from './types';
 import type { SiteKey } from './i18n/types';
 import { isStockQuantity, listingOptions, optionStock, optionText, orderQuantity, stockQuantity } from './inventory';
 import { availableStock, consumeStock, optionAvailability, releaseStock, reserveStock } from './inventory-server';
-import { codeIsUsable, codesFor, countUses, normalizeCode } from './discounts-server';
+import { COUPON_OWNER, distributeCoupon } from './coupons';
+import { couponId, couponUnavailable, couponView, findCoupon, finishCoupon, reconcileCoupon, reserveCoupon } from './coupons-server';
+import { codeIsUsable, codesFor, countUses, isCodeFormat, normalizeCode } from './discounts-server';
 import { awaySellers } from './seller-profile-server';
 import { handlePromotionSession, isPromotionSession } from './promotions-server';
 
@@ -133,7 +135,7 @@ export async function cartSummary(memberId: string): Promise<{ count: number; li
 /** Per-unit price after a percentage discount, in minor units. */
 const discountedUnit = (unitMinor: number, percent: number) => unitMinor - Math.round(unitMinor * percent / 100);
 
-export async function getCart(memberId: string): Promise<CartResponse> {
+export async function getCart(memberId: string, previewCode?: string): Promise<CartResponse> {
   const summary = summarize(await platformRow(contextDb));
   const rows = await cartRows(memberId);
   const listings = await listingsById(rows.map((row) => row.listingId));
@@ -147,11 +149,13 @@ export async function getCart(memberId: string): Promise<CartResponse> {
   // A code applied to any of a seller's rows covers all of that seller's items.
   const wantedCodes = new Map<string, string>();
   kept.forEach((row, index) => { if (row.discountCode) wantedCodes.set(sellerIds[index], String(row.discountCode)); });
-  const [accounts, orders, away, codeRows] = await Promise.all([
+  const couponCode = previewCode ?? kept.find(row => row.couponCode)?.couponCode;
+  const [accounts, orders, away, codeRows, coupon] = await Promise.all([
     sellerAccounts(sellerIds, summary),
     kept.some((row) => Array.isArray(listings.get(row.listingId)?.inventoryHolds) && listings.get(row.listingId)?.inventoryHolds.length) ? openOrders(memberId) : [],
     awaySellers(contextDb, sellerIds),
     codesFor(contextDb, [...wantedCodes].map(([sellerId, code]) => ({ sellerId, code }))),
+    couponCode ? findCoupon(contextDb, couponCode).then(row => row && reconcileCoupon(contextDb, row, requirePlatform)) : undefined,
   ]);
   const ownTokens = new Set<string>(orders.filter((order) => order.checkoutSessionId && order.inventoryToken).map((order) => order.inventoryToken));
   const now = Date.now();
@@ -177,6 +181,10 @@ export async function getCart(memberId: string): Promise<CartResponse> {
   for (const item of items) if (!item.reason && item.currency !== currency) item.reason = 'OTHER_CURRENCY';
   const payable = items.filter((item) => !item.reason);
   const subtotal = fromMinorUnits(payable.reduce((total, item) => total + toMinorUnits(item.price, currency) * item.quantity, 0), currency);
+  const couponError = !couponCode ? null : wantedCodes.size ? 'api.couponStack'
+    : !coupon ? 'api.discountInvalid'
+    : await couponUnavailable(contextDb, coupon, memberId, true) ?? distributeCoupon(couponView(coupon), payable, listings);
+  if (previewCode && couponError) throw new HttpError(400, couponError);
   const discount = sumMoney(payable.map((item) => item.discount), currency);
   const shipping = sumMoney(payable.map((item) => item.shippingFee), currency);
   const discounts: CartDiscount[] = [...wantedCodes].map(([sellerId, code]) => {
@@ -185,6 +193,11 @@ export async function getCart(memberId: string): Promise<CartResponse> {
       sellerId, sellerName: items.find((item) => item.sellerId === sellerId)?.sellerName ?? '', code, percentOff: Number(row?.percentOff) || 0,
       valid: payable.some((item) => item.sellerId === sellerId && item.discount > 0),
     };
+  });
+  if (couponCode) discounts.push({
+    sellerId: COUPON_OWNER, sellerName: '', code: couponCode, valid: !couponError,
+    couponVersion: coupon?.couponVersion, percentOff: coupon?.couponRules.kind === 'PERCENT' ? coupon.couponRules.value : 0,
+    ...(couponError ? { error: couponError } : {}),
   });
   return {
     enabled: summary.configured, livemode: summary.livemode, items, currency, subtotal, shipping, discount, discounts,
@@ -217,7 +230,7 @@ export async function addToCart(memberId: string, listingId: string, delivery: u
     // Rows without an option keep the ID they always had.
     const id = await hashId(JSON.stringify(option ? [memberId, listingId, option] : [memberId, listingId]));
     // A code already applied to this seller's other items covers this one too (see getCart).
-    try { await contextDb.insert(COLLECTIONS.cartItems, { _id: id, memberId, listingId, option, quantity, delivery: choice, discountCode: '', addedAt: new Date() }); }
+    try { await contextDb.insert(COLLECTIONS.cartItems, { _id: id, memberId, listingId, option, quantity, delivery: choice, discountCode: '', couponCode: rows.find(row => row.couponCode)?.couponCode ?? '', addedAt: new Date() }); }
     catch (error) {
       if (!(await contextDb.find(COLLECTIONS.cartItems, { _id: id }, 1, true)).length) throw error;
       if (Object.keys(fields).length) await contextDb.set(COLLECTIONS.cartItems, id, fields);
@@ -234,10 +247,17 @@ export async function removeFromCart(memberId: string, listingId: string, option
   return getCart(memberId);
 }
 
-/** Applies a seller's discount code to that seller's items in the cart. */
+/** One marketplace coupon or seller codes. Validate before replacing any saved coupon. */
 export async function applyDiscountCode(memberId: string, value: unknown): Promise<CartResponse> {
   const code = normalizeCode(value);
+  if (!isCodeFormat(code)) throw new HttpError(400, 'api.discountInvalid');
   const rows = await cartRows(memberId);
+  if (await findCoupon(contextDb, code)) {
+    const cart = await getCart(memberId, code);
+    await Promise.all(rows.map(row => contextDb.set(COLLECTIONS.cartItems, row._id, { couponCode: code })));
+    return cart;
+  }
+  if (rows.some(row => row.couponCode)) throw new HttpError(400, 'api.couponStack');
   const listings = await listingsById(rows.map((row) => row.listingId));
   const sellerIds = [...new Set(rows.map((row) => String(listings.get(row.listingId)?.sellerId ?? '')).filter(Boolean))];
   const found = code && sellerIds.length ? await contextDb.find(COLLECTIONS.discountCodes, { code, sellerId: { $in: sellerIds } }, 20, true) : [];
@@ -253,6 +273,10 @@ export async function applyDiscountCode(memberId: string, value: unknown): Promi
 /** Removes the code applied to a seller's items. */
 export async function removeDiscountCode(memberId: string, sellerId: string): Promise<CartResponse> {
   const rows = await cartRows(memberId);
+  if (sellerId === COUPON_OWNER) {
+    await Promise.all(rows.filter(row => row.couponCode).map(row => contextDb.set(COLLECTIONS.cartItems, row._id, { couponCode: '' })));
+    return getCart(memberId);
+  }
   const listings = await listingsById(rows.map((row) => row.listingId));
   for (const row of rows) {
     if (row.discountCode && String(listings.get(row.listingId)?.sellerId ?? '') === sellerId) await contextDb.set(COLLECTIONS.cartItems, row._id, { discountCode: '' });
@@ -308,11 +332,14 @@ export interface CheckoutUrls { successUrl: string; cancelUrl: string }
  * Starts Stripe Checkout for every payable item in the member's cart and returns the Stripe page
  * to open. Items that can't be bought now stay in the cart.
  */
-export async function startCheckout(member: CurrentMember, urls: (orderId: string) => CheckoutUrls): Promise<string> {
+export async function startCheckout(member: CurrentMember, urls: (orderId: string) => CheckoutUrls, expectedCouponVersion?: string): Promise<string> {
   const [platform, settings] = await Promise.all([requirePlatform(), getSettings()]);
   // Earlier open sessions may hold this buyer's units. A concurrent request can still be creating one.
   for (const order of await openOrders(member.id)) await expireCheckout(order, platform);
   const cart = await getCart(member.id);
+  const coupon = cart.discounts.find(entry => entry.sellerId === COUPON_OWNER);
+  if (expectedCouponVersion && expectedCouponVersion !== coupon?.couponVersion) throw new HttpError(409, 'api.couponChanged');
+  if (coupon && (!coupon.valid || !coupon.couponVersion)) throw new HttpError(409, coupon.error ?? 'api.discountInvalid');
   const payable = cart.items.filter((item) => !item.reason);
   if (!payable.length) throw new HttpError(409, cart.items.length ? 'api.cartNothingPayable' : 'api.cartEmpty');
   const { currency } = cart, percent = settings.commissionPercent;
@@ -330,7 +357,7 @@ export async function startCheckout(member: CurrentMember, urls: (orderId: strin
       ...(item.discount > 0 ? { discount: item.discount, discountCode: item.discountCode } : {}),
     };
   });
-  const discountCodes = [...new Map(items.filter((item) => item.discountCode).map((item) => [item.sellerId, { sellerId: item.sellerId, code: item.discountCode! }])).values()];
+  const discountCodes = coupon ? [] : [...new Map(items.filter((item) => item.discountCode).map((item) => [item.sellerId, { sellerId: item.sellerId, code: item.discountCode! }])).values()];
   const email = await contextOps.getMember(member.id, { fieldsets: ['FULL'] }).then((full) => full.loginEmail ?? '').catch(() => '');
 
   const now = new Date(), expiresAt = Math.floor(now.getTime() / 1000) + CHECKOUT_SECONDS;
@@ -340,6 +367,7 @@ export async function startCheckout(member: CurrentMember, urls: (orderId: strin
     sellerIds: [...new Set(items.map((item) => item.sellerId))], items, payouts: [], currency,
     subtotal: cart.subtotal, discount: cart.discount, shipping: cart.shipping, total: cart.total, commissionTotal: sumMoney(items.map((item) => item.commission), currency),
     commissionPercent: percent, refundedTotal: 0, platformAccountId: platform.summary.platformAccountId, livemode: platform.summary.livemode,
+    ...(coupon ? { couponId: couponId(coupon.code) } : {}),
     discountCodes, fulfillments: [], issues: [], needsAttention: false,
     createdAt: now, expiresAt: new Date(expiresAt * 1000),
   });
@@ -350,12 +378,24 @@ export async function startCheckout(member: CurrentMember, urls: (orderId: strin
     const countries = shipped ? await supportedCountries(platform) : [];
     if (shipped && !countries.length) throw new Error('Stripe did not return the countries to ship to');
     const { successUrl, cancelUrl } = urls(order._id);
+    if (coupon?.couponVersion) await reserveCoupon(contextDb, order, coupon.couponVersion);
     await holdItems(order, items, expiresAt * 1000 + HOLD_GRACE_MS);
+    // A fixed discount may leave an indivisible line total. Charge that line once
+    // and show its quantity in the label so Stripe always receives whole minor units.
+    function productLine(item: OrderItem) {
+      const units = orderQuantity(item.quantity), amount = toMinorUnits(item.price, currency);
+      const quantity = coupon ? 1 : units;
+      const name = [item.title.slice(0, 200) || translator.t('listing.untitled'), item.option ? `(${item.option.slice(0, 45)})` : '',
+        coupon && units > 1 ? `× ${units}` : '', item.discountCode ? `· ${item.discountCode}` : ''].filter(Boolean).join(' ');
+      return { quantity, price_data: { currency: stripeCurrency, unit_amount: amount / quantity, product_data: {
+        name, ...(/^https:\/\//.test(item.image) ? { images: [item.image] } : {}), metadata: { listingId: item.listingId },
+      } } };
+    }
     creationRequested = true;
     const session = await platform.stripe.checkout.sessions.create({
       mode: 'payment',
       line_items: items.flatMap((item) => [
-        { quantity: orderQuantity(item.quantity), price_data: { currency: stripeCurrency, unit_amount: toMinorUnits(item.price, currency) / orderQuantity(item.quantity), product_data: { name: [item.title.slice(0, 200) || translator.t('listing.untitled'), item.option ? `(${item.option.slice(0, 45)})` : ''].filter(Boolean).join(' '), ...(/^https:\/\//.test(item.image) ? { images: [item.image] } : {}), metadata: { listingId: item.listingId } } } },
+        productLine(item),
         ...(item.shippingFee > 0 ? [{ quantity: 1, price_data: { currency: stripeCurrency, unit_amount: toMinorUnits(item.shippingFee, currency), product_data: { name: translator.t('checkout.shippingLine', { title: item.title.slice(0, 200) }) } } }] : []),
       ]),
       client_reference_id: order._id,
@@ -387,6 +427,7 @@ export async function startCheckout(member: CurrentMember, urls: (orderId: strin
 async function closeOrder(order: DataItem, status: 'EXPIRED' | 'FAILED', db: PaymentsDb): Promise<void> {
   if (order.status !== 'PENDING' && order.status !== status) return;
   await releaseHolds(order, db);
+  await finishCoupon(db, order, false);
   if (order.status === 'PENDING') {
     await db.set(COLLECTIONS.orders, order._id, { status }, { status: 'PENDING' }).catch(async (error) => {
       const current = (await db.find(COLLECTIONS.orders, { _id: order._id }, 1, true))[0];
@@ -466,7 +507,7 @@ async function fulfillCheckout(platform: StripePlatform, sessionId: string, ops:
   const order = await readOrder();
   if (!order) return;
   const isSettled = (row: DataItem | undefined) => row?.status === 'PAID' || row?.status === 'REFUNDED';
-  if (isSettled(order)) { await releaseHolds(order, db, true); return; }
+  if (isSettled(order)) { await finishCoupon(db, order, true); await releaseHolds(order, db, true); return; }
 
   const currency = String(order.currency), now = new Date();
   const intent = session.payment_intent && typeof session.payment_intent === 'object' ? session.payment_intent : null;
@@ -502,11 +543,15 @@ async function fulfillCheckout(platform: StripePlatform, sessionId: string, ops:
     if (isSettled(row)) return row;
     throw error;
   });
+  await finishCoupon(db, order, true);
   if (saved?.settlementToken !== settlementToken) return;
 
   const sold = new Set(items.map((item) => rowKey(item.listingId, item.optionValue ?? '')));
   for (const row of await db.find(COLLECTIONS.cartItems, { memberId: order.buyerId }, MAX_CART_ITEMS, true)) {
     if (sold.has(rowKey(row.listingId, row.option ?? ''))) await db.remove(COLLECTIONS.cartItems, row._id).catch(() => undefined);
+    else if (row.couponCode && couponId(row.couponCode) === order.couponId) {
+      await db.set(COLLECTIONS.cartItems, row._id, { couponCode: '' }, { couponCode: row.couponCode }).catch(() => undefined);
+    }
   }
   const bought = items.filter((item) => !item.refunded);
   await countUses(((order.discountCodes as { sellerId: string; code: string }[] | undefined) ?? []).filter((entry) => bought.some((item) => item.sellerId === entry.sellerId)), db);

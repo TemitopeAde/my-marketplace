@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Toaster, toast } from 'sonner';
 import {
-  ChartColumnIcon, FlagIcon, GlobeIcon, LayoutDashboardIcon, ReceiptIcon, ListChecksIcon, PackageIcon, PlusIcon, RefreshCwIcon,
+  TicketPercentIcon, ChartColumnIcon, FlagIcon, GlobeIcon, LayoutDashboardIcon, ReceiptIcon, ListChecksIcon, PackageIcon, PlusIcon, RefreshCwIcon,
   ScrollTextIcon, SettingsIcon, StoreIcon, TagsIcon, TriangleAlertIcon, UserCheckIcon, UsersIcon, CreditCardIcon,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -31,6 +31,7 @@ import { SettingsSection } from './sections/settings';
 import { AuditLogSection } from './sections/audit-log';
 import { PerformanceSection } from './sections/performance';
 import { VendorApplicationsSection } from './sections/vendor-applications';
+import { CouponsSection } from './sections/coupons';
 import { OrdersSection } from './sections/orders';
 import { InventorySection } from './sections/inventory';
 import { PricingSection } from './sections/pricing';
@@ -39,7 +40,7 @@ import type { PlanState } from '@/lib/app-plan';
 import { FloatingChecklist, useChecklistMode, type ChecklistItem } from './checklist';
 import { Select, type Icon } from './ui';
 
-const SECTIONS = ['overview', 'performance', 'listings', 'inventory', 'reports', 'categories', 'applications', 'sellers', 'orders', 'activity', 'pricing', 'settings'] as const;
+const SECTIONS = ['overview', 'performance', 'listings', 'inventory', 'reports', 'categories', 'applications', 'sellers', 'orders', 'coupons', 'activity', 'pricing', 'settings'] as const;
 export type SectionId = typeof SECTIONS[number];
 
 const SECTION_STORAGE_KEY = 'marketplace-dashboard:section';
@@ -383,6 +384,7 @@ export default function DashboardPage() {
     { id: 'sellers', label: t('dash.nav.sellers'), icon: UsersIcon, count: counts.sellers },
     { id: 'orders', label: t('dash.nav.orders'), icon: ReceiptIcon },
     { id: 'activity', label: t('dash.nav.activity'), icon: ScrollTextIcon, count: data.auditLog.length },
+    { id: 'coupons', label: t('dash.nav.coupons'), icon: TicketPercentIcon },
     { id: 'pricing', label: t('dash.nav.pricing'), icon: CreditCardIcon },
     { id: 'settings', label: t('dash.nav.settings'), icon: SettingsIcon },
   ];
@@ -472,6 +474,8 @@ export default function DashboardPage() {
         );
       case 'orders':
         return <OrdersSection stripeConnected={Boolean(data.stripe?.configured)} />;
+      case 'coupons':
+        return <CouponsSection categories={data.categories} listings={data.listings} currency={data.settings?.defaultCurrency || data.siteCurrency} />;
       case 'pricing':
         return <PricingSection plan={data.plan} upgradeUrl={upgradeUrl} />;
       case 'settings':

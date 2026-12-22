@@ -10,7 +10,7 @@ export const GET: APIRoute = async () => {
 
 /**
  * Adds a listing or updates its quantity or delivery choice: `{ listingId, delivery, quantity, option }`
- * (`option` is required for listings with options). `{ code }` instead applies a seller's discount code.
+ * (`option` is required for listings with options). `{ code }` instead applies a marketplace coupon or seller code.
  */
 export const POST: APIRoute = async ({ request }) => {
   try {
@@ -21,7 +21,7 @@ export const POST: APIRoute = async ({ request }) => {
   } catch (error) { return handleError(error); }
 };
 
-/** Removes a listing (`?listingId=&option=`) or a seller's discount code (`?discountSeller=`). */
+/** Removes a listing (`?listingId=&option=`) or an applied coupon or code (`?discountSeller=`). */
 export const DELETE: APIRoute = async ({ url }) => {
   try {
     const memberId = await currentMemberId();

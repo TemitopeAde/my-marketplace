@@ -17,6 +17,7 @@ export default {
     { type: 'DATETIME', displayName: 'Added at', key: 'addedAt' },
     // The item option the buyer chose (e.g. "M"), when the listing has options.
     { type: 'TEXT', displayName: 'Option', key: 'option' },
+    { type: 'TEXT', displayName: 'Marketplace coupon', key: 'couponCode' },
     // A seller's discount code the buyer applied to this seller's items.
     { type: 'TEXT', displayName: 'Discount code', key: 'discountCode' },
   ],

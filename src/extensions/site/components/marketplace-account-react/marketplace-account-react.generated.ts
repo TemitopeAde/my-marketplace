@@ -64,6 +64,136 @@ export const editorElement = {
       "dataType": "text",
       "text": {}
     },
+    "eyebrow": {
+      "displayName": "Eyebrow",
+      "dataType": "text",
+      "text": {}
+    },
+    "sellingLabel": {
+      "displayName": "Selling Label",
+      "dataType": "text",
+      "text": {}
+    },
+    "cartLabel": {
+      "displayName": "Cart Label",
+      "dataType": "text",
+      "text": {}
+    },
+    "ordersLabel": {
+      "displayName": "Orders Label",
+      "dataType": "text",
+      "text": {}
+    },
+    "savedLabel": {
+      "displayName": "Saved Label",
+      "dataType": "text",
+      "text": {}
+    },
+    "updatesLabel": {
+      "displayName": "Updates Label",
+      "dataType": "text",
+      "text": {}
+    },
+    "showEyebrow": {
+      "displayName": "Show Eyebrow",
+      "dataType": "booleanValue"
+    },
+    "showHeading": {
+      "displayName": "Show Heading",
+      "dataType": "booleanValue"
+    },
+    "showActions": {
+      "displayName": "Show Actions",
+      "dataType": "booleanValue"
+    },
+    "showBrowseButton": {
+      "displayName": "Show Browse Button",
+      "dataType": "booleanValue"
+    },
+    "showCreateButton": {
+      "displayName": "Show Create Button",
+      "dataType": "booleanValue"
+    },
+    "showTabCounts": {
+      "displayName": "Show Tab Counts",
+      "dataType": "booleanValue"
+    },
+    "showSellingStats": {
+      "displayName": "Show Selling Stats",
+      "dataType": "booleanValue"
+    },
+    "showSellingTrend": {
+      "displayName": "Show Selling Trend",
+      "dataType": "booleanValue"
+    },
+    "showSellerTools": {
+      "displayName": "Show Seller Tools",
+      "dataType": "booleanValue"
+    },
+    "showPayouts": {
+      "displayName": "Show Payouts",
+      "dataType": "booleanValue"
+    },
+    "showSavedSearches": {
+      "displayName": "Show Saved Searches",
+      "dataType": "booleanValue"
+    },
+    "showSellingTab": {
+      "displayName": "Show Selling Tab",
+      "dataType": "booleanValue"
+    },
+    "showCartTab": {
+      "displayName": "Show Cart Tab",
+      "dataType": "booleanValue"
+    },
+    "showOrdersTab": {
+      "displayName": "Show Orders Tab",
+      "dataType": "booleanValue"
+    },
+    "showSavedTab": {
+      "displayName": "Show Saved Tab",
+      "dataType": "booleanValue"
+    },
+    "showUpdatesTab": {
+      "displayName": "Show Updates Tab",
+      "dataType": "booleanValue"
+    },
+    "showCardImages": {
+      "displayName": "Show Card Images",
+      "dataType": "booleanValue"
+    },
+    "showCardArrows": {
+      "displayName": "Show Card Arrows",
+      "dataType": "booleanValue"
+    },
+    "showCardCounter": {
+      "displayName": "Show Card Counter",
+      "dataType": "booleanValue"
+    },
+    "showCardTitle": {
+      "displayName": "Show Card Title",
+      "dataType": "booleanValue"
+    },
+    "showCardPrice": {
+      "displayName": "Show Card Price",
+      "dataType": "booleanValue"
+    },
+    "showCardLocation": {
+      "displayName": "Show Card Location",
+      "dataType": "booleanValue"
+    },
+    "showCardSave": {
+      "displayName": "Show Card Save",
+      "dataType": "booleanValue"
+    },
+    "showCardCart": {
+      "displayName": "Show Card Cart",
+      "dataType": "booleanValue"
+    },
+    "showCardBadges": {
+      "displayName": "Show Card Badges",
+      "dataType": "booleanValue"
+    },
     "cornerRadius": {
       "displayName": "Corner Radius",
       "dataType": "number",
@@ -154,7 +284,7 @@ export const editorElement = {
     "marketplace-font": {
       "displayName": "Marketplace Font",
       "defaultValue": "ui-sans-serif,system-ui,-apple-system,\"Segoe UI\",Roboto,\"Helvetica Neue\",Arial,sans-serif",
-      "cssPropertyType": "fontFamily"
+      "cssPropertyType": "string"
     }
   }
 } as EditorElement;

@@ -1,5 +1,5 @@
 import SUNEDITOR from 'suneditor';
-import 'suneditor/dist/css/suneditor.min.css';
+import sunEditorCss from 'suneditor/dist/css/suneditor.min.css?inline';
 import { richTextToPlain } from './rich-text';
 
 export interface DescriptionEditor {
@@ -18,6 +18,15 @@ export interface DescriptionEditorOptions {
 
 /** SunEditor supplies the complete toolbar and editing surface for listing descriptions. */
 export function createDescriptionEditor({ element, content, placeholder, labelledBy, onUpdate }: DescriptionEditorOptions): DescriptionEditor {
+  // Wix's component manifest parser rejects SunEditor's legacy alpha(opacity=...) filters.
+  // Keep its stylesheet out of the component CSS and load it once per editor document.
+  const { ownerDocument } = element;
+  if (!ownerDocument.head.querySelector('style[data-marketplace-suneditor]')) {
+    const style = ownerDocument.createElement('style');
+    style.dataset.marketplaceSuneditor = '';
+    style.textContent = sunEditorCss;
+    ownerDocument.head.append(style);
+  }
   const editor = SUNEDITOR.create(element, {
     value: content,
     buttonList: [['undo', 'redo'], ['bold', 'italic', 'underline'], ['list']],

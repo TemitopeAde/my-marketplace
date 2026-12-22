@@ -10,7 +10,7 @@ import type { CartResponse } from '../../../../lib/commerce';
 import { PLUGIN_ATTRIBUTES, TEXT_SETTINGS, TOGGLE_SETTINGS } from './settings';
 import { openCartSidebar } from '../../../../lib/cart-sidebar';
 
-type Summary = Pick<CartResponse, 'total' | 'currency' | 'payable' | 'livemode'> & { count: number };
+type Summary = Pick<CartResponse, 'total' | 'currency' | 'payable' | 'livemode'> & { count: number; discounts?: CartResponse['discounts'] };
 
 /** What the editor shows, so the site owner can see and set up the plugin without a cart of their own. */
 const SAMPLE: Summary = { count: 2, total: 45, currency: 'USD', payable: 2, livemode: true };
@@ -84,7 +84,7 @@ class MarketplaceCheckoutPlugin extends HTMLElement {
     this.shown = { cart, preview };
     const viewCart = (inRow: boolean) => `<button type="button" class="${ui.btn} ${inRow ? '' : ui.block}" data-view-cart ${inRow ? 'style="flex:1 1 0;min-width:0;white-space:normal"' : ''}>${icon('cart')}${this.text('viewCart', 'cart.viewCart')}</button>`;
     let action = viewCart(false);
-    if (cart.payable) {
+    if (cart.payable && !cart.discounts?.some(entry => entry.error)) {
       const both = this.show('viewCart');
       const checkout = `<button type="button" class="${ui.btn} ${ui.primary} ${both ? '' : ui.block}" data-checkout ${both ? 'style="flex:2 1 0;min-width:0;white-space:normal"' : ''}>${icon('shield')}${this.text('checkout', 'sideCart.checkout')}</button>`;
       action = both ? `<div style="display:flex;gap:8px">${checkout}${viewCart(true)}</div>` : checkout;
@@ -116,7 +116,7 @@ class MarketplaceCheckoutPlugin extends HTMLElement {
     button.disabled = true;
     say(t('cart.openingCheckout'));
     // Stripe returns the buyer to the account page, which settles the order or reports the cancel.
-    try { await openCheckout(await siteUrl(PAGES.account)); }
+    try { await openCheckout(await siteUrl(PAGES.account), this.shown?.cart.discounts?.find(entry => entry.couponVersion)?.couponVersion); }
     catch (error) { say(errorMessage(error, t('cart.checkoutFailed')), true); button.disabled = false; }
   }
 }

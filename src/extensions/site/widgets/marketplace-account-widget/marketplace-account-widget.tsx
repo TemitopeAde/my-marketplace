@@ -1,3 +1,4 @@
+import { canCheckout, cartDiscounts } from '../../../../lib/cart-discounts';
 import { location } from '@wix/site-location';
 import ui from '../../../../lib/marketplace-ui.module.css';
 import { confirmDialog } from '../../../../lib/confirm-dialog';
@@ -419,24 +420,16 @@ class MarketplaceAccountWidget extends HTMLElement {
       return;
     }
     const line = (label: string, value: string, strong = false) => `<div class="${ui.spread}">${strong ? `<strong>${label}</strong><strong>${value}</strong>` : `<span class="${ui.muted}">${label}</span><span>${value}</span>`}</div>`;
-    const codes = (cart.discounts ?? []).map((entry) => `<div class="${ui.spread}" style="font-size:.9em">
-        <span><strong style="font-family:monospace">${escapeHtml(entry.code)}</strong> · ${th('cart.discountFrom', { name: entry.sellerName || t('common.seller'), percent: formatNumber(entry.percentOff) })}${entry.valid ? '' : ` · <span style="color:var(--mp-warning)">${th('cart.discountNotValid')}</span>`}</span>
-        <button type="button" class="${ui.btn} ${ui.small} ${ui.ghost}" data-discount-remove="${escapeHtml(entry.sellerId)}" aria-label="${th('cart.removeDiscount', { code: entry.code })}">${icon('x')}</button>
-      </div>`).join('');
     panel.innerHTML = `<div class="${ui.card}" data-cart-list>${cart.items.map((item) => this.cartRow(item, cart.currency)).join('')}</div>
       <div class="${ui.card} ${ui.pad} ${ui.stack}" style="margin-top:16px;max-width:420px;margin-inline-start:auto">
-        <form class="${ui.row}" data-discount-form style="flex-wrap:nowrap">
-          <input class="${ui.input}" name="code" maxlength="20" autocomplete="off" placeholder="${th('cart.discountCode')}" aria-label="${th('cart.discountCode')}" style="text-transform:uppercase;flex:1"/>
-          <button type="submit" class="${ui.btn}">${th('cart.applyDiscount')}</button>
-        </form>
-        ${codes}
+        ${cartDiscounts(cart)}
         ${line(th('cart.subtotal'), escapeHtml(formatPrice(cart.subtotal, cart.currency)))}
         ${cart.discount > 0 ? line(th('cart.discount'), `−${escapeHtml(formatPrice(cart.discount, cart.currency))}`) : ''}
         ${line(th('cart.shipping'), cart.shipping > 0 ? escapeHtml(formatPrice(cart.shipping, cart.currency)) : th('cart.freeShipping'))}
         <hr class="${ui.divider}"/>
         ${line(th('cart.total'), escapeHtml(formatPrice(cart.total, cart.currency)), true)}
         ${cart.livemode ? '' : `<div class="${ui.row}">${testModePill(false)}<span class="${ui.hint}">${th('cart.testModeHint')}</span></div>`}
-        <button type="button" class="${ui.btn} ${ui.primary} ${ui.block} ${ui.large}" data-checkout ${cart.payable ? '' : 'disabled'}>${icon('shield')}${th('cart.checkout')}</button>
+        <button type="button" class="${ui.btn} ${ui.primary} ${ui.block} ${ui.large}" data-checkout ${canCheckout(cart) ? '' : 'disabled'}>${icon('shield')}${th('cart.checkout')}</button>
         <span class="${ui.hint}" style="text-align:center">${th('cart.secureNote')}</span>
       </div>`;
     panel.querySelectorAll<HTMLAnchorElement>('[data-nav]').forEach((link) => link.addEventListener('click', (event) => { event.preventDefault(); go(link.getAttribute('href') ?? PAGES.browse); }));
@@ -457,7 +450,7 @@ class MarketplaceAccountWidget extends HTMLElement {
     });
     panel.querySelectorAll<HTMLButtonElement>('[data-discount-remove]').forEach((button) => button.addEventListener('click', () => void this.updateCart(() =>
       api<CartResponse>(`/api/cart?discountSeller=${encodeURIComponent(button.dataset.discountRemove ?? '')}`, { method: 'DELETE' }))));
-    this.$('[data-checkout]')?.addEventListener('click', (event) => void this.checkout(event.currentTarget as HTMLButtonElement));
+    this.$('[data-checkout]')?.addEventListener('click', (event) => void this.checkout(event.currentTarget as HTMLButtonElement, cart.discounts.find(entry => entry.couponVersion)?.couponVersion));
   }
 
   private async updateCart(change: () => Promise<CartResponse>, done = '') {
@@ -473,11 +466,11 @@ class MarketplaceAccountWidget extends HTMLElement {
   }
 
   /** Opens Stripe Checkout for everything in the cart that can be paid for now. */
-  private async checkout(button: HTMLButtonElement) {
+  private async checkout(button: HTMLButtonElement, couponVersion?: string) {
     button.disabled = true;
     this.setStatus(t('cart.openingCheckout'));
     try {
-      await openCheckout(await pageUrl());
+      await openCheckout(await pageUrl(), couponVersion);
     } catch (error) {
       this.setStatus(errorMessage(error, t('cart.checkoutFailed')), 'error');
       // Something in the cart may have changed (sold, reserved): show it as it is now.
@@ -532,6 +525,7 @@ class MarketplaceAccountWidget extends HTMLElement {
         <div class="${ui.stackSm}" style="gap:2px;flex:1;min-width:0">
           <a href="${escapeHtml(listingUrl(item.listingId))}" data-nav><strong>${escapeHtml(item.title || t('listing.untitled'))}</strong></a>
           ${item.option ? `<span class="${ui.muted}">${escapeHtml(item.option)}</span>` : ''}
+          ${item.discount && item.discountCode ? `<span style="color:var(--mp-success)">${th('cart.discountLine', { amount: formatPrice(item.discount, order.currency), code: item.discountCode })}</span>` : ''}
           ${orderQuantity(item.quantity) > 1 ? `<span class="${ui.muted}">${th('inventory.orderQuantity', { count: orderQuantity(item.quantity) })}</span>` : ''}
           <span class="${ui.muted}">${order.role === 'BUYER' ? `${th('cart.soldBy', { name: item.sellerName || t('common.seller') })} · ` : ''}${th(`delivery.${item.delivery}`)}${item.delivery === 'SHIPPING' && item.shippingFee > 0 ? ` (+${money(item.shippingFee)})` : ''}</span>
         </div>

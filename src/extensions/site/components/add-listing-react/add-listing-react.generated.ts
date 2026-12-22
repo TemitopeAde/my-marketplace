@@ -64,6 +64,86 @@ export const editorElement = {
       "dataType": "text",
       "text": {}
     },
+    "photosHeading": {
+      "displayName": "Photos Heading",
+      "dataType": "text",
+      "text": {}
+    },
+    "detailsHeading": {
+      "displayName": "Details Heading",
+      "dataType": "text",
+      "text": {}
+    },
+    "locationHeading": {
+      "displayName": "Location Heading",
+      "dataType": "text",
+      "text": {}
+    },
+    "addPhotos": {
+      "displayName": "Add Photos",
+      "dataType": "text",
+      "text": {}
+    },
+    "useLocation": {
+      "displayName": "Use Location",
+      "dataType": "text",
+      "text": {}
+    },
+    "itemName": {
+      "displayName": "Item Name",
+      "dataType": "text",
+      "text": {}
+    },
+    "descriptionLabel": {
+      "displayName": "Description Label",
+      "dataType": "text",
+      "text": {}
+    },
+    "saveChanges": {
+      "displayName": "Save Changes",
+      "dataType": "text",
+      "text": {}
+    },
+    "showEyebrow": {
+      "displayName": "Show Eyebrow",
+      "dataType": "booleanValue"
+    },
+    "showHeading": {
+      "displayName": "Show Heading",
+      "dataType": "booleanValue"
+    },
+    "showIntroduction": {
+      "displayName": "Show Introduction",
+      "dataType": "booleanValue"
+    },
+    "showSectionHeadings": {
+      "displayName": "Show Section Headings",
+      "dataType": "booleanValue"
+    },
+    "showHints": {
+      "displayName": "Show Hints",
+      "dataType": "booleanValue"
+    },
+    "showArea": {
+      "displayName": "Show Area",
+      "dataType": "booleanValue"
+    },
+    "showUseLocation": {
+      "displayName": "Show Use Location",
+      "dataType": "booleanValue"
+    },
+    "showOptions": {
+      "displayName": "Show Options",
+      "dataType": "booleanValue"
+    },
+    "showCondition": {
+      "displayName": "Show Condition",
+      "dataType": "booleanValue"
+    },
+    "showCancel": {
+      "displayName": "Show Cancel",
+      "dataType": "booleanValue"
+    },
     "cornerRadius": {
       "displayName": "Corner Radius",
       "dataType": "number",
@@ -154,7 +234,7 @@ export const editorElement = {
     "marketplace-font": {
       "displayName": "Marketplace Font",
       "defaultValue": "ui-sans-serif,system-ui,-apple-system,\"Segoe UI\",Roboto,\"Helvetica Neue\",Arial,sans-serif",
-      "cssPropertyType": "fontFamily"
+      "cssPropertyType": "string"
     }
   }
 } as EditorElement;

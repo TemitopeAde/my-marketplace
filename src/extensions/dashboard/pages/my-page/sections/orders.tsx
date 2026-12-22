@@ -176,7 +176,7 @@ export function OrdersSection({ stripeConnected }: { stripeConnected: boolean })
           <p className="font-medium">{t('dash.orders.items')}</p>
           {(order.items ?? []).map((item) => (
             <div className="flex items-center justify-between gap-3" key={item.listingId}>
-              <span className="min-w-0 truncate">{item.title || t('listing.untitled')}{item.option ? ` (${item.option})` : ''} <span className="text-muted-foreground">· {item.sellerName || t('common.seller')}{orderQuantity(item.quantity) > 1 ? ` · ${t('inventory.orderQuantity', { count: orderQuantity(item.quantity) })}` : ''}</span></span>
+              <span className="min-w-0 truncate">{item.discountCode && item.discount ? <span className="block text-emerald-700">{t('cart.discountLine', { amount: money(order, item.discount), code: item.discountCode })}</span> : null}{item.title || t('listing.untitled')}{item.option ? ` (${item.option})` : ''} <span className="text-muted-foreground">· {item.sellerName || t('common.seller')}{orderQuantity(item.quantity) > 1 ? ` · ${t('inventory.orderQuantity', { count: orderQuantity(item.quantity) })}` : ''}</span></span>
               <span className="shrink-0 tabular-nums">{item.refunded ? <span className="me-2 text-rose-700">{t('dash.orders.refunded')}</span> : null}{money(order, item.price)}{item.shippingFee > 0 ? ` + ${money(order, item.shippingFee)}` : ''}</span>
             </div>
           ))}

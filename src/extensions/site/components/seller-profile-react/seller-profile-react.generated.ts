@@ -64,6 +64,126 @@ export const editorElement = {
       "dataType": "text",
       "text": {}
     },
+    "submitRating": {
+      "displayName": "Submit Rating",
+      "dataType": "text",
+      "text": {}
+    },
+    "activeListings": {
+      "displayName": "Active Listings",
+      "dataType": "text",
+      "text": {}
+    },
+    "itemsSold": {
+      "displayName": "Items Sold",
+      "dataType": "text",
+      "text": {}
+    },
+    "memberSince": {
+      "displayName": "Member Since",
+      "dataType": "text",
+      "text": {}
+    },
+    "showBack": {
+      "displayName": "Show Back",
+      "dataType": "booleanValue"
+    },
+    "showProfile": {
+      "displayName": "Show Profile",
+      "dataType": "booleanValue"
+    },
+    "showCover": {
+      "displayName": "Show Cover",
+      "dataType": "booleanValue"
+    },
+    "showAvatar": {
+      "displayName": "Show Avatar",
+      "dataType": "booleanValue"
+    },
+    "showSellerName": {
+      "displayName": "Show Seller Name",
+      "dataType": "booleanValue"
+    },
+    "showRating": {
+      "displayName": "Show Rating",
+      "dataType": "booleanValue"
+    },
+    "showCity": {
+      "displayName": "Show City",
+      "dataType": "booleanValue"
+    },
+    "showBio": {
+      "displayName": "Show Bio",
+      "dataType": "booleanValue"
+    },
+    "showStatistics": {
+      "displayName": "Show Statistics",
+      "dataType": "booleanValue"
+    },
+    "showActiveListings": {
+      "displayName": "Show Active Listings",
+      "dataType": "booleanValue"
+    },
+    "showItemsSold": {
+      "displayName": "Show Items Sold",
+      "dataType": "booleanValue"
+    },
+    "showMemberSince": {
+      "displayName": "Show Member Since",
+      "dataType": "booleanValue"
+    },
+    "showListings": {
+      "displayName": "Show Listings",
+      "dataType": "booleanValue"
+    },
+    "showReviewForm": {
+      "displayName": "Show Review Form",
+      "dataType": "booleanValue"
+    },
+    "showReviews": {
+      "displayName": "Show Reviews",
+      "dataType": "booleanValue"
+    },
+    "showReplies": {
+      "displayName": "Show Replies",
+      "dataType": "booleanValue"
+    },
+    "showCardImages": {
+      "displayName": "Show Card Images",
+      "dataType": "booleanValue"
+    },
+    "showCardArrows": {
+      "displayName": "Show Card Arrows",
+      "dataType": "booleanValue"
+    },
+    "showCardCounter": {
+      "displayName": "Show Card Counter",
+      "dataType": "booleanValue"
+    },
+    "showCardTitle": {
+      "displayName": "Show Card Title",
+      "dataType": "booleanValue"
+    },
+    "showCardPrice": {
+      "displayName": "Show Card Price",
+      "dataType": "booleanValue"
+    },
+    "showCardLocation": {
+      "displayName": "Show Card Location",
+      "dataType": "booleanValue"
+    },
+    "showCardSave": {
+      "displayName": "Show Card Save",
+      "dataType": "booleanValue"
+    },
+    "showCardCart": {
+      "displayName": "Show Card Cart",
+      "dataType": "booleanValue"
+    },
+    "showCardBadges": {
+      "displayName": "Show Card Badges",
+      "dataType": "booleanValue"
+    },
     "cornerRadius": {
       "displayName": "Corner Radius",
       "dataType": "number",
@@ -154,7 +274,7 @@ export const editorElement = {
     "marketplace-font": {
       "displayName": "Marketplace Font",
       "defaultValue": "ui-sans-serif,system-ui,-apple-system,\"Segoe UI\",Roboto,\"Helvetica Neue\",Arial,sans-serif",
-      "cssPropertyType": "fontFamily"
+      "cssPropertyType": "string"
     }
   }
 } as EditorElement;

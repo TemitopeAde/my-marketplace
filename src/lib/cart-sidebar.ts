@@ -1,3 +1,4 @@
+import { canCheckout, cartDiscounts } from './cart-discounts';
 import ui from './marketplace-ui.module.css';
 import { api, ApiClientError, escapeHtml, formatPrice, openCheckout, PAGES, siteUrl, go, errorMessage, promptSignIn } from './site-client';
 import { fromMinorUnits, toMinorUnits, type CartItemView, type CartResponse } from './commerce';
@@ -35,12 +36,13 @@ function cartRow(item: CartItemView) {
 function summary(cart: CartResponse) {
   const price = (value: number) => money(value, cart.currency);
   return `<footer class="${ui.cartDrawerSummary}">
+    ${cartDiscounts(cart)}
     <div class="${ui.cartLine}"><span>${th('cart.subtotal')}</span><span>${price(cart.subtotal)}</span></div>
     ${cart.discount > 0 ? `<div class="${ui.cartLine}" data-saving><span>${th('cart.discount')}</span><span>−${price(cart.discount)}</span></div>` : ''}
     <div class="${ui.cartLine}"><span>${th('cart.shipping')}</span><span>${cart.shipping > 0 ? price(cart.shipping) : th('cart.freeShipping')}</span></div>
     <div class="${ui.cartLine} ${ui.cartDrawerTotal}"><strong>${th('cart.total')}</strong><strong>${price(cart.total)}</strong></div>
     ${cart.livemode ? '' : `<small>${th('payouts.testMode')} · ${th('cart.testModeHint')}</small>`}
-    <button type="button" class="${ui.btn} ${ui.primary}" data-checkout ${cart.payable ? '' : 'disabled'}>${th('cart.checkout')}</button>
+    <button type="button" class="${ui.btn} ${ui.primary}" data-checkout ${canCheckout(cart) ? '' : 'disabled'}>${th('cart.checkout')}</button>
     <small>${icon('shield')}${th('cart.secureNote')}</small>
   </footer>`;
 }
@@ -134,6 +136,31 @@ export async function openCartSidebar(source: HTMLElement): Promise<void> {
         }
       });
     });
+    async function changeDiscount(sellerId?: string) {
+      if (content.inert || content.querySelector('[aria-busy="true"]')) return;
+      const input = content.querySelector<HTMLInputElement>('[name="code"]')!;
+      content.inert = true;
+      alert.textContent = '';
+      try {
+        const updated = sellerId
+          ? await api<CartResponse>(`/api/cart?discountSeller=${encodeURIComponent(sellerId)}`, { method: 'DELETE' })
+          : await api<CartResponse>('/api/cart', { method: 'POST', body: { code: input.value.trim() } });
+        render(updated);
+        window.dispatchEvent(new CustomEvent('marketplace:cart-changed', { detail: units(updated) }));
+      } catch (error) {
+        alert.textContent = errorMessage(error);
+      } finally {
+        content.inert = false;
+        content.querySelector<HTMLInputElement>('[name="code"]')?.focus({ preventScroll: true });
+      }
+    }
+    content.querySelector('form[data-discount-form]')?.addEventListener('submit', event => {
+      event.preventDefault();
+      void changeDiscount();
+    });
+    content.querySelectorAll<HTMLButtonElement>('[data-discount-remove]').forEach(button => {
+      button.onclick = () => void changeDiscount(button.dataset.discountRemove);
+    });
     const checkout = content.querySelector<HTMLButtonElement>('[data-checkout]')!;
     checkout.onclick = async () => {
       alert.textContent = '';
@@ -141,14 +168,18 @@ export async function openCartSidebar(source: HTMLElement): Promise<void> {
       checkout.disabled = true;
       checkout.setAttribute('aria-busy', 'true');
       checkout.insertAdjacentHTML('afterbegin', `<span class="${ui.spinner}" aria-hidden="true"></span>`);
-      try { await openCheckout(await siteUrl(PAGES.account)); }
+      try { await openCheckout(await siteUrl(PAGES.account), cart.discounts.find(entry => entry.couponVersion)?.couponVersion); }
       catch (error) {
         content.inert = false;
         checkout.querySelector(`.${ui.spinner}`)?.remove();
         checkout.disabled = false;
         checkout.removeAttribute('aria-busy');
         alert.textContent = errorMessage(error, t('cart.checkoutFailed'));
-        checkout.focus();
+        if (cart.discounts.length) {
+          const updated = await api<CartResponse>('/api/cart').catch(() => null);
+          if (updated && drawer.open) render(updated);
+        }
+        content.querySelector<HTMLButtonElement>('[data-checkout]:enabled, [data-discount-remove]')?.focus();
       }
     };
   }

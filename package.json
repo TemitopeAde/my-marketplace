@@ -24,7 +24,7 @@
     "@fortawesome/free-brands-svg-icons": "6.7.2",
     "@tailwindcss/vite": "^4.3.3",
     "@wix/app-management": "^1.0.165",
-    "@wix/astro": "^2.39.0",
+    "@wix/astro": "^2.68.0",
     "@wix/crm": "^1.0.125",
     "@wix/dashboard": "^1.3.43",
     "@wix/data": "^1.0.521",
@@ -57,7 +57,8 @@
     "tailwindcss": "^4.3.3",
     "tus-js-client": "^4.3.1",
     "tw-animate-css": "^1.4.0",
-    "zod": "^4.6.5"
+    "zod": "^4.6.5",
+    "@wix/app-tools": "^1.0.1"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.9",

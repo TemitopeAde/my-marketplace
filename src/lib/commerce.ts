@@ -56,8 +56,8 @@ export interface CartItemView {
   reason: PurchaseBlock | null;
 }
 
-/** A seller's discount code a buyer applied in their cart. */
-export interface CartDiscount { sellerId: string; sellerName: string; code: string; percentOff: number; valid: boolean }
+/** An owner coupon or seller discount in the cart. */
+export interface CartDiscount { couponVersion?: string; error?: import('./i18n/types').SiteKey; sellerId: string; sellerName: string; code: string; percentOff: number; valid: boolean }
 
 export interface CartResponse {
   enabled: boolean;

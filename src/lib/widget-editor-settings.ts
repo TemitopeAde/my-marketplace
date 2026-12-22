@@ -1,3 +1,4 @@
+import { FONT_GROUPS } from './widget-font-groups';
 import { displayKeys, hiddenSections } from './widget-display';
 import { applyLanguageTo } from './i18n';
 
@@ -74,16 +75,6 @@ function applyEditorFont(root: HTMLElement, raw: string | null) {
  * picked font (a `font` shorthand from the Wix font picker) replaces the group's family, size,
  * weight, style and line height, and an unset group keeps its default with the general family.
  */
-export const FONT_GROUPS = [
-  { key: 'title', label: 'panel.font.title' },
-  { key: 'section', label: 'panel.font.section' },
-  { key: 'listing', label: 'panel.font.listing' },
-  { key: 'price', label: 'panel.font.price' },
-  { key: 'button', label: 'panel.font.button' },
-  { key: 'input', label: 'panel.font.input' },
-  { key: 'label', label: 'panel.font.label' },
-] as const;
-
 function applyElementFonts(host: HTMLElement, root: HTMLElement) {
   for (const { key } of FONT_GROUPS) {
     const variable = `--mp-font-${key}`;

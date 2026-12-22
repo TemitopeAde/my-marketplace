@@ -46,5 +46,9 @@ import savedItemsSidebar from './extensions/site/embedded-scripts/saved-items-si
 
 import cartButton from './extensions/site/embedded-scripts/cart-button/cart-button.extension.ts';
 
+import marketplaceTools from './extensions/backend/app-tools/marketplace-tools/marketplace-tools.extension.ts';
+
+import marketplaceAi from './extensions/backend/service-plugins/marketplace-ai/marketplace-ai.extension.ts';
+
 export default app()
-  .use(myPage).use(dataCollections).use(marketplaceWidget).use(listingDetailWidget).use(addListingWidget).use(appInstalled).use(paidPlanPurchased).use(paidPlanChanged).use(appRemoved).use(paidPlanAutoRenewalCancelled).use(planConvertedToPaid).use(planReactivated).use(planTransferred).use(marketplaceAccountWidget).use(sellerProfileWidget).use(marketplaceReact).use(listingDetailReact).use(marketplaceAccountReact).use(sellerProfileReact).use(addListingReact).use(marketplaceCheckoutPlugin).use(savedItemsSidebar).use(cartButton);
+  .use(myPage).use(dataCollections).use(marketplaceWidget).use(listingDetailWidget).use(addListingWidget).use(appInstalled).use(paidPlanPurchased).use(paidPlanChanged).use(appRemoved).use(paidPlanAutoRenewalCancelled).use(planConvertedToPaid).use(planReactivated).use(planTransferred).use(marketplaceAccountWidget).use(sellerProfileWidget).use(marketplaceReact).use(listingDetailReact).use(marketplaceAccountReact).use(sellerProfileReact).use(addListingReact).use(marketplaceCheckoutPlugin).use(savedItemsSidebar).use(cartButton).use(marketplaceTools).use(marketplaceAi);

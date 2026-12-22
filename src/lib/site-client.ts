@@ -136,8 +136,8 @@ export async function siteUrl(path: string): Promise<string> {
  * Opens Stripe Checkout for the payable items in the member's cart. Stripe sends the buyer back to
  * `returnUrl`, the page holding the account widget, which settles the order or reports the cancel.
  */
-export async function openCheckout(returnUrl: string): Promise<void> {
-  const { url } = await api<{ url: string }>('/api/checkout', { method: 'POST', body: { returnUrl } });
+export async function openCheckout(returnUrl: string, couponVersion?: string): Promise<void> {
+  const { url } = await api<{ url: string }>('/api/checkout', { method: 'POST', body: { returnUrl, couponVersion } });
   window.location.assign(url);
 }
 

@@ -4,6 +4,7 @@
  * when an order is paid.
  */
 import { COLLECTIONS, HttpError } from './server';
+import { COUPON_OWNER } from './coupons';
 import type { PaymentsDb } from './stripe-server';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- Wix Data items are schemaless records */
@@ -67,7 +68,7 @@ export async function createCode(db: PaymentsDb, sellerId: string, input: Partia
   if (!Number.isInteger(maxUses) || maxUses < 0 || maxUses > 100000) throw new HttpError(400, 'api.discountMaxUses');
   const expires = input.expiresAt ? new Date(`${String(input.expiresAt).slice(0, 10)}T23:59:59Z`) : null;
   if (expires && Number.isNaN(expires.getTime())) throw new HttpError(400, 'api.discountExpiry');
-  if ((await db.find(COLLECTIONS.discountCodes, { sellerId, code }, 1, true)).length) throw new HttpError(409, 'api.discountExists');
+  if ((await db.find(COLLECTIONS.discountCodes, { sellerId: { $in: [sellerId, COUPON_OWNER] }, code }, 1, true)).length) throw new HttpError(409, 'api.discountExists');
   if ((await db.find(COLLECTIONS.discountCodes, { sellerId }, 100, true)).length >= 50) throw new HttpError(409, 'api.discountTooMany', { max: 50 });
   return db.insert(COLLECTIONS.discountCodes, { sellerId, code, percentOff, expiresAt: expires, maxUses, uses: 0, active: true, createdAt: new Date() });
 }

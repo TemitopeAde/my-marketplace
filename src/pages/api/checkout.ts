@@ -12,13 +12,13 @@ import { CHECKOUT_PARAM, ORDER_PARAM } from '../../lib/commerce';
 export const POST: APIRoute = async ({ request }) => {
   try {
     const member = await currentMember(); await assertMemberActive(member.id);
-    const body = await readJson<{ returnUrl: string }>(request);
+    const body = await readJson<{ returnUrl: string; couponVersion?: string }>(request);
     const target = sameSiteUrl(body.returnUrl, request.headers.get('origin'));
     for (const name of ['tab', CHECKOUT_PARAM, ORDER_PARAM]) target.searchParams.delete(name);
     const url = await startCheckout(member, (orderId) => ({
       successUrl: withParams(target, { tab: 'orders', [CHECKOUT_PARAM]: 'success', [ORDER_PARAM]: orderId }),
       cancelUrl: withParams(target, { tab: 'cart', [CHECKOUT_PARAM]: 'cancel', [ORDER_PARAM]: orderId }),
-    }));
+    }), cleanText(body.couponVersion, 100));
     return json({ url });
   } catch (error) { return handleError(error); }
 };

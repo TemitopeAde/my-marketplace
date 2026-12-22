@@ -315,7 +315,7 @@ export const loadPlan = () => adminApi<{ plan: PlanState }>('/api/me?view=plan')
  * Calls one of the app's admin API routes as the signed-in Wix user. A failure carries the API's
  * explanation in the dashboard language.
  */
-async function adminApi<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+export async function adminApi<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
   const response = await httpClient.fetchWithAuth(new URL(path, import.meta.url).href, {
     method: init.method ?? 'GET',
     headers: init.body === undefined ? undefined : { 'Content-Type': 'application/json' },

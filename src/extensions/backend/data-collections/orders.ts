@@ -46,6 +46,8 @@ export default {
     { type: 'TEXT', displayName: 'Dispute status', key: 'disputeStatus' },
     // An escalated request or a dispute that needs the site owner.
     { type: 'BOOLEAN', displayName: 'Needs attention', key: 'needsAttention' },
+    { type: 'TEXT', displayName: 'Marketplace coupon', key: 'couponId' },
+    { type: 'NUMBER', displayName: 'Discount', key: 'discount' },
     { type: 'ARRAY', displayName: 'Discount codes', key: 'discountCodes' },
     // Serializes shipment and request updates so concurrent changes can't overwrite each other.
     { type: 'TEXT', displayName: 'Revision', key: 'revision' },

@@ -69,6 +69,131 @@ export const editorElement = {
       "dataType": "text",
       "text": {}
     },
+    "bannerTitle": {
+      "displayName": "Banner Title",
+      "dataType": "text",
+      "text": {}
+    },
+    "eyebrow": {
+      "displayName": "Eyebrow",
+      "dataType": "text",
+      "text": {}
+    },
+    "searchButton": {
+      "displayName": "Search Button",
+      "dataType": "text",
+      "text": {}
+    },
+    "saveSearch": {
+      "displayName": "Save Search",
+      "dataType": "text",
+      "text": {}
+    },
+    "cityPlaceholder": {
+      "displayName": "City Placeholder",
+      "dataType": "text",
+      "text": {}
+    },
+    "showBanner": {
+      "displayName": "Show Banner",
+      "dataType": "booleanValue"
+    },
+    "showEyebrow": {
+      "displayName": "Show Eyebrow",
+      "dataType": "booleanValue"
+    },
+    "showBannerTitle": {
+      "displayName": "Show Banner Title",
+      "dataType": "booleanValue"
+    },
+    "showActions": {
+      "displayName": "Show Actions",
+      "dataType": "booleanValue"
+    },
+    "showAccountButton": {
+      "displayName": "Show Account Button",
+      "dataType": "booleanValue"
+    },
+    "showCreateButton": {
+      "displayName": "Show Create Button",
+      "dataType": "booleanValue"
+    },
+    "showSearch": {
+      "displayName": "Show Search",
+      "dataType": "booleanValue"
+    },
+    "showFilters": {
+      "displayName": "Show Filters",
+      "dataType": "booleanValue"
+    },
+    "showCategories": {
+      "displayName": "Show Categories",
+      "dataType": "booleanValue"
+    },
+    "showSubcategories": {
+      "displayName": "Show Subcategories",
+      "dataType": "booleanValue"
+    },
+    "showCityFilter": {
+      "displayName": "Show City Filter",
+      "dataType": "booleanValue"
+    },
+    "showPriceFilter": {
+      "displayName": "Show Price Filter",
+      "dataType": "booleanValue"
+    },
+    "showConditionFilter": {
+      "displayName": "Show Condition Filter",
+      "dataType": "booleanValue"
+    },
+    "showSort": {
+      "displayName": "Show Sort",
+      "dataType": "booleanValue"
+    },
+    "showHeading": {
+      "displayName": "Show Heading",
+      "dataType": "booleanValue"
+    },
+    "showSaveSearch": {
+      "displayName": "Show Save Search",
+      "dataType": "booleanValue"
+    },
+    "showCardImages": {
+      "displayName": "Show Card Images",
+      "dataType": "booleanValue"
+    },
+    "showCardArrows": {
+      "displayName": "Show Card Arrows",
+      "dataType": "booleanValue"
+    },
+    "showCardCounter": {
+      "displayName": "Show Card Counter",
+      "dataType": "booleanValue"
+    },
+    "showCardTitle": {
+      "displayName": "Show Card Title",
+      "dataType": "booleanValue"
+    },
+    "showCardPrice": {
+      "displayName": "Show Card Price",
+      "dataType": "booleanValue"
+    },
+    "showCardLocation": {
+      "displayName": "Show Card Location",
+      "dataType": "booleanValue"
+    },
+    "showCardSave": {
+      "displayName": "Show Card Save",
+      "dataType": "booleanValue"
+    },
+    "showCardCart": {
+      "displayName": "Show Card Cart",
+      "dataType": "booleanValue"
+    },
+    "showCardBadges": {
+      "displayName": "Show Card Badges",
+      "dataType": "booleanValue"
+    },
     "cornerRadius": {
       "displayName": "Corner Radius",
       "dataType": "number",
@@ -159,7 +284,7 @@ export const editorElement = {
     "marketplace-font": {
       "displayName": "Marketplace Font",
       "defaultValue": "ui-sans-serif,system-ui,-apple-system,\"Segoe UI\",Roboto,\"Helvetica Neue\",Arial,sans-serif",
-      "cssPropertyType": "fontFamily"
+      "cssPropertyType": "string"
     }
   }
 } as EditorElement;
