@@ -532,6 +532,12 @@ const messages = {
   'offline.backOnline': "तुम्ही पुन्हा ऑनलाइन आहात.",
   'offline.retry': "पुन्हा प्रयत्न करा",
   'offline.stillOffline': "अजूनही ऑफलाइन. थोड्या वेळाने पुन्हा प्रयत्न करा.",
+  'sell.pricingSection': "किंमत आणि स्टॉक",
+  'sell.pricingHint': "तुमची किंमत ठरवा आणि विक्रीसाठी किती आहेत ते सांगा.",
+  'sell.stepOf': "टप्पा {current} / {total}",
+  'sell.steps': "लिस्टिंगचे टप्पे",
+  'sell.next': "पुढे जा",
+  'sell.back': "मागे",
 } satisfies SiteCatalog;
 
 export default messages;

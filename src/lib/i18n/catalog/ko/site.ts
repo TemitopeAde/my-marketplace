@@ -583,6 +583,12 @@ const messages = {
   'offline.backOnline': "다시 온라인 상태입니다.",
   'offline.retry': "다시 시도",
   'offline.stillOffline': "아직 오프라인입니다. 잠시 후 다시 시도하세요.",
+  'sell.pricingSection': "가격 및 재고",
+  'sell.pricingHint': "가격과 판매할 수량을 설정하세요.",
+  'sell.stepOf': "{total}단계 중 {current}단계",
+  'sell.steps': "등록 단계",
+  'sell.next': "계속",
+  'sell.back': "뒤로",
 } satisfies SiteCatalog;
 
 export default messages;

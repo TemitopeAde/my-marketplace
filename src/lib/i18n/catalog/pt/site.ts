@@ -583,6 +583,12 @@ const messages = {
   'offline.backOnline': "Você está online novamente.",
   'offline.retry': "Tentar de novo",
   'offline.stillOffline': "Ainda offline. Tente novamente em instantes.",
+  'sell.pricingSection': "Preço e estoque",
+  'sell.pricingHint': "Defina o preço e quantas unidades você tem à venda.",
+  'sell.stepOf': "Etapa {current} de {total}",
+  'sell.steps': "Etapas do anúncio",
+  'sell.next': "Continuar",
+  'sell.back': "Voltar",
 } satisfies SiteCatalog;
 
 export default messages;

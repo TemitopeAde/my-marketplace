@@ -583,6 +583,12 @@ const messages = {
   'offline.backOnline': "Bạn đã trực tuyến trở lại.",
   'offline.retry': "Thử lại",
   'offline.stillOffline': "Vẫn ngoại tuyến. Hãy thử lại sau giây lát.",
+  'sell.pricingSection': "Giá & tồn kho",
+  'sell.pricingHint': "Đặt giá và số lượng bạn có để bán.",
+  'sell.stepOf': "Bước {current}/{total}",
+  'sell.steps': "Các bước đăng tin",
+  'sell.next': "Tiếp tục",
+  'sell.back': "Quay lại",
 } satisfies SiteCatalog;
 
 export default messages;

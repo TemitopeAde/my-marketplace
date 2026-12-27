@@ -15,6 +15,7 @@ import type { Locale } from '@/lib/i18n/locales';
 import type { PlanState } from '@/lib/app-plan';
 import { inventoryRemovalCondition, type ListingOptions } from '@/lib/inventory';
 import { listingSearchKeys } from '@/lib/search-index';
+import { appUrl } from '../../../../lib/app-url';
 
 /** Filter value for categories without a parent. */
 export const TOP_LEVEL = '__top__';
@@ -302,7 +303,7 @@ export async function reviewVendorApplication(application: AdminVendorApplicatio
 }
 /** The site's payment currency in Wix, read by the backend (the dashboard can't read the app instance itself). */
 export async function loadSiteCurrency(): Promise<string> {
-  const response = await httpClient.fetchWithAuth(new URL('/api/me', import.meta.url).href);
+  const response = await httpClient.fetchWithAuth(appUrl('/api/me'));
   if (!response.ok) throw new Error(`Site currency request failed (${response.status})`);
   const data = await response.json() as { marketplace?: { siteCurrency?: string } };
   return data.marketplace?.siteCurrency ?? '';

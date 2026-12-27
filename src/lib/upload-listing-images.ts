@@ -5,7 +5,7 @@ import { api } from './site-client';
 export const maxListingImages = 12;
 export const maxListingImageSize = 100 * 1024 * 1024;
 
-type UploadProgress = (percentage: number) => void;
+
 type WixUpload = { uploadUrl: string; uploadToken: string };
 type PhotoState = (WixUpload & { resumeUrl?: string; transferred?: boolean }) | { url: string };
 
@@ -22,12 +22,12 @@ async function prepare(file: File): Promise<WixUpload> {
   return session;
 }
 
-async function uploadImage(file: File, reportBytes: (bytes: number) => void): Promise<string> {
+export async function uploadListingImage(file: File, reportProgress: (percent: number) => void, signal: AbortSignal): Promise<string> {
+  const error = validateListingFiles([file]);
+  if (error) throw new Error(error);
   const state: PhotoState = photos.get(file) ?? await prepare(file);
-  if ('url' in state) {
-    reportBytes(file.size);
-    return state.url;
-  }
+  signal.throwIfAborted();
+  if ('url' in state) return state.url;
 
   const failure = () => new Error(t('upload.finishFailed', { name: file.name }));
   if (!state.transferred) {
@@ -39,7 +39,7 @@ async function uploadImage(file: File, reportBytes: (bytes: number) => void): Pr
         chunkSize: 5 * 1024 * 1024,
         retryDelays: [0, 3000, 5000, 10000, 20000],
         metadata: { filename: file.name, contentType: file.type, token: state.uploadToken },
-        onProgress: reportBytes,
+        onProgress: (bytes) => reportProgress(Math.min(99, Math.floor(bytes / file.size * 100))),
         onError: (error) => {
           const status = error instanceof tus.DetailedError ? error.originalResponse?.getStatus() : undefined;
           if (status && [401, 403, 404, 410].includes(status)) photos.delete(file);
@@ -48,17 +48,21 @@ async function uploadImage(file: File, reportBytes: (bytes: number) => void): Pr
         },
         onSuccess: () => resolve(),
       });
+      signal.addEventListener('abort', () => {
+        void upload.abort();
+        reject(signal.reason);
+      }, { once: true });
       upload.start();
     });
     state.transferred = true;
   }
-  reportBytes(file.size);
+  signal.throwIfAborted();
 
   // Wix finalizes with the original token, independently of the tus resource URL.
   const finalizeUrl = new URL(state.uploadUrl);
   finalizeUrl.pathname = finalizeUrl.pathname.replace(/\/$/, '') + '/' + state.uploadToken;
   finalizeUrl.searchParams.set('filename', file.name);
-  const finalized = await fetch(finalizeUrl, { method: 'PUT' });
+  const finalized = await fetch(finalizeUrl, { method: 'PUT', signal });
   if (!finalized.ok) {
     if ([401, 403, 404, 410].includes(finalized.status)) photos.delete(file);
     throw failure();
@@ -73,23 +77,4 @@ export function validateListingFiles(files: File[]): string | null {
   if (files.length < 1 || files.length > maxListingImages) return t('upload.count', { max: maxListingImages });
   if (files.some((file) => !file.type.startsWith('image/') || !file.size || file.size > maxListingImageSize)) return t('upload.invalidFile');
   return null;
-}
-
-export async function uploadListingImages(files: File[], onProgress?: UploadProgress): Promise<string[]> {
-  const error = validateListingFiles(files);
-  if (error) throw new Error(error);
-  const total = files.reduce((sum, file) => sum + file.size, 0);
-  const sent = files.map(() => 0);
-  // Wait for every transfer before allowing a retry of the same selection.
-  const results = await Promise.allSettled(files.map((file, index) => uploadImage(file, (bytes) => {
-    sent[index] = Math.max(sent[index], bytes);
-    const uploaded = sent.reduce((sum, count) => sum + count, 0);
-    onProgress?.(Math.min(99, Math.floor(uploaded / total * 100)));
-  })));
-  const urls = results.map((result) => {
-    if (result.status === 'rejected') throw result.reason;
-    return result.value;
-  });
-  onProgress?.(100);
-  return urls;
 }

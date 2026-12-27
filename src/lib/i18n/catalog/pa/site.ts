@@ -583,6 +583,12 @@ const messages = {
   'offline.backOnline': "ਤੁਸੀਂ ਮੁੜ ਔਨਲਾਈਨ ਹੋ।",
   'offline.retry': "ਮੁੜ ਕੋਸ਼ਿਸ਼ ਕਰੋ",
   'offline.stillOffline': "ਹਾਲੇ ਵੀ ਔਫਲਾਈਨ। ਥੋੜ੍ਹੀ ਦੇਰ ਬਾਅਦ ਮੁੜ ਕੋਸ਼ਿਸ਼ ਕਰੋ।",
+  'sell.pricingSection': "ਕੀਮਤ ਅਤੇ ਸਟਾਕ",
+  'sell.pricingHint': "ਆਪਣੀ ਕੀਮਤ ਤੈਅ ਕਰੋ ਅਤੇ ਦੱਸੋ ਕਿ ਵੇਚਣ ਲਈ ਕਿੰਨੇ ਹਨ।",
+  'sell.stepOf': "ਕਦਮ {current} / {total}",
+  'sell.steps': "ਲਿਸਟਿੰਗ ਦੇ ਕਦਮ",
+  'sell.next': "ਜਾਰੀ ਰੱਖੋ",
+  'sell.back': "ਪਿੱਛੇ",
 } satisfies SiteCatalog;
 
 export default messages;

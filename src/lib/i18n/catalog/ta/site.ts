@@ -583,6 +583,12 @@ const messages = {
   'offline.backOnline': "நீங்கள் மீண்டும் ஆன்லைனில் உள்ளீர்கள்.",
   'offline.retry': "மீண்டும் முயலவும்",
   'offline.stillOffline': "இன்னும் ஆஃப்லைனில் உள்ளீர்கள். சிறிது நேரத்தில் மீண்டும் முயலவும்.",
+  'sell.pricingSection': "விலை & இருப்பு",
+  'sell.pricingHint': "உங்கள் விலையையும் விற்பனைக்கு எத்தனை உள்ளன என்பதையும் அமைக்கவும்.",
+  'sell.stepOf': "படி {current} / {total}",
+  'sell.steps': "பட்டியல் படிகள்",
+  'sell.next': "தொடரவும்",
+  'sell.back': "பின்செல்",
 } satisfies SiteCatalog;
 
 export default messages;

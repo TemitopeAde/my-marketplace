@@ -1,4 +1,5 @@
 import { httpClient } from '@wix/essentials';
+import { appUrl } from './app-url';
 
 /**
  * Seller notifications important enough to also go out by email (Wix Email Transmissions).
@@ -21,7 +22,7 @@ export interface ImportantEmailInput {
  * transmission needs the app identity, which only backend code can elevate to.
  */
 export async function sendImportantEmail(input: ImportantEmailInput): Promise<void> {
-  const response = await httpClient.fetchWithAuth(new URL('/api/important-email', import.meta.url).href, {
+  const response = await httpClient.fetchWithAuth(appUrl('/api/important-email'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),

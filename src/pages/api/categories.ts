@@ -1,15 +1,33 @@
 import type { APIRoute } from 'astro';
-import { COLLECTIONS, elevatedQuery, json } from '../../lib/server';
+import type { Category } from '../../lib/categories';
+import { COLLECTIONS, elevatedQuery, handleError, json } from '../../lib/server';
 
 export const GET: APIRoute = async () => {
   try {
-    const result = await elevatedQuery(COLLECTIONS.categories, { filter: { enabled: true }, sort: [{ fieldName: 'sortOrder', order: 'ASC' }], paging: { limit: 200 } });
-    const categories = result.items
-      .filter((item) => typeof item.slug === 'string' && item.slug)
-      .map((item) => ({ slug: item.slug as string, title: String(item.title ?? item.slug), icon: String(item.icon ?? ''), sortOrder: Number(item.sortOrder ?? 0), ...(item.parentSlug ? { parentSlug: String(item.parentSlug) } : {}) }));
-    return json({ categories });
+    const categories: Category[] = [];
+    const limit = 100;
+    let offset = 0;
+    while (true) {
+      const result = await elevatedQuery(COLLECTIONS.categories, {
+        sort: [{ fieldName: 'sortOrder', order: 'ASC' }, { fieldName: '_id', order: 'ASC' }],
+        paging: { limit, offset },
+      });
+      for (const item of result.items) {
+        // Match the dashboard toggle, including older records without an enabled flag.
+        if (item.enabled === false || typeof item.slug !== 'string' || !item.slug) continue;
+        categories.push({
+          slug: item.slug,
+          title: String(item.title ?? '').trim() || item.slug,
+          icon: String(item.icon ?? ''),
+          sortOrder: Number(item.sortOrder ?? 0),
+          ...(item.parentSlug ? { parentSlug: String(item.parentSlug) } : {}),
+        });
+      }
+      offset += result.items.length;
+      if (result.items.length < limit) break;
+    }
+    return json({ categories, unconfigured: offset === 0 });
   } catch (error) {
-    console.error('Unable to query categories', error);
-    return json({ categories: [] });
+    return handleError(error);
   }
 };

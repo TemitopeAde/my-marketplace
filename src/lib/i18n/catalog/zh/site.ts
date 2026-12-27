@@ -583,6 +583,12 @@ const messages = {
   'offline.backOnline': "已恢复网络连接。",
   'offline.retry': "重试",
   'offline.stillOffline': "仍处于离线状态，请稍后再试。",
+  'sell.pricingSection': "价格与库存",
+  'sell.pricingHint': "设置价格以及可售数量。",
+  'sell.stepOf': "第 {current} 步，共 {total} 步",
+  'sell.steps': "刊登步骤",
+  'sell.next': "继续",
+  'sell.back': "返回",
 } satisfies SiteCatalog;
 
 export default messages;

@@ -583,6 +583,12 @@ const messages = {
   'offline.backOnline': "オンラインに戻りました。",
   'offline.retry': "再試行",
   'offline.stillOffline': "まだオフラインです。しばらくしてからもう一度お試しください。",
+  'sell.pricingSection': "価格と在庫",
+  'sell.pricingHint': "価格と販売できる数量を設定してください。",
+  'sell.stepOf': "ステップ {current}/{total}",
+  'sell.steps': "出品のステップ",
+  'sell.next': "次へ",
+  'sell.back': "戻る",
 } satisfies SiteCatalog;
 
 export default messages;

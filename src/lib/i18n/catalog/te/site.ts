@@ -583,6 +583,12 @@ const messages = {
   'offline.backOnline': "మీరు మళ్లీ ఆన్‌లైన్‌లోకి వచ్చారు.",
   'offline.retry': "మళ్లీ ప్రయత్నించండి",
   'offline.stillOffline': "ఇంకా ఆఫ్‌లైన్‌లో ఉన్నారు. కొద్దిసేపటి తర్వాత మళ్లీ ప్రయత్నించండి.",
+  'sell.pricingSection': "ధర & స్టాక్",
+  'sell.pricingHint': "మీ ధరను, అమ్మకానికి ఎన్ని ఉన్నాయో సెట్ చేయండి.",
+  'sell.stepOf': "దశ {current} / {total}",
+  'sell.steps': "లిస్టింగ్ దశలు",
+  'sell.next': "కొనసాగించు",
+  'sell.back': "వెనుకకు",
 } satisfies SiteCatalog;
 
 export default messages;

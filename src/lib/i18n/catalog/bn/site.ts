@@ -583,6 +583,12 @@ const messages = {
   'offline.backOnline': "আপনি আবার অনলাইনে ফিরেছেন।",
   'offline.retry': "আবার চেষ্টা করুন",
   'offline.stillOffline': "এখনও অফলাইন। একটু পরে আবার চেষ্টা করুন।",
+  'sell.pricingSection': "দাম ও স্টক",
+  'sell.pricingHint': "দাম ঠিক করুন এবং কতগুলো বিক্রির জন্য আছে তা লিখুন।",
+  'sell.stepOf': "ধাপ {current} / {total}",
+  'sell.steps': "বিজ্ঞাপনের ধাপ",
+  'sell.next': "এগিয়ে যান",
+  'sell.back': "পিছনে",
 } satisfies SiteCatalog;
 
 export default messages;

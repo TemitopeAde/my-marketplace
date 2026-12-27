@@ -382,10 +382,50 @@
 .previews { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
 .previews:empty { display: none; }
 .preview { position: relative; aspect-ratio: 1; }
+.uploadBadge, .preview button[data-retry] {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: max-content; max-width: 95%; height: auto; padding: 5px 8px;
+  border-radius: var(--mp-radius-sm); background: rgb(15 23 42 / 85%);
+  color: #fff; font-size: 12px; font-weight: 600; text-align: center;
+}
+.preview button[data-retry] { background: var(--mp-danger); right: auto; }
 .preview img { width: 100%; height: 100%; object-fit: cover; border-radius: var(--mp-radius-sm); border: 1px solid var(--mp-border); }
 .preview button { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; border: 0; background: rgb(15 23 42 / 75%); color: #fff; cursor: pointer; font-size: 12px; padding: 0; backdrop-filter: blur(4px); }
 .preview button:hover { background: var(--mp-danger); }
 .coverTag { position: absolute; bottom: 6px; left: 6px; padding: 2px 8px; border-radius: 999px; background: rgb(15 23 42 / 75%); color: #fff; font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+
+/* ── Multi-step sell form (add-listing widget) ───────────── */
+.stepper { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 10px; margin: 0; padding: 22px 24px 0; list-style: none; }
+.stepButton {
+  display: grid; gap: 10px; width: 100%; padding: 0; border: 0; background: none; color: var(--mp-muted); text-align: start; cursor: pointer;
+  font: var(--mp-font-label, 600 .84em/1.4 var(--mp-font-family)); transition: color .15s;
+}
+.stepButton::before { content: ''; height: 4px; border-radius: 999px; background: var(--mp-border); transition: background-color .2s; }
+.stepButton[data-state="current"], .stepButton[data-state="done"] { color: var(--mp-text); }
+.stepButton[data-state="current"]::before, .stepButton[data-state="done"]::before { background: var(--mp-accent); }
+.stepButton:not(:disabled):not([data-state="current"]):hover { color: var(--mp-accent-hover); }
+.stepButton:disabled { cursor: default; opacity: .75; }
+.stepButton:focus-visible { outline: 2px solid var(--mp-accent); outline-offset: 4px; border-radius: 4px; }
+.stepName { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.stepName > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stepNum { display: grid; place-items: center; flex: 0 0 auto; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid currentColor; font-size: .82em; }
+.stepButton[data-state="current"] .stepNum { border-color: var(--mp-accent); background: var(--mp-accent-soft); color: var(--mp-accent); }
+.stepButton[data-state="done"] .stepNum { border-color: var(--mp-accent); background: var(--mp-accent); color: #fff; }
+.stepNum :global(.mp-icon) { width: 12px; height: 12px; }
+.stepCount { color: var(--mp-accent); font: var(--mp-font-label, 700 .75em/1.5 var(--mp-font-family)); letter-spacing: .08em; text-transform: uppercase; margin-bottom: 2px; }
+.formStep { padding-top: 22px; }
+.formStep + .formStep { border-top: 0; }
+.formStep h2:focus { outline: none; }
+.stepActions { margin-inline-start: auto; }
+@media (max-width: 560px) {
+  .stepper { gap: 6px; padding: 18px 18px 0; }
+  .stepName { display: none; }
+  .formStep { padding: 18px; }
+  /* Phones: the main action full width on top, the others side by side under it. */
+  .stepActions { width: 100%; margin-inline-start: 0; }
+  .stepActions > * { flex: 1 1 0; }
+  .stepActions > .primary { flex-basis: 100%; order: -1; }
+}
 
 /* ── Added to cart (src/lib/listing-tile.ts) ─────────────── */
 .cartToast {

@@ -2,7 +2,7 @@ import ui from '../../../../lib/marketplace-ui.module.css';
 import { confirmDialog } from '../../../../lib/confirm-dialog';
 import { applyWidgetEditorSettings, EDITOR_ATTRIBUTES, EDITOR_COPY_ATTRIBUTES } from '../../../../lib/widget-editor-settings';
 import { listingDetailsSchema, listingInputSchema } from '../../../../lib/validation';
-import { maxListingImageSize, maxListingImages, uploadListingImages } from '../../../../lib/upload-listing-images';
+import { maxListingImageSize, maxListingImages, uploadListingImage } from '../../../../lib/upload-listing-images';
 import { CONDITIONS, DELIVERY_METHODS, PAGES, type Place, api, conditionLabel, currentPosition, errorMessage, escapeHtml, geocode, go, listingUrl, loadCategories, promptSignIn, queryParam, ApiClientError } from '../../../../lib/site-client';
 import { isValidCoordinates } from '../../../../lib/geo';
 import { icon } from '../../../../lib/icons';
@@ -79,7 +79,15 @@ type EditableListing = {
   stockQuantity?: number; status?: string; options?: ListingOptions | null;
   latitude?: number; longitude?: number;
 };
-type Photo = { url: string; file?: File };
+type Photo = {
+  url: string;
+  file?: File;
+  uploadedUrl?: string;
+  pending?: Promise<void>;
+  controller?: AbortController;
+  progress?: number;
+  error?: string;
+};
 type Me = { signedIn: boolean; marketplace?: { defaultCurrency: string; requireApproval: boolean }; seller?: SellerAccess };
 type LocationCountry = { name: string; iso2: string };
 type LocationState = { name: string; iso2: string };
@@ -114,7 +122,17 @@ class AddListingWidget extends HTMLElement {
   private furthestStep = 0;
 
   connectedCallback() { void this.render(); }
-  disconnectedCallback() { this.destroyDescriptionEditor(); }
+  disconnectedCallback() { this.destroyDescriptionEditor(); this.clearPhotos(); }
+
+  private clearPhotos() {
+    this.photos.forEach((photo) => this.disposePhoto(photo));
+    this.photos = [];
+  }
+
+  private disposePhoto(photo: Photo) {
+    photo.controller?.abort();
+    if (photo.file) URL.revokeObjectURL(photo.url);
+  }
 
   private destroyDescriptionEditor() { this.descriptionEditor?.destroy(); this.descriptionEditor = null; }
 
@@ -156,7 +174,7 @@ class AddListingWidget extends HTMLElement {
       void this.renderPayoutSetup(root, true); return;
     }
 
-    this.editing = null; this.photos = [];
+    this.editing = null; this.clearPhotos();
     if (editId) {
       try {
         const data = await api<{ listing: EditableListing; isOwner: boolean }>(`/api/listings/${encodeURIComponent(editId)}`);
@@ -222,7 +240,7 @@ class AddListingWidget extends HTMLElement {
           <label class="${ui.field}" data-shipping-field ${(listing?.deliveryMethod ?? 'PICKUP') === 'PICKUP' ? 'hidden' : ''}>${currency ? th('sell.shippingFeeWithCurrency', { currency }) : th('sell.shippingFee')}<input class="${ui.input}" name="shippingFee" min="0" step="${amountStep(currency)}" type="number" inputmode="decimal" placeholder="0" value="${listing?.shippingFee || ''}"/><span class="${ui.hint}">${th('sell.shippingFeeHint')}</span></label>`)}
         <div class="${ui.formFooter}">
           <p class="${ui.status}" data-status role="status" aria-live="polite"></p>
-          <div class="${ui.row}" style="margin-inline-start:auto">
+          <div class="${ui.row} ${ui.stepActions}">
             <button type="button" class="${ui.btn} ${ui.ghost}" data-cancel data-editor-text="cancel">${th('common.cancel')}</button>
             <button type="button" class="${ui.btn}" data-back hidden>${icon('back')}<span>${th('sell.back')}</span></button>
             ${listing
@@ -582,14 +600,63 @@ class AddListingWidget extends HTMLElement {
     const room = maxListingImages - this.photos.length;
     if (files.length > room) this.setStatus(t('sell.tooManyPhotos', { max: maxListingImages }), 'error');
     else this.setStatus('');
-    this.photos.push(...files.slice(0, Math.max(room, 0)).map((file) => ({ url: URL.createObjectURL(file), file })));
+    const added = files.slice(0, Math.max(room, 0)).map((file) => ({ url: URL.createObjectURL(file), file }));
+    this.photos.push(...added);
+    added.forEach((photo) => this.startUpload(photo));
     this.renderPreviews();
+  }
+
+  private updateUploadStatus() {
+    const files = this.photos.filter((photo) => photo.file);
+    const total = files.reduce((sum, photo) => sum + (photo.file?.size ?? 0), 0);
+    if (!total) return;
+    const sent = files.reduce((sum, photo) =>
+      sum + (photo.file?.size ?? 0) * (photo.uploadedUrl ? 100 : photo.progress ?? 0), 0);
+    this.setStatus(t('sell.uploading', { progress: Math.floor(sent / total) }));
+  }
+
+  private startUpload(photo: Photo) {
+    if (!photo.file || photo.pending || photo.uploadedUrl) return;
+    const file = photo.file;
+    const controller = new AbortController();
+    photo.controller = controller;
+    photo.error = undefined;
+    photo.progress = 0;
+    photo.pending = uploadListingImage(file, (progress) => {
+      if (controller.signal.aborted || progress <= (photo.progress ?? 0)) return;
+      photo.progress = progress;
+      if (this.$('[data-form]')?.inert) this.updateUploadStatus();
+      const badge = this.$(`[data-progress="${this.photos.indexOf(photo)}"]`);
+      if (badge) badge.textContent = `${progress}%`;
+    }, controller.signal).then((url) => {
+      photo.uploadedUrl = url;
+    }).catch((error) => {
+      if (controller.signal.aborted) return;
+      photo.error = errorMessage(error, t('upload.finishFailed', { name: file.name }));
+      if (error instanceof ApiClientError && error.needsSignIn) void promptSignIn();
+    }).finally(() => {
+      photo.pending = undefined;
+      photo.controller = undefined;
+      if (!controller.signal.aborted) this.renderPreviews();
+    });
   }
 
   private renderPreviews() {
     const container = this.$('[data-previews]');
     if (!container) return;
-    container.innerHTML = this.photos.map((photo, index) => `<div class="${ui.preview}"><img src="${escapeHtml(photo.url)}" alt="${th('common.photoNumber', { number: index + 1 })}"/>${index === 0 ? `<span class="${ui.coverTag}">${th('sell.cover')}</span>` : ''}<button type="button" data-remove="${index}" aria-label="${th('sell.removePhotoNumber', { number: index + 1 })}">${icon('x')}</button></div>`).join('');
+    container.innerHTML = this.photos.map((photo, index) => `
+      <div class="${ui.preview}">
+        <img src="${escapeHtml(photo.url)}" alt="${th('common.photoNumber', { number: index + 1 })}"/>
+        ${index === 0 ? `<span class="${ui.coverTag}">${th('sell.cover')}</span>` : ''}
+        ${photo.pending ? `<span class="${ui.uploadBadge}" data-progress="${index}" role="status">${photo.progress}%</span>` : ''}
+        ${photo.error ? `<button type="button" data-retry="${index}" title="${escapeHtml(photo.error)}">${th('common.tryAgain')}</button>` : ''}
+        <button type="button" data-remove="${index}" aria-label="${th('sell.removePhotoNumber', { number: index + 1 })}">${icon('x')}</button>
+      </div>`).join('');
+    container.querySelectorAll<HTMLButtonElement>('[data-retry]').forEach((button) => button.addEventListener('click', () => {
+      this.startUpload(this.photos[Number(button.dataset.retry)]);
+      this.setStatus('');
+      this.renderPreviews();
+    }));
     container.querySelectorAll<HTMLButtonElement>('[data-remove]').forEach((button) => button.addEventListener('click', async () => {
       const index = Number(button.dataset.remove);
       const confirmed = await confirmDialog(this.querySelector('[data-widget-root]') ?? this, {
@@ -599,20 +666,56 @@ class AddListingWidget extends HTMLElement {
       });
       if (!confirmed) return;
       const [removed] = this.photos.splice(index, 1);
-      if (removed?.file) URL.revokeObjectURL(removed.url);
+      if (removed) this.disposePhoto(removed);
       this.renderPreviews();
     }));
   }
 
-  private async submit(event: Event) {
-    event.preventDefault();
-    const form = event.currentTarget as HTMLFormElement, data = new FormData(form), button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
-    if (!this.photos.length) return this.setStatus(t('sell.photoRequired'), 'error');
+  /** Shows one step: its section, the stepper's state and the footer buttons for it. */
+  private showStep(index: number, focus = true) {
+    const last = STEPS.length - 1;
+    this.step = Math.min(Math.max(index, 0), last);
+    this.furthestStep = Math.max(this.furthestStep, this.step);
+    this.querySelectorAll<HTMLElement>('[data-step]').forEach((section) => { section.hidden = Number(section.dataset.step) !== this.step; });
+    this.querySelectorAll<HTMLButtonElement>('[data-goto]').forEach((button) => {
+      const at = Number(button.dataset.goto);
+      button.dataset.state = at === this.step ? 'current' : at < this.step ? 'done' : 'todo';
+      // A new listing goes forward one step at a time; an existing one can open any step.
+      button.disabled = !this.editing && at > this.furthestStep;
+      if (at === this.step) button.setAttribute('aria-current', 'step'); else button.removeAttribute('aria-current');
+      const number = button.querySelector('[data-step-num]');
+      if (number) number.innerHTML = at < this.step ? icon('check') : String(at + 1);
+    });
+    const back = this.$('[data-back]'), next = this.$('[data-next]'), publish = this.$('[data-publish]');
+    if (back) back.hidden = this.step === 0;
+    if (next) next.hidden = this.step === last;
+    if (publish) publish.hidden = this.step !== last;
+    this.setStatus('');
+    if (!focus) return;
+    const form = this.$('[data-form]');
+    if (form && form.getBoundingClientRect().top < 0) form.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    this.$(`#sell-step-${this.step}`)?.focus({ preventScroll: true });
+  }
+
+  /** Moves to a step. Going forward, the steps before it must be complete: the first problem is shown instead. */
+  private goToStep(target: number) {
+    const form = this.$('[data-form]') as HTMLFormElement | null;
+    if (!form || target === this.step) return;
+    if (target > this.step) {
+      const problem = this.findProblem(form, target - 1);
+      if (problem) {
+        if (problem.step !== this.step) this.showStep(problem.step);
+        return this.setStatus(problem.message, 'error');
+      }
+    }
+    this.showStep(target);
+  }
+
+  /** The listing as entered, checked against the listing rules. */
+  private readDetails(form: HTMLFormElement) {
+    const data = new FormData(form);
     const city = String(data.get('city') ?? '').trim(), area = String(data.get('location') ?? '').trim();
     const country = locationText(form, 'country'), state = locationText(form, 'state');
-    // A state is required only when there is a list to choose it from.
-    const stateList = form.querySelector<HTMLSelectElement>('select[name="state"]:enabled');
-    if (!country || !city || (stateList && !stateList.value)) return this.setStatus(t('sell.checkDetails'), 'error');
     const options = this.readOptions();
     // With options, the stock is their sum (the server works it out); null removes options an item had.
     const hadOptions = Boolean(this.editing && listingOptions(this.editing));
@@ -626,20 +729,59 @@ class AddListingWidget extends HTMLElement {
       stockQuantity: quantity === previousStockQuantity && !hadOptions ? undefined : quantity,
       ...(options ? { options } : hadOptions ? { options: null } : {}),
     });
+    return { details, previousStockQuantity, city, country };
+  }
+
+  /** The first thing to fix on the steps up to `upTo`, and the step it's on; null when they're complete. */
+  private findProblem(form: HTMLFormElement, upTo = STEPS.length - 1): { step: number; message: string } | null {
+    const problems: { step: number; message: string }[] = [];
+    if (!this.photos.length) problems.push({ step: 0, message: t('sell.photoRequired') });
+    const { details, city, country } = this.readDetails(form);
     if (!details.success) {
-      const issue = details.error.issues[0];
-      const field = String(issue?.path[0] ?? '');
-      const message = field === 'price' ? t('validation.price') : issue?.message ? translateKey(issue.message) : '';
-      const label = FIELD_LABELS[field] ? t(FIELD_LABELS[field]) : t('sell.checkField');
-      return this.setStatus(message ? t('form.fieldError', { field: label, message }) : t('sell.checkDetails'), 'error');
+      for (const issue of details.error.issues) {
+        const field = String(issue.path[0] ?? '');
+        const message = field === 'price' ? t('validation.price') : issue.message ? translateKey(issue.message) : '';
+        const label = FIELD_LABELS[field] ? t(FIELD_LABELS[field]) : t('sell.checkField');
+        problems.push({ step: stepOf(field), message: message ? t('form.fieldError', { field: label, message }) : t('sell.checkDetails') });
+      }
     }
+    // A state is required only when there is a list to choose it from.
+    const stateList = form.querySelector<HTMLSelectElement>('select[name="state"]:enabled');
+    if (!country || !city || (stateList && !stateList.value)) problems.push({ step: LOCATION_STEP, message: t('sell.checkDetails') });
+    // sort is stable, so the earliest step's first problem wins.
+    return problems.filter((problem) => problem.step <= upTo).sort((a, b) => a.step - b.step)[0] ?? null;
+  }
+
+  private async submit(event: Event) {
+    event.preventDefault();
+    const form = event.currentTarget as HTMLFormElement;
+    // A new listing's form submits on each step (Continue, or Enter in a field): move on until the last.
+    if (!this.editing && this.step < STEPS.length - 1) return this.goToStep(this.step + 1);
+    const problem = this.findProblem(form);
+    if (problem) {
+      if (problem.step !== this.step) this.showStep(problem.step);
+      return this.setStatus(problem.message, 'error');
+    }
+    const { details, previousStockQuantity } = this.readDetails(form);
+    if (!details.success) return this.setStatus(t('sell.checkDetails'), 'error');
+    const button = form.querySelector<HTMLButtonElement>('button[type="submit"]:not([hidden])');
     if (button) button.disabled = true;
     try {
       const photos = this.photos.slice();
-      const newFiles = photos.filter((photo) => photo.file).map((photo) => photo.file as File);
-      const uploaded = newFiles.length ? await uploadListingImages(newFiles, (progress) => this.setStatus(t('sell.uploading', { progress }))) : [];
-      let next = 0;
-      const images = photos.map((photo) => (photo.file ? uploaded[next++] : photo.url));
+      const pending = photos.map((photo) => photo.pending).filter(Boolean);
+      if (pending.length) {
+        form.inert = true;
+        this.updateUploadStatus();
+        try { await Promise.all(pending); }
+        finally { form.inert = false; }
+      }
+      if (photos.length !== this.photos.length || photos.some((photo, i) => photo !== this.photos[i])) return;
+      const failed = photos.find((photo) => photo.file && !photo.uploadedUrl);
+      if (failed) {
+        this.showStep(0);
+        return this.setStatus(failed.error || t('sell.saveFailed'), 'error');
+      }
+      const images = photos.map((photo) => photo.uploadedUrl ?? photo.url);
       const payload = { ...listingInputSchema.parse({ ...details.data, images, coverImage: images[0] }), previousStockQuantity, ...await this.resolveCoordinates(details.data) };
       this.setStatus(t(this.editing ? 'sell.saving' : 'sell.publishing'));
       const result = this.editing

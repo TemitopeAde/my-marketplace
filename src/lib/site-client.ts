@@ -4,7 +4,7 @@ import { authentication } from '@wix/site-members';
 
 import { friendlyErrorMessage, genericMessage, networkMessage, serverMessage } from './friendly-error';
 import { PAGES } from './pages';
-import { categoryTitle } from './categories';
+import { categoryTitle, defaultCategories } from './categories';
 import { formatNumber, formatPrice as formatPriceIn, t, timeAgo as timeAgoIn, translateKey, type Params } from './i18n';
 import type { DeliveryMethod, ListingCondition } from './types';
 
@@ -174,13 +174,24 @@ export function stars(rating: number | null | undefined): string {
 
 export interface Category { slug: string; title: string; icon: string; parentSlug?: string }
 let categoriesPromise: Promise<Category[]> | null = null;
-/** Enabled categories; built-in ones the admin hasn't renamed are shown in the marketplace language. */
+function fallbackCategories(): Category[] {
+  // Recheck Wix next time, so a temporary failure doesn't hide admin changes.
+  categoriesPromise = null;
+  return defaultCategories.map((category) => ({
+    ...category, title: translateKey(`category.${category.slug}`),
+  }));
+}
+
 export function loadCategories(): Promise<Category[]> {
-  // Fall back to the built-in categories so listing forms always have something to choose from.
-  categoriesPromise ??= api<{ categories: Category[] }>('/api/categories')
-    .then((data) => data.categories ?? [])
-    .then((categories) => categories.map((category) => ({ ...category, title: categoryTitle(category) })))
-    .catch((error) => { console.warn('Unable to load categories', error); categoriesPromise = null; return []; });
+  categoriesPromise ??= api<{ categories: Category[]; unconfigured?: boolean }>('/api/categories')
+    .then(({ categories, unconfigured }) => {
+      // Older endpoints return only { categories: [] }. An explicit false
+      // means the admin configured categories but may have disabled them all.
+      if (unconfigured !== false && !categories?.length) return fallbackCategories();
+      if (!categories.length) categoriesPromise = null;
+      return categories.map((category) => ({ ...category, title: categoryTitle(category) || category.slug }));
+    })
+    .catch((error) => { console.warn('Unable to load categories', error); return fallbackCategories(); });
   return categoriesPromise;
 }
 

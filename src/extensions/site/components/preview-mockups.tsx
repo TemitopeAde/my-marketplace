@@ -18,6 +18,7 @@ import { iconPaths, type IconName } from '../../../lib/icons';
 import { formatDate, formatNumber, formatPrice, t, timeAgo, type MessageKey } from '../../../lib/i18n';
 import { useSiteLocale } from '../../../lib/i18n/react';
 import { isLegacyDefaultCopy } from '../../../lib/widget-editor-settings';
+import { appUrl } from '../../../lib/app-url';
 
 /** The owner's own text for a copy prop, or the translated default when it is empty or an old English default. */
 const copy = (value: string | undefined, fallback: MessageKey) => (value && !isLegacyDefaultCopy(value) ? value : t(fallback));
@@ -62,7 +63,7 @@ let currencyRequest: Promise<string> | null = null;
 
 /** The marketplace currency (the admin's choice, else the site's), so sample prices match the live site. */
 function loadMarketplaceCurrency(): Promise<string> {
-  currencyRequest ??= httpClient.fetchWithAuth(new URL('/api/me', import.meta.url).href)
+  currencyRequest ??= httpClient.fetchWithAuth(appUrl('/api/me'))
     .then(async (response) => (response.ok ? ((await response.json()) as { marketplace?: { defaultCurrency?: string } }).marketplace?.defaultCurrency ?? '' : ''))
     .catch(() => '')
     .then((code) => { if (!code) currencyRequest = null; return code; });
@@ -258,57 +259,31 @@ export const SellerProfileMock: FC<Partial<SellerProfileReactProps>> = (props) =
 
 // ───────────────────────────── Sell form ─────────────────────────────
 
-const MockField: FC<{ label: string; value: string; muted?: boolean; select?: boolean; tall?: boolean }> = ({ label, value, muted, select, tall }) => (
-  <span className={ui.field}>{label}<span className={select ? ui.select : tall ? ui.textarea : ui.input} style={{ display: 'flex', alignItems: tall ? 'flex-start' : 'center', fontWeight: 400, color: muted ? 'var(--mp-muted)' : undefined }}>{value}</span></span>
-);
-
-const SamplePriceField: FC = () => {
-  const currency = useMarketplaceCurrency();
-  return <MockField label={currency ? t('sell.priceWithCurrency', { currency }) : t('sell.price')} value={formatNumber(180)} />;
-};
-
-export const AddListingMock: FC<Partial<AddListingReactProps>> = (props) => (
-  <Root theme={props}>
-    <div className={ui.narrow}>
-      <div className={ui.pageHead}><div className={ui.stackSm}><span className={ui.eyebrow}><Icon name="tag" /> {t('sell.eyebrow')}</span><h1 className={ui.title}>{copy(props.heading, 'sell.heading')}</h1><p className={ui.lead}>{t('sell.introLive')}</p></div></div>
-      <div className={ui.card}>
-        <section className={ui.formSection}>
-          <div className={ui.formSectionHead}><h2>{copy(props.photosHeading, 'sell.photos')}</h2><span className={ui.hint}>{t('sell.photosHint', { max: 12 })}</span></div>
-          <div className={ui.previews}>{[0, 3, 6].map((index, position) => <span key={index} className={ui.preview}><Photo index={index} style={{ width: '100%', height: '100%', borderRadius: 'var(--mp-radius-sm)' }} />{position === 0 ? <span className={ui.coverTag}>{t('sell.cover')}</span> : null}</span>)}
-            <span className={ui.dropzone} style={{ aspectRatio: '1', padding: 8 }}><Icon name="camera" /><strong>{copy(props.addPhotos, 'sell.addPhotos')}</strong></span>
+export const AddListingMock: FC<Partial<AddListingReactProps>> = (props) => {
+  // The same four steps as the live form, on its first step.
+  const steps = [copy(props.photosHeading, 'sell.photos'), copy(props.detailsHeading, 'detail.details'), t('sell.pricingSection'), copy(props.locationHeading, 'sell.locationSection')];
+  return (
+    <Root theme={props}>
+      <div className={ui.narrow}>
+        <div className={ui.pageHead}><div className={ui.stackSm}><span className={ui.eyebrow}><Icon name="tag" /> {t('sell.eyebrow')}</span><h1 className={ui.title}>{copy(props.heading, 'sell.heading')}</h1><p className={ui.lead}>{t('sell.introLive')}</p></div></div>
+        <div className={ui.card}>
+          <ol className={ui.stepper} aria-label={t('sell.steps')}>
+            {steps.map((title, index) => <li key={index}><span className={ui.stepButton} data-state={index === 0 ? 'current' : 'todo'} aria-current={index === 0 ? 'step' : undefined}><span className={ui.stepName}><span className={ui.stepNum}>{index + 1}</span><span>{title}</span></span></span></li>)}
+          </ol>
+          <section className={`${ui.formSection} ${ui.formStep}`}>
+            <div className={ui.formSectionHead}><span className={ui.stepCount}>{t('sell.stepOf', { current: 1, total: steps.length })}</span><h2>{steps[0]}</h2><span className={ui.hint}>{t('sell.photosHint', { max: 12 })}</span></div>
+            <span className={ui.dropzone}><Icon name="camera" /><strong>{copy(props.addPhotos, 'sell.addPhotos')}</strong><span>{t('sell.uploadHint')}</span></span>
+            <div className={ui.previews}>{[0, 3, 6].map((index, position) => <span key={index} className={ui.preview}><Photo index={index} style={{ width: '100%', height: '100%', borderRadius: 'var(--mp-radius-sm)' }} />{position === 0 ? <span className={ui.coverTag}>{t('sell.cover')}</span> : null}</span>)}</div>
+          </section>
+          <div className={ui.formFooter}>
+            <span />
+            <div className={ui.row}><span data-cancel="" className={`${ui.btn} ${ui.ghost}`}>{copy(props.cancelButton, 'common.cancel')}</span><span className={`${ui.btn} ${ui.primary} ${ui.large}`}>{t('sell.next')}<Icon name="next" /></span></div>
           </div>
-        </section>
-        <section className={ui.formSection}>
-          <div className={ui.formSectionHead}><h2>{copy(props.detailsHeading, 'detail.details')}</h2><span className={ui.hint}>{t('sell.detailsHint')}</span></div>
-          <MockField label={copy(props.itemName, 'sell.itemName')} value={t('preview.sample.armchair')} />
-          <div className={ui.formGrid}><SamplePriceField /></div>
-          <div className={ui.formGrid}><MockField label={t('sell.category')} value={t('category.home-garden-furniture')} select /><span data-condition=""><MockField label={t('sell.condition')} value={t('condition.LIKE_NEW')} select /></span></div>
-          <span className={ui.field}>{copy(props.descriptionLabel, 'sell.description')}
-            <span className={ui.richEditor}>
-              <span className={ui.richToolbar} role="toolbar" aria-label={t('sell.descriptionToolbar')}>
-                <span className={ui.richButton} aria-label={t('editor.bold')} title={t('editor.bold')}><strong>B</strong></span>
-                <span className={ui.richButton} aria-label={t('editor.italic')} title={t('editor.italic')}><em>I</em></span>
-                <span className={ui.richButton} aria-label={t('editor.underline')} title={t('editor.underline')}><u>U</u></span>
-                <span className={ui.richButton} aria-label={t('editor.bulletList')} title={t('editor.bulletList')}>• {t('editor.list')}</span>
-                <span className={ui.richButton} aria-label={t('editor.orderedList')} title={t('editor.orderedList')}>1. {t('editor.list')}</span>
-              </span>
-              <span className={ui.richContent} style={{ display: 'block', color: 'var(--mp-muted)' }}>{t('sell.descriptionPlaceholder')}</span>
-            </span>
-          </span>
-        </section>
-        <section className={ui.formSection}>
-          <div className={ui.formSectionHead}><h2>{copy(props.locationHeading, 'sell.locationSection')}</h2><span className={ui.hint}>{t('sell.locationHint')}</span></div>
-          <div className={ui.formGrid}><MockField label={t('sell.city')} value="Brooklyn" /><MockField label={t('sell.country')} value={t('preview.country')} /></div>
-          <MockField label={t('sell.delivery')} value={t('delivery.option.BOTH')} select />
-        </section>
-        <div className={ui.formFooter}>
-          <span />
-          <div className={ui.row}><span data-cancel="" className={`${ui.btn} ${ui.ghost}`}>{copy(props.cancelButton, 'common.cancel')}</span><span className={`${ui.btn} ${ui.primary} ${ui.large}`}>{copy(props.submitButton, 'sell.publish')}</span></div>
         </div>
       </div>
-    </div>
-  </Root>
-);
+    </Root>
+  );
+};
 
 // ───────────────────────────── Account hub ─────────────────────────────
 

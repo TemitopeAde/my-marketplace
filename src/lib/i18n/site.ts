@@ -1,5 +1,6 @@
 import { httpClient } from '@wix/essentials';
 import { setLanguage } from './index';
+import { appUrl } from '../app-url';
 
 let loading: Promise<void> | null = null;
 
@@ -13,7 +14,7 @@ export function loadSiteLanguage(): Promise<void> {
     console.info('[i18n] Reusing the in-flight language request.');
     return loading;
   }
-  const endpoint = new URL('/api/language', import.meta.url).href;
+  const endpoint = appUrl('/api/language');
   console.info('[i18n] Requesting the marketplace language from', endpoint);
   loading = (async () => {
     try {
