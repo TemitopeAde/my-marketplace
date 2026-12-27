@@ -98,6 +98,12 @@ class MarketplaceAccountWidget extends HTMLElement {
   }
 
   private tab: Tab = 'selling';
+  /** Bumped by every tab switch, so a slower response for an earlier tab never paints over the current one. */
+  private tabRequest = 0;
+  /** Bumped by every start (page load, then each in-app navigation). */
+  private startToken = 0;
+  /** `location.onChange` has no unsubscribe: subscribe once per element, however often it is re-attached. */
+  private watchingLocation = false;
   /** Selling tab: loads more of the member's listings as they scroll. */
   private sellingLoader: InfiniteLoader | null = null;
   private sellingOffset = 0;
@@ -121,7 +127,10 @@ class MarketplaceAccountWidget extends HTMLElement {
     window.addEventListener('marketplace:sidebar-removed', this.sidebarRemoval);
     window.addEventListener('marketplace:cart-changed', this.cartChanged);
     void this.start();
-    void location.onChange(() => { if (this.isConnected) void this.start(); });
+    if (!this.watchingLocation) {
+      this.watchingLocation = true;
+      void location.onChange(() => { if (this.isConnected) void this.start(); });
+    }
   }
 
   disconnectedCallback() {
@@ -138,11 +147,13 @@ class MarketplaceAccountWidget extends HTMLElement {
   }
 
   async start() {
+    const token = ++this.startToken;
     await loadSiteLanguage();
     const [tab, checkout, orderId, promotion, promotionId, me] = await Promise.all([
       queryParam('tab'), queryParam(CHECKOUT_PARAM), queryParam(ORDER_PARAM), queryParam(PROMOTION_PARAM), queryParam(PROMOTION_ID_PARAM),
       api<Me>('/api/me').catch((): Me => ({ signedIn: false })),
     ]);
+    if (token !== this.startToken) return;
     this.me = me;
     const tabs = TABS.filter(([id]) => me.marketplace?.checkout || !CHECKOUT_TABS.includes(id));
     this.tab = tabs.some(([id]) => id === tab) ? tab as Tab : 'selling';
@@ -174,16 +185,17 @@ class MarketplaceAccountWidget extends HTMLElement {
   private async showTab() {
     this.sellingLoader?.stop();
     this.sellingRequest++;
+    const request = ++this.tabRequest;
     this.setStatus('');
     try {
       if (this.tab === 'selling') await this.showSelling();
-      else if (this.tab === 'notifications') await this.showNotifications();
-      else if (this.tab === 'cart') await this.showCart();
-      else if (this.tab === 'orders') await this.showOrders();
-      else await this.showSaved();
+      else if (this.tab === 'notifications') await this.showNotifications(request);
+      else if (this.tab === 'cart') await this.showCart(request);
+      else if (this.tab === 'orders') await this.showOrders(request);
+      else await this.showSaved(request);
     } catch (error) {
       const panel = this.$('[data-panel]');
-      if (!panel) return;
+      if (!panel || request !== this.tabRequest) return;
       if (error instanceof ApiClientError && error.needsSignIn) {
         panel.innerHTML = `<div class="${ui.card}">${emptyState(t('account.signInTitle'), th('account.signInMessage'), 'user', `<button type="button" class="${ui.btn} ${ui.primary}" data-signin>${th('common.signIn')}</button>`)}</div>`;
         this.$('[data-signin]')?.addEventListener('click', async () => { if (await promptSignIn()) void this.showTab(); });
@@ -371,14 +383,15 @@ class MarketplaceAccountWidget extends HTMLElement {
     if (badge) badge.textContent = count ? formatNumber(count) : '';
   }
 
-  private async showCart() {
+  private async showCart(request: number) {
     if (this.checkoutReturn?.result === 'cancel') {
       const { orderId } = this.checkoutReturn;
       this.checkoutReturn = null;
       this.setStatus(t('cart.checkoutCancelled'));
       if (orderId) await api('/api/checkout?' + new URLSearchParams({ [ORDER_PARAM]: orderId }), { method: 'DELETE' }).catch(() => undefined);
     }
-    this.renderCart(await api<CartResponse>('/api/cart'));
+    const cart = await api<CartResponse>('/api/cart');
+    if (request === this.tabRequest) this.renderCart(cart);
   }
 
   private cartRow(item: CartItemView, currency: string): string {
@@ -413,7 +426,8 @@ class MarketplaceAccountWidget extends HTMLElement {
     const count = cart.items.reduce((total, item) => total + item.quantity, 0);
     this.setCartCount(count);
     window.dispatchEvent(new CustomEvent('marketplace:cart-changed', { detail: count }));
-    if (!panel) return;
+    // A cart change that finishes after the member moved to another tab only updates the count.
+    if (!panel || this.tab !== 'cart') return;
     if (!cart.items.length) {
       panel.innerHTML = `<div class="${ui.card}">${emptyState(t('cart.emptyTitle'), th('cart.emptyMessage'), 'cart', `<button type="button" class="${ui.btn} ${ui.primary}" data-browse-items>${icon('store')}${th('common.browse')}</button>`)}</div>`;
       this.$('[data-browse-items]')?.addEventListener('click', () => go(PAGES.browse));
@@ -480,13 +494,14 @@ class MarketplaceAccountWidget extends HTMLElement {
 
   // ──────────────────────────── Orders ─────────────────────────────
 
-  private async showOrders() {
+  private async showOrders(request: number) {
     // Back from Stripe Checkout: settle the order now rather than wait for Stripe's webhook.
     const sync = this.checkoutReturn?.result === 'success' ? this.checkoutReturn.orderId : '';
     const [purchases, sales] = await Promise.all([
       api<{ orders: OrderView[] }>(`/api/orders?role=BUYER${sync ? `&sync=${encodeURIComponent(sync)}` : ''}`),
       this.me.seller?.approved ? api<{ orders: OrderView[] }>('/api/orders?role=SELLER').catch(() => ({ orders: [] as OrderView[] })) : Promise.resolve({ orders: [] as OrderView[] }),
     ]);
+    if (request !== this.tabRequest) return;
     if (sync) {
       const paid = purchases.orders.some((order) => order._id === sync);
       this.setStatus(t(paid ? 'orders.thanks' : 'orders.processing'), paid ? 'success' : '');
@@ -554,10 +569,10 @@ class MarketplaceAccountWidget extends HTMLElement {
 
   // ───────────────────────────── Saved ─────────────────────────────
 
-  private async showSaved() {
+  private async showSaved(request: number) {
     const data = await api<{ listings: ListingSummary[] }>('/api/favorites?expand=1');
     const panel = this.$('[data-panel]');
-    if (!panel) return;
+    if (!panel || request !== this.tabRequest) return;
     panel.innerHTML = `<div data-saved-searches></div><div data-saved-listings></div>`;
     const searches = this.$('[data-saved-searches]') as HTMLElement, listings = this.$('[data-saved-listings]') as HTMLElement;
     void showSavedSearches(searches, (message, tone) => this.setStatus(message, tone), this.me.marketplace?.defaultCurrency ?? '').catch(() => undefined);
@@ -567,16 +582,16 @@ class MarketplaceAccountWidget extends HTMLElement {
     const grid = this.$('[data-saved-grid]') as HTMLElement;
     bindTiles(grid, saved, (message) => this.setStatus(message, 'error'), (id) => {
       grid.querySelector(`[data-heart="${CSS.escape(id)}"]`)?.closest(`.${ui.tile}`)?.remove();
-      if (!grid.children.length) void this.showSaved();
+      if (!grid.children.length) void this.showTab();
     });
   }
 
-  private async showNotifications() {
+  private async showNotifications(request: number) {
     const data = await api<{ notifications: Array<{ _id: string; title?: string; message?: string; kind?: string; listingTitle?: string; reason?: string; amount?: string; search?: string; listingId?: string; createdAt?: string; read?: boolean }>; unread: number }>('/api/notifications');
     const panel = this.$('[data-panel]');
     const count = this.$('[data-tab-count="notifications"]');
     if (count) count.textContent = data.unread ? formatNumber(data.unread) : '';
-    if (!panel) return;
+    if (!panel || request !== this.tabRequest) return;
     if (!data.notifications.length) { panel.innerHTML = `<div class="${ui.card}">${emptyState(t('updates.emptyTitle'), th('updates.emptyMessage'), 'bell')}</div>`; return; }
     // Updates saved with their kind are written in the current language; older ones keep their stored text.
     const text = (item: (typeof data.notifications)[number]) => (isSellerUpdateKind(item.kind)

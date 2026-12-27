@@ -26,12 +26,19 @@ class SellerProfileWidget extends HTMLElement {
   disconnectedCallback() { window.removeEventListener('marketplace:sidebar-removed', this.sidebarRemoval); }
 
   private readonly sidebarRemoval = onSidebarRemoval(this, () => this.savedIds);
+  /** Bumped by every render, so a slower earlier one (another seller) never paints over a newer one. */
+  private renderToken = 0;
+  /** `location.onChange` has no unsubscribe: subscribe once per element, however often it is re-attached. */
+  private watchingLocation = false;
 
   connectedCallback() {
     window.addEventListener('marketplace:sidebar-removed', this.sidebarRemoval);
     routeLinksThroughWix(this);
     void this.render();
-    void location.onChange(() => { if (this.isConnected) void this.render(); });
+    if (!this.watchingLocation) {
+      this.watchingLocation = true;
+      void location.onChange(() => { if (this.isConnected) void this.render(); });
+    }
   }
 
   private $(selector: string) { return this.querySelector<HTMLElement>(selector); }
@@ -42,11 +49,15 @@ class SellerProfileWidget extends HTMLElement {
   }
 
   async render() {
+    const token = ++this.renderToken;
+    const current = () => token === this.renderToken;
     await loadSiteLanguage();
+    if (!current()) return;
     this.innerHTML = `<section class="${ui.mpRoot}" data-widget-root><div class="${ui.inner}"><div class="${ui.card} ${ui.profile}" aria-busy="true"><div class="${ui.skeleton}" style="height:120px;border-radius:0"></div><div class="${ui.pad} ${ui.stack}"><div class="${ui.skeleton}" style="height:26px;width:40%"></div><div class="${ui.skeleton}" style="height:14px;width:60%"></div></div></div></div></section>`;
     applyWidgetEditorSettings(this);
     const root = this.firstElementChild as HTMLElement;
     const sellerId = await pageId('seller');
+    if (!current()) return;
     if (!sellerId) { root.innerHTML = `<div class="${ui.card}">${emptyState(t('seller.noneSelectedTitle'), th('seller.noneSelectedMessage'), 'user', `<a class="${ui.btn} ${ui.primary}" href="${PAGES.browse}">${th('detail.browseCta')}</a>`)}</div>`; return; }
 
     let profile: Profile, reviews: Review[], viewerId: string | undefined, viewer: Viewer = null;
@@ -55,9 +66,11 @@ class SellerProfileWidget extends HTMLElement {
         api<{ profile: Profile; reviews: Review[]; viewer?: Viewer }>(`/api/sellers/${encodeURIComponent(sellerId)}`),
         api<{ memberId?: string }>('/api/me').catch(() => ({ memberId: undefined })),
       ]);
+      if (!current()) return;
       ({ profile, reviews } = sellerData); viewerId = me.memberId; viewer = sellerData.viewer ?? null;
       profile = { ...profile, displayName: profile.displayName || t('common.marketplaceMember') };
     } catch (error) {
+      if (!current()) return;
       root.innerHTML = `<div class="${ui.card}" role="alert">${emptyState(t('seller.notFoundTitle'), escapeHtml(errorMessage(error, t('seller.notFound'))), 'user', `<a class="${ui.btn} ${ui.primary}" href="${PAGES.browse}">${th('detail.browseCta')}</a>`)}</div>`;
       return;
     }
@@ -133,12 +146,18 @@ class SellerProfileWidget extends HTMLElement {
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       if (!rating) return this.setStatus(t('seller.chooseRating'), 'error');
+      const button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+      if (button?.disabled) return;
       const comment = (form.elements.namedItem('comment') as HTMLTextAreaElement).value;
+      if (button) button.disabled = true;
       try {
         await withSignIn(() => api('/api/reviews', { method: 'POST', body: { sellerId, rating, comment } }));
         await this.render();
         this.setStatus(t('seller.ratingThanks'), 'success');
-      } catch (error) { this.setStatus(errorMessage(error, t('seller.ratingFailed')), 'error'); }
+      } catch (error) {
+        this.setStatus(errorMessage(error, t('seller.ratingFailed')), 'error');
+        if (button) button.disabled = false;
+      }
     });
   }
 

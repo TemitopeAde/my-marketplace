@@ -1,7 +1,7 @@
 import { window as wixWindow } from '@wix/site-window';
 import ui from '../../../../lib/marketplace-ui.module.css';
 import { applyWidgetEditorSettings, customCopy, EDITOR_ATTRIBUTES } from '../../../../lib/widget-editor-settings';
-import { PAGES, api, errorMessage, escapeHtml, formatPrice, go, openCheckout, siteUrl } from '../../../../lib/site-client';
+import { PAGES, api, errorMessage, escapeHtml, formatPrice, openCheckout, siteUrl } from '../../../../lib/site-client';
 import { testModePill } from '../../../../lib/payouts-ui';
 import { icon } from '../../../../lib/icons';
 import { formatNumber, t, th, type MessageKey } from '../../../../lib/i18n';
@@ -93,7 +93,7 @@ class MarketplaceCheckoutPlugin extends HTMLElement {
     const total = cart.payable && this.show('total') ? `<strong style="white-space:nowrap">${escapeHtml(formatPrice(cart.total, cart.currency))}</strong>` : '';
     const pill = this.show('testMode') ? testModePill(cart.livemode) : '';
     // The line stays in the page when everything on it is hidden, to show checkout progress and errors.
-    this.innerHTML = `<div class="${ui.mpRoot}" data-widget-root style="padding:0;min-height:0;display:flex;flex-direction:column;gap:6px">
+    this.innerHTML = `<div class="${ui.mpRoot}" data-widget-root data-compact style="display:flex;flex-direction:column;gap:6px">
       <div class="${ui.spread}" style="flex-wrap:nowrap" data-line ${count || total || pill ? '' : 'hidden'}>
         <span class="${ui.row}" style="gap:6px;flex-wrap:nowrap;min-width:0"><span class="${ui.muted}" data-feedback role="status" aria-live="polite">${count}</span>${pill}</span>
         ${total}

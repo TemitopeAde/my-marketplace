@@ -1,6 +1,9 @@
 import type { SiteCatalog } from '../../types';
 
 const messages = {
+  'common.previousPhoto': "मागील फोटो",
+  'common.nextPhoto': "पुढील फोटो",
+  'sell.locationTypeIt': "ठिकाणांच्या याद्या लोड करता आल्या नाहीत. त्याऐवजी देश, राज्य आणि शहर टाइप करा.",
   'common.cancel': "रद्द करा",
   'common.close': "बंद करा",
   'common.save': "जतन करा",
@@ -20,7 +23,7 @@ const messages = {
   'error.permission': "तुम्हाला ही कृती करण्याची परवानगी नाही.",
   'error.notFound': "तुम्ही शोधत असलेली माहिती सापडली नाही. ती काढून टाकली असू शकते.",
   'error.generic': "काहीतरी बिघाड झाला. पुन्हा प्रयत्न करा.",
-  'error.savedItems': "जतन केलेल्या वस्तू अपडेट करता आल्या नाहीत",
+  'error.savedItems': "आवडते अपडेट करता आले नाहीत",
   'error.somethingWrongTitle': "काहीतरी बिघाड झाला",
   'error.updateListing': "जाहिरात अपडेट करता आली नाही.",
   'error.tryLater': "कृपया नंतर पुन्हा प्रयत्न करा.",
@@ -308,7 +311,7 @@ const messages = {
   'notification.ISSUE_CLOSED.message': "“{title}” बद्दलची विनंती बंद झाली आहे.",
   'notification.SEARCH_MATCH.title': "जतन केलेल्या शोधासाठी नवीन निकाल",
   'notification.SEARCH_MATCH.message': "“{title}” तुमच्या “{search}” शोधाशी जुळते.",
-  'notification.PRICE_DROP.title': "जतन केलेल्या वस्तूची किंमत कमी झाली",
+  'notification.PRICE_DROP.title': "आवडत्या वस्तूची किंमत कमी झाली",
   'notification.PRICE_DROP.message': "“{title}” आता {amount} ला आहे.",
   'email.tracking': "ट्रॅकिंग: {tracking}",
   'email.update.next': "तपशील पाहण्यासाठी तुमचे मार्केटप्लेस खाते उघडा.",
@@ -460,7 +463,7 @@ const messages = {
   'validation.optionTooMany': "जास्तीत जास्त 30 पर्याय जोडा.",
   'validation.optionDuplicate': "प्रत्येक पर्याय वेगळा असायला हवा.",
   'saved.searches': "जतन केलेले शोध",
-  'saved.items': "जतन केलेल्या वस्तू",
+  'saved.items': "आवडते",
   'saved.alerts': "सूचना",
   'saved.alertsOn': "नवीन निकाल आल्यावर तुम्हाला कळवले जाईल.",
   'saved.alertsOff': "या शोधाच्या सूचना बंद आहेत.",

@@ -10,7 +10,7 @@ import type { MarketplaceReactProps } from './marketplace-react.props';
 const loadWidget = () => import('../../widgets/marketplace-widget/marketplace-widget.tsx');
 
 const MarketplaceReact: FC<MarketplaceReactProps> = (props) => {
-  const { wix, id, className, direction, a11y, heading, searchPlaceholder, createButton, accountButton, cornerRadius, fontSize, padding, gap } = props;
+  const { wix, id, className, direction, a11y, heading, searchPlaceholder, cornerRadius, fontSize, padding, gap } = props;
   return (
     <div {...wix?.presetsWrapperProps}>
       <section id={id} dir={direction} {...(a11y && convertA11yKeysToHtmlFormat(a11y))} className={classNames('marketplace-react', styles.root, styles.fallbackDirection, className)}>
@@ -26,9 +26,7 @@ const MarketplaceReact: FC<MarketplaceReactProps> = (props) => {
         'editor-padding': padding,
         'editor-gap': gap,
         'editor-copy-heading': heading,
-        'editor-copy-search-placeholder': searchPlaceholder,
-        'editor-copy-create-listing': createButton,
-        'editor-copy-account': accountButton
+        'editor-copy-search-placeholder': searchPlaceholder
         }} />
       </section>
     </div>

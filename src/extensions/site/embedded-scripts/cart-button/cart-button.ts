@@ -1,5 +1,7 @@
 import { httpClient } from '@wix/essentials';
 import { openCartSidebar } from '../../../../lib/cart-sidebar';
+// The build links embed CSS with a site-relative href that misses the statics host, so ship the drawer styles inline.
+import drawerStyles from '../../../../lib/marketplace-ui.module.css?inline';
 
 type CartItem = { quantity?: number };
 type CartResponse = { items?: CartItem[] };
@@ -48,7 +50,17 @@ async function initializeCartButton() {
     </button>`;
 
   const button = root.querySelector<HTMLButtonElement>('.button')!;
-  button.addEventListener('click', () => void openCartSidebar(document.body));
+  button.addEventListener('click', () => {
+    if (!document.getElementById('marketplace-cart-drawer-styles')) {
+      const style = document.createElement('style');
+      style.id = 'marketplace-cart-drawer-styles';
+      style.textContent = drawerStyles;
+      document.head.append(style);
+    }
+    // Open inside a visible widget to keep its theme; a hidden one would hide the drawer too.
+    const widget = Array.from(document.querySelectorAll<HTMLElement>('[data-widget-root]')).find(root => root.checkVisibility?.() ?? true);
+    void openCartSidebar(widget ?? document.body);
+  });
   const badge = root.querySelector<HTMLSpanElement>('.count')!;
   let cartChangedSinceLoad = false;
 

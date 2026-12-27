@@ -33,6 +33,11 @@
 }
 /* Wix embeds can be placed in narrow columns, so layouts should also fit
    component widths rather than relying only on viewport breakpoints. */
+/*
+ * Embedded in a host's small slot (the Side Cart plugin): no padding of its own. An attribute rather
+ * than an inline style, so a padding the site owner picks in the panel (set inline) still applies.
+ */
+.mpRoot[data-compact] { padding: 0; min-height: 0; }
 .mpRoot *, .mpRoot *::before, .mpRoot *::after { box-sizing: border-box; }
 .mpRoot [hidden] { display: none !important; }
 .mpRoot h1, .mpRoot h2, .mpRoot h3, .mpRoot p { margin: 0; }

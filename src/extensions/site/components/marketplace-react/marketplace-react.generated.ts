@@ -59,16 +59,6 @@ export const editorElement = {
       "dataType": "text",
       "text": {}
     },
-    "createButton": {
-      "displayName": "Create Button",
-      "dataType": "text",
-      "text": {}
-    },
-    "accountButton": {
-      "displayName": "Account Button",
-      "dataType": "text",
-      "text": {}
-    },
     "bannerTitle": {
       "displayName": "Banner Title",
       "dataType": "text",
@@ -104,18 +94,6 @@ export const editorElement = {
     },
     "showBannerTitle": {
       "displayName": "Show Banner Title",
-      "dataType": "booleanValue"
-    },
-    "showActions": {
-      "displayName": "Show Actions",
-      "dataType": "booleanValue"
-    },
-    "showAccountButton": {
-      "displayName": "Show Account Button",
-      "dataType": "booleanValue"
-    },
-    "showCreateButton": {
-      "displayName": "Show Create Button",
       "dataType": "booleanValue"
     },
     "showSearch": {

@@ -123,30 +123,47 @@ export const MarketplaceMock: FC<Partial<MarketplaceReactProps>> = (props) => (
           <span className={ui.eyebrow} style={{ color: 'rgb(255 255 255 / 85%)' }}><Icon name="store" /> {copy(props.eyebrow, 'common.marketplace')}</span>
           <h1 className={ui.heroTitle}>{copy(props.bannerTitle, 'browse.title')}</h1>
         </div>
-        <div className={ui.heroActions} data-editor-section="actions">
-          <span className={ui.btn} data-account=""><Icon name="tag" />{copy(props.accountButton, 'browse.account')}</span>
-          <span data-sell="" className={`${ui.btn} ${ui.primary}`}><Icon name="plus" />{copy(props.createButton, 'common.createListing')}</span>
-        </div>
       </div>
       <div className={ui.heroSearch}>
         <span className={ui.withIcon}><Icon name="search" /><span className={ui.input} style={{ display: 'flex', alignItems: 'center', color: 'var(--mp-muted)' }}>{copy(props.searchPlaceholder, 'browse.searchPlaceholder')}</span></span>
         <span className={`${ui.btn} ${ui.primary}`}>{copy(props.searchButton, 'common.search')}</span>
       </div>
     </header>
-    <div className={ui.chips}>
-      {(['browse.all', 'browse.free', 'category.home-garden-furniture', 'category.electronics', 'category.vehicles', 'category.home-garden', 'category.clothing-accessories', 'category.hobbies-sports-and-fitness'] as MessageKey[]).map((key, index) => <span key={key} className={ui.chip} aria-pressed={index === 0 ? 'true' : 'false'}>{t(key)}</span>)}
+    {/* Same layout as the live widget: categories and filters in a sidebar, results beside them. */}
+    <div className={ui.browseLayout}>
+      <aside className={ui.browseSidebar}>
+        <section className={ui.sidebarSection}><h2 className={ui.sidebarTitle}>{t('browse.categories')}</h2>
+          <div className={ui.sidebarCategories}>
+            {(['browse.all', 'browse.free', 'category.electronics', 'category.vehicles'] as MessageKey[]).map((key, index) => (
+              <div key={key} className={ui.categoryGroup}><span className={ui.chip} aria-pressed={index === 0 ? 'true' : 'false'}>{t(key)}</span></div>
+            ))}
+            <details className={ui.categoryAccordion} open>
+              <summary className={ui.chip} aria-pressed="false"><span>{t('category.home-garden')}</span><span data-chevron=""><Icon name="next" style={{ transform: 'rotate(90deg)' }} /></span></summary>
+              <div className={ui.sidebarSubcategories} data-subcategories="">
+                {(['category.home-garden-furniture', 'category.home-garden-home-decor', 'category.home-garden-lighting'] as MessageKey[]).map((key) => <span key={key} className={ui.chip} aria-pressed="false">{t(key)}</span>)}
+              </div>
+            </details>
+            <div className={ui.categoryGroup}><span className={ui.chip} aria-pressed="false">{t('category.clothing-accessories')}</span></div>
+          </div>
+        </section>
+        <section className={ui.sidebarSection}><h2 className={ui.sidebarTitle}>{t('panel.element.filters')}</h2>
+          <div className={ui.sidebarFilters} data-city="">
+            <span className={ui.withIcon}><Icon name="pin" /><span className={ui.input} style={{ display: 'flex', alignItems: 'center', color: 'var(--mp-muted)' }}>{copy(props.cityPlaceholder, 'browse.placePlaceholder')}</span></span>
+          </div>
+          <div className={ui.sidebarFilters}>
+            <input className={ui.input} name="minPrice" readOnly placeholder={t('browse.minPrice')} />
+            <input className={ui.input} name="maxPrice" readOnly placeholder={t('browse.maxPrice')} />
+            <select className={ui.select} name="condition"><option>{t('browse.anyCondition')}</option></select>
+            <select className={ui.select} name="sort"><option>{t('sort.newest')}</option></select>
+          </div>
+        </section>
+      </aside>
+      <div className={ui.browseResults}>
+        <div className={ui.sectionHead}><h2 data-heading="" className={ui.sectionTitle}>{copy(props.heading, 'browse.heading')}</h2>
+          <span className={`${ui.btn} ${ui.small}`} data-save-search=""><Icon name="bookmark" />{copy(props.saveSearch, 'saved.saveSearch')}</span></div>
+        <Grid count={8} />
+      </div>
     </div>
-    <div className={`${ui.card} ${ui.filterBar}`}>
-      <span data-city="" className={ui.withIcon}><Icon name="pin" /><span className={ui.input} style={{ display: 'flex', alignItems: 'center', color: 'var(--mp-muted)' }}>{copy(props.cityPlaceholder, 'browse.placePlaceholder')}</span></span>
-      <span className={ui.filterSep} />
-      <input className={ui.input} name="minPrice" readOnly placeholder={t('browse.minPrice')} />
-      <input className={ui.input} name="maxPrice" readOnly placeholder={t('browse.maxPrice')} />
-      <select className={ui.select} name="condition"><option>{t('browse.anyCondition')}</option></select>
-      <select className={ui.select} name="sort"><option>{t('sort.newest')}</option></select>
-    </div>
-    <div className={ui.sectionHead}><h2 data-heading="" className={ui.sectionTitle}>{copy(props.heading, 'browse.heading')}</h2>
-      <span className={ui.btn} data-save-search=""><Icon name="bookmark" />{copy(props.saveSearch, 'saved.saveSearch')}</span></div>
-    <Grid count={8} />
   </Root>
 );
 

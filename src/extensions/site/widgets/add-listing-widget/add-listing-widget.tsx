@@ -32,6 +32,30 @@ const optionRow = (label = '', stock = 1) => `<div class="${ui.row}" data-option
   <button type="button" class="${ui.btn} ${ui.small} ${ui.ghost}" data-option-remove aria-label="${th('options.removeValue')}">${icon('x')}</button>
 </div>`;
 
+/** A text field that stands in for a location list when that list is unavailable; hidden and off until then. */
+const typedField = (name: string, maxLength: number, placeholder = '') => `<input class="${ui.input}" name="${name}" maxlength="${maxLength}" ${placeholder ? `placeholder="${placeholder}"` : ''} data-typed-field hidden disabled/>`;
+
+/**
+ * Switches a location select to its typed field (or back). Only the one in use is enabled, so the
+ * form submits only its value.
+ */
+function useTypedField(select: HTMLSelectElement, typed: boolean, value?: string) {
+  const input = select.parentElement?.querySelector<HTMLInputElement>('[data-typed-field]');
+  if (!input) return;
+  select.hidden = typed;
+  if (typed) { select.disabled = true; if (value !== undefined) input.value = value; }
+  input.hidden = !typed;
+  input.disabled = !typed;
+}
+
+/** The chosen place name (a list option's text, or what was typed), or ''. */
+function locationText(form: HTMLFormElement, name: string): string {
+  const field = form.querySelector<HTMLInputElement | HTMLSelectElement>(`[name="${name}"]:enabled`);
+  if (!field) return '';
+  if (field instanceof HTMLSelectElement) return field.value ? field.selectedOptions[0]?.textContent?.trim() ?? '' : '';
+  return field.value.trim();
+}
+
 type EditableListing = {
   _id: string; title?: string; description?: string; price?: number; currency?: string; categoryId?: string; subcategoryId?: string; condition?: string;
   deliveryMethod?: string; shippingFee?: number | null; city?: string; state?: string; country?: string; location?: string; images?: string[]; coverImage?: string;
@@ -169,9 +193,9 @@ class AddListingWidget extends HTMLElement {
         ${section(`<span data-editor-text="location-heading">${th('sell.locationSection')}</span>`, th('sell.locationHint'), `
           <div class="${ui.formGrid}">
             <label class="${ui.field}">${th('sell.area')}<input class="${ui.input}" name="location" maxlength="200" placeholder="${th('sell.areaPlaceholder')}" value="${escapeHtml(listingArea(listing))}"/></label>
-            <label class="${ui.field}">${th('sell.country')}<select class="${ui.select}" name="country" required>${option('', th('sell.countryPlaceholder'), countryCode(listing?.country, countries))}${countries.map(({ iso2, name }) => option(iso2, name, countryCode(listing?.country, countries))).join('')}</select></label>
-            <label class="${ui.field}">${th('sell.state')}<select class="${ui.select}" name="state" required disabled><option value="">${th('sell.statePlaceholder')}</option></select></label>
-            <label class="${ui.field}">${th('sell.city')}<select class="${ui.select}" name="city" required disabled><option value="">${th('sell.cityPlaceholder')}</option></select></label>
+            <label class="${ui.field}">${th('sell.country')}<select class="${ui.select}" name="country" required>${option('', th('sell.countryPlaceholder'), countryCode(listing?.country, countries))}${countries.map(({ iso2, name }) => option(iso2, name, countryCode(listing?.country, countries))).join('')}</select>${typedField('country', 100)}</label>
+            <label class="${ui.field}">${th('sell.state')}<select class="${ui.select}" name="state" required disabled><option value="">${th('sell.statePlaceholder')}</option></select>${typedField('state', 100)}</label>
+            <label class="${ui.field}">${th('sell.city')}<select class="${ui.select}" name="city" required disabled><option value="">${th('sell.cityPlaceholder')}</option></select>${typedField('city', 100, th('sell.cityPlaceholder'))}</label>
           </div>
           <div class="${ui.row}"><button type="button" class="${ui.btn} ${ui.small}" data-use-location>${icon('locate')}<span data-editor-text="use-location">${th('sell.useLocation')}</span></button><span class="${ui.hint}" data-location-note>${listing && isValidCoordinates({ latitude: listing.latitude, longitude: listing.longitude }) ? th('sell.onMap') : ''}</span></div>
           <div class="${ui.formGrid}">
@@ -209,27 +233,31 @@ class AddListingWidget extends HTMLElement {
     this.$('[data-form]')?.addEventListener('submit', (event) => void this.submit(event));
     this.$('[data-use-location]')?.addEventListener('click', () => void this.useCurrentLocation());
     // Typing a different address discards a GPS fix that no longer matches it.
-    ['location', 'city', 'state', 'country'].forEach((name) => this.querySelector(`[name="${name}"]`)?.addEventListener('input', () => { this.gpsPosition = null; }));
+    ['location', 'city', 'state', 'country'].forEach((name) => this.querySelectorAll(`[name="${name}"]`).forEach((field) => field.addEventListener('input', () => { this.gpsPosition = null; })));
   }
 
   /** Cascading country, state, and city selects backed by the shared CountriesNow proxy. */
   private async bindLocationSelectors(countries: LocationCountry[], listing: EditableListing | null) {
-    const country = this.$('[name="country"]') as HTMLSelectElement | null;
-    const state = this.$('[name="state"]') as HTMLSelectElement | null;
-    const city = this.$('[name="city"]') as HTMLSelectElement | null;
+    const country = this.$('select[name="country"]') as HTMLSelectElement | null;
+    const state = this.$('select[name="state"]') as HTMLSelectElement | null;
+    const city = this.$('select[name="city"]') as HTMLSelectElement | null;
     if (!country || !state || !city) return;
     const stateSelect = state;
     const citySelect = city;
     const placeholder = (select: HTMLSelectElement, label: string) => { select.innerHTML = `<option value="">${escapeHtml(label)}</option>`; };
-    const locationError = () => this.setStatus(t('sell.locationFailed'), 'error');
+    // Without a list to choose from (the lookup failed, or it knows no states or cities there), the seller types it.
+    const locationError = () => this.setStatus(t('sell.locationTypeIt'), 'error');
 
     if (!countries.length) {
-      country.disabled = true;
-      this.setStatus(t('sell.locationFailed'), 'error');
+      useTypedField(country, true, listing?.country);
+      useTypedField(stateSelect, true, listing?.state);
+      useTypedField(citySelect, true, listing?.city);
+      locationError();
       return;
     }
 
     async function loadCities(widget: AddListingWidget, countryCodeValue: string, stateCode: string, preferredCity?: string) {
+      useTypedField(citySelect, false);
       citySelect.disabled = true;
       placeholder(citySelect, t('sell.locationLoading'));
       try {
@@ -240,16 +268,20 @@ class AddListingWidget extends HTMLElement {
           citySelect.insertAdjacentHTML('beforeend', `<option value="${escapeHtml(preferredCity)}">${escapeHtml(preferredCity)}</option>`);
         }
         citySelect.value = entries.find((item) => item.name.toLocaleLowerCase() === preferredCity?.toLocaleLowerCase())?.name ?? preferredCity ?? '';
-        citySelect.disabled = entries.length === 0 && !preferredCity;
+        citySelect.disabled = false;
+        if (!entries.length) useTypedField(citySelect, true, preferredCity);
         widget.setStatus('');
       } catch (error) {
         console.error('Unable to load listing cities', error);
         placeholder(citySelect, th('sell.cityPlaceholder'));
+        useTypedField(citySelect, true, preferredCity);
         locationError();
       }
     }
 
     async function loadStates(widget: AddListingWidget, countryCodeValue: string, preferredState?: string, preferredCity?: string) {
+      useTypedField(stateSelect, false);
+      useTypedField(citySelect, false);
       stateSelect.disabled = true;
       citySelect.disabled = true;
       placeholder(stateSelect, t('sell.locationLoading'));
@@ -260,8 +292,12 @@ class AddListingWidget extends HTMLElement {
         stateSelect.innerHTML = `<option value="">${escapeHtml(th('sell.statePlaceholder'))}</option>${entries.map((item) => `<option value="${escapeHtml(item.iso2)}">${escapeHtml(item.name)}</option>`).join('')}`;
         const selected = entries.find((item) => item.iso2.toLocaleLowerCase() === preferredState?.toLocaleLowerCase() || item.name.toLocaleLowerCase() === preferredState?.toLocaleLowerCase());
         stateSelect.value = selected?.iso2 ?? '';
-        stateSelect.disabled = entries.length === 0;
-        if (selected) await loadCities(widget, countryCodeValue, selected.iso2, preferredCity);
+        stateSelect.disabled = false;
+        if (!entries.length) {
+          // No states known here: the state is optional, and the city is typed.
+          useTypedField(stateSelect, true, preferredState);
+          useTypedField(citySelect, true, preferredCity);
+        } else if (selected) await loadCities(widget, countryCodeValue, selected.iso2, preferredCity);
         else if (preferredCity) {
           // Keep a legacy city visible while the seller chooses its state.
           citySelect.innerHTML = `<option value="">${escapeHtml(th('sell.cityPlaceholder'))}</option><option value="${escapeHtml(preferredCity)}" selected>${escapeHtml(preferredCity)}</option>`;
@@ -271,12 +307,16 @@ class AddListingWidget extends HTMLElement {
       } catch (error) {
         console.error('Unable to load listing states', error);
         placeholder(stateSelect, th('sell.statePlaceholder'));
+        useTypedField(stateSelect, true, preferredState);
+        useTypedField(citySelect, true, preferredCity);
         locationError();
       }
     }
 
     country.addEventListener('change', () => {
       this.gpsPosition = null;
+      useTypedField(stateSelect, false);
+      useTypedField(citySelect, false);
       placeholder(stateSelect, th('sell.statePlaceholder'));
       placeholder(citySelect, th('sell.cityPlaceholder'));
       stateSelect.disabled = true;
@@ -538,9 +578,11 @@ class AddListingWidget extends HTMLElement {
     event.preventDefault();
     const form = event.currentTarget as HTMLFormElement, data = new FormData(form), button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
     if (!this.photos.length) return this.setStatus(t('sell.photoRequired'), 'error');
-    const city = String(data.get('city') ?? '').trim(), stateCode = String(data.get('state') ?? '').trim(), area = String(data.get('location') ?? '').trim();
-    const state = form.querySelector<HTMLSelectElement>('[name="state"]')?.selectedOptions[0]?.textContent?.trim() ?? '';
-    if (!data.get('country') || !stateCode || !city) return this.setStatus(t('sell.checkDetails'), 'error');
+    const city = String(data.get('city') ?? '').trim(), area = String(data.get('location') ?? '').trim();
+    const country = locationText(form, 'country'), state = locationText(form, 'state');
+    // A state is required only when there is a list to choose it from.
+    const stateList = form.querySelector<HTMLSelectElement>('select[name="state"]:enabled');
+    if (!country || !city || (stateList && !stateList.value)) return this.setStatus(t('sell.checkDetails'), 'error');
     const options = this.readOptions();
     // With options, the stock is their sum (the server works it out); null removes options an item had.
     const hadOptions = Boolean(this.editing && listingOptions(this.editing));
@@ -549,7 +591,7 @@ class AddListingWidget extends HTMLElement {
     const details = listingDetailsSchema.safeParse({
       title: String(data.get('title') ?? ''), description: this.descriptionEditor && !this.descriptionEditor.isEmpty ? this.descriptionEditor.getHTML() : '', price: Number(data.get('price')),
       categoryId: String(data.get('categoryId') ?? ''), subcategoryId: String(data.get('subcategoryId') ?? ''), condition: String(data.get('condition') ?? 'GOOD'),
-      deliveryMethod: String(data.get('deliveryMethod') ?? 'PICKUP'), location: area ? `${area}, ${city}, ${state}` : [city, state].filter(Boolean).join(', '), city, state, country: this.querySelector<HTMLSelectElement>('[name="country"]')?.selectedOptions[0]?.textContent?.trim() ?? '',
+      deliveryMethod: String(data.get('deliveryMethod') ?? 'PICKUP'), location: [area, city, state].filter(Boolean).join(', '), city, state, country,
       shippingFee: data.get('deliveryMethod') === 'PICKUP' ? 0 : Number(data.get('shippingFee') || 0),
       stockQuantity: quantity === previousStockQuantity && !hadOptions ? undefined : quantity,
       ...(options ? { options } : hadOptions ? { options: null } : {}),

@@ -6,7 +6,7 @@ import { MARKETPLACE_SELLER_ID } from '@/lib/commerce';
 import { couponStatus, type Coupon } from '@/lib/coupons';
 import { formatDate, formatPrice, t } from '@/lib/i18n';
 import { adminApi, errorMessage, type AdminCategory, type AdminListing } from '../data';
-import { Empty, Panel, Section, TextInput } from '../ui';
+import { Empty, Panel, Section, TableSkeleton, TextInput } from '../ui';
 import { CouponEditor, type Targets } from './coupon-editor';
 
 type Props = { categories: AdminCategory[]; listings: AdminListing[]; currency: string };
@@ -82,7 +82,7 @@ export function CouponsSection({ categories, listings, currency }: Props) {
   return <Section title={t('dash.nav.coupons')} description={t('dash.coupons.description')}
     actions={<Button type="button" disabled={saving || !coupons} onClick={() => setEditor(blank)}><PlusIcon />{t('dash.coupons.new')}</Button>}>
     {error ? <Panel><p role="alert">{error}</p><Button type="button" onClick={() => setReload(n => n + 1)}>{t('common.tryAgain')}</Button></Panel>
-      : !coupons ? <Panel>{t('common.loading')}</Panel>
+      : !coupons ? <Panel padded={false}><TableSkeleton /></Panel>
       : <Panel padded={false}>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b p-4">
           <span className="text-sm font-medium">{t('dash.coupons.summary', {

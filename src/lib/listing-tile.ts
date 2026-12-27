@@ -67,7 +67,7 @@ export function listingTile(listing: ListingSummary, options: { saved?: boolean;
   return `<article class="${ui.tile}"${options.promoted ? ' data-promoted' : ''}${skip ? ` data-cart-skip="${escapeHtml(skip)}"` : ' data-cart'}>
     <div class="${ui.tileMedia}" data-carousel data-images="${escapeHtml(JSON.stringify(images))}" data-index="0">
         <img class="${ui.tileImage}" loading="lazy" src="${escapeHtml(images[0] ?? listingImage(listing))}" alt="${escapeHtml(listing.title ?? t('common.listing'))}"/>
-        ${images.length > 1 ? `<button type="button" class="${ui.carouselPrev}" data-carousel-step="-1" aria-label="Previous photo">‹</button><button type="button" class="${ui.carouselNext}" data-carousel-step="1" aria-label="Next photo">›</button><span class="${ui.carouselCount}" data-carousel-count>1 / ${images.length}</span>` : ''}
+        ${images.length > 1 ? `<button type="button" class="${ui.carouselPrev}" data-carousel-step="-1" aria-label="${th('common.previousPhoto')}">‹</button><button type="button" class="${ui.carouselNext}" data-carousel-step="1" aria-label="${th('common.nextPhoto')}">›</button><span class="${ui.carouselCount}" data-carousel-count>1 / ${images.length}</span>` : ''}
         ${pill ? `<span class="${ui.tileBadge}">${pill}</span>` : ''}
       </div>
       <a class="${ui.tileLink}" href="${escapeHtml(listingUrl(listing))}" data-open data-listing-id="${escapeHtml(listing._id)}">

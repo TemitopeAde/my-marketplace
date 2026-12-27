@@ -52,6 +52,10 @@ class ListingDetailWidget extends HTMLElement {
 
   private saved = new Set<string>();
   private purchase: PurchaseInfo | null = null;
+  /** Bumped by every render, so a slower earlier one (an older ?slug=) never paints over a newer one. */
+  private renderToken = 0;
+  /** `location.onChange` has no unsubscribe: subscribe once per element, however often it is re-attached. */
+  private watchingLocation = false;
 
   disconnectedCallback() { window.removeEventListener('marketplace:sidebar-removed', this.sidebarRemoval); }
 
@@ -68,7 +72,10 @@ class ListingDetailWidget extends HTMLElement {
     routeLinksThroughWix(this);
     void this.render();
     // Opening a similar item stays on this page with a new ?slug=, so re-render on navigation.
-    void location.onChange(() => { if (this.isConnected) void this.render(); });
+    if (!this.watchingLocation) {
+      this.watchingLocation = true;
+      void location.onChange(() => { if (this.isConnected) void this.render(); });
+    }
   }
 
   private $(selector: string) { return this.querySelector<HTMLElement>(selector); }
@@ -79,23 +86,30 @@ class ListingDetailWidget extends HTMLElement {
   }
 
   async render() {
+    const token = ++this.renderToken;
+    const current = () => token === this.renderToken;
     await loadSiteLanguage();
+    if (!current()) return;
     this.innerHTML = `<section class="${ui.mpRoot}" data-widget-root><div class="${ui.inner} ${ui.detail}" aria-busy="true"><div class="${ui.skeleton}" style="aspect-ratio:4/3;border-radius:var(--mp-radius)"></div><div class="${ui.card} ${ui.pad} ${ui.stack}"><div class="${ui.skeleton}" style="height:28px;width:70%"></div><div class="${ui.skeleton}" style="height:34px;width:40%"></div><div class="${ui.skeleton}" style="height:120px"></div></div></div></section>`;
     applyWidgetEditorSettings(this);
     const root = this.firstElementChild as HTMLElement;
     // `?slug=` from current links; `?id=` (or /listing/<id>) from older ones.
     const listingId = (await queryParam('slug')) || await pageId('listing-detail');
+    if (!current()) return;
     if (!listingId) { root.innerHTML = `<div class="${ui.card}" role="alert">${emptyState(t('detail.noneSelectedTitle'), th('detail.noneSelectedMessage'), 'tag', `<a class="${ui.btn} ${ui.primary}" href="${PAGES.browse}">${th('detail.browseCta')}</a>`)}</div>`; return; }
 
     let data: ListingResponse;
     try { data = await api<ListingResponse>(`/api/listings/${encodeURIComponent(listingId)}`); }
     catch (error) {
+      if (!current()) return;
       root.innerHTML = `<div class="${ui.card}" role="alert">${emptyState(t('detail.unavailableTitle'), escapeHtml(errorMessage(error, t('detail.unavailable'))), 'tag', `<a class="${ui.btn} ${ui.primary}" href="${PAGES.browse}">${th('detail.browseCta')}</a>`)}</div>`;
       return;
     }
+    if (!current()) return;
     const { listing, isOwner } = data;
-    this.purchase = data.purchase ?? null;
     const [categories, saved] = await Promise.all([loadCategories(), loadSavedIds()]);
+    if (!current()) return;
+    this.purchase = data.purchase ?? null;
     this.saved = saved;
     const category = categories.find((item) => item.slug === listing.categoryId);
     const subcategory = listing.subcategoryId ? categories.find((item) => item.slug === listing.subcategoryId && item.parentSlug === listing.categoryId) : undefined;
@@ -108,7 +122,7 @@ class ListingDetailWidget extends HTMLElement {
       <div class="${ui.detail}">
         <div class="${ui.stack}" style="gap:20px">
           <div class="${ui.gallery}">
-            ${images.length ? `<div class="${ui.detailCarousel}" data-detail-carousel data-index="0"><img class="${ui.mainImage}" data-main src="${escapeHtml(images[0])}" alt="${escapeHtml(listing.title ?? t('detail.photo'))}"/>${images.length > 1 ? `<button type="button" class="${ui.carouselPrev}" data-detail-step="-1" aria-label="Previous photo">‹</button><button type="button" class="${ui.carouselNext}" data-detail-step="1" aria-label="Next photo">›</button><span class="${ui.carouselCount}" data-detail-count>1 / ${images.length}</span></div>` : `<img class="${ui.mainImage}" data-main src="${escapeHtml(images[0])}" alt="${escapeHtml(listing.title ?? t('detail.photo'))}"/>`}` : `<div class="${ui.mainImage}" style="display:grid;place-items:center;color:#94a3b8">${icon('image')} ${th('detail.noPhotos')}</div>`}
+            ${images.length ? `<div class="${ui.detailCarousel}" data-detail-carousel data-index="0"><img class="${ui.mainImage}" data-main src="${escapeHtml(images[0])}" alt="${escapeHtml(listing.title ?? t('detail.photo'))}"/>${images.length > 1 ? `<button type="button" class="${ui.carouselPrev}" data-detail-step="-1" aria-label="${th('common.previousPhoto')}">‹</button><button type="button" class="${ui.carouselNext}" data-detail-step="1" aria-label="${th('common.nextPhoto')}">›</button><span class="${ui.carouselCount}" data-detail-count>1 / ${images.length}</span></div>` : `<img class="${ui.mainImage}" data-main src="${escapeHtml(images[0])}" alt="${escapeHtml(listing.title ?? t('detail.photo'))}"/>`}` : `<div class="${ui.mainImage}" style="display:grid;place-items:center;color:#94a3b8">${icon('image')} ${th('detail.noPhotos')}</div>`}
             ${images.length > 1 ? `<div class="${ui.thumbs}">${images.map((image, index) => `<button type="button" class="${ui.thumb}" data-thumb="${escapeHtml(image)}" aria-pressed="${index === 0}" aria-label="${th('common.photoNumber', { number: index + 1 })}"><img src="${escapeHtml(image)}" alt="" loading="lazy"/></button>`).join('')}</div>` : ''}
           </div>
           <div class="${ui.card} ${ui.pad} ${ui.stack}" data-details>
@@ -152,8 +166,8 @@ class ListingDetailWidget extends HTMLElement {
     applyWidgetEditorSettings(this);
     this.bindCommon(listing);
     if (isOwner) this.bindOwner(listing); else this.bindBuyer(listing);
-    void this.loadSellerSummary(listing.sellerId);
-    void this.loadSimilar(listing);
+    void this.loadSellerSummary(listing.sellerId, current);
+    void this.loadSimilar(listing, current);
   }
 
   private locationCard(listing: Listing, where: string): string {
@@ -408,10 +422,11 @@ class ListingDetailWidget extends HTMLElement {
     this.$('[data-manage]')?.addEventListener('click', () => go(accountUrl('selling')));
   }
 
-  private async loadSellerSummary(sellerId?: string) {
+  private async loadSellerSummary(sellerId: string | undefined, current: () => boolean) {
     if (!sellerId) return;
     try {
       const { profile } = await api<SellerResponse>(`/api/sellers/${encodeURIComponent(sellerId)}`);
+      if (!current()) return;
       const meta = this.$('[data-seller-meta]');
       if (!meta) return;
       const parts = [
@@ -423,10 +438,11 @@ class ListingDetailWidget extends HTMLElement {
     } catch { /* seller summary is optional */ }
   }
 
-  private async loadSimilar(listing: Listing) {
+  private async loadSimilar(listing: Listing, current: () => boolean) {
     if (!listing.categoryId) return;
     try {
       const data = await api<{ listings: ListingSummary[] }>(`/api/listings?categoryId=${encodeURIComponent(listing.categoryId)}&exclude=${encodeURIComponent(listing._id)}&limit=8`);
+      if (!current()) return;
       const grid = this.$('[data-similar]');
       if (!grid || !data.listings.length) return;
       (this.$('[data-similar-title]') as HTMLElement).hidden = false;

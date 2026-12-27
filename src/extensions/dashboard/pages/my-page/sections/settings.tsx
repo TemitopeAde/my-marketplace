@@ -126,10 +126,10 @@ export function SettingsSection({ settings, siteCurrency, languageSaving, saving
     setInstallingSavedItems(true);
     try {
       await embeddedScripts.embedScript({ parameters: { enabled: 'true' } }, { componentId: SAVED_ITEMS_SCRIPT_ID });
-      toast.success('Saved items button added to your site.');
+      toast.success('Favourites button added to your site.');
     } catch (error) {
       console.error('Unable to add the saved items script', error);
-      toast.error('Could not add the saved items button. Check the embedded script permission in Wix Dev Center.');
+      toast.error('Could not add the favourites button. Check the embedded script permission in Wix Dev Center.');
     } finally { setInstallingSavedItems(false); }
   }
 
@@ -222,9 +222,9 @@ export function SettingsSection({ settings, siteCurrency, languageSaving, saving
         <SearchIndexPanel />
       </div>
       <div className="max-w-2xl">
-        <Panel title="Saved items button">
+        <Panel title="Favourites button">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="max-w-md text-sm text-muted-foreground">Add an animated heart button to your site. Visitors can open it to view or remove their saved listings.</p>
+            <p className="max-w-md text-sm text-muted-foreground">Add an animated heart button to your site. Visitors can open it to view or remove their favourites.</p>
             <Button disabled={installingSavedItems} onClick={() => void installSavedItems()} type="button" variant="outline"><HeartIcon />{installingSavedItems ? 'Adding…' : 'Add to site'}</Button>
           </div>
         </Panel>

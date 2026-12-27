@@ -1,8 +1,9 @@
 import ui from '../../../../lib/marketplace-ui.module.css';
 import { applyWidgetEditorSettings, customCopy, EDITOR_ATTRIBUTES, EDITOR_COPY_ATTRIBUTES } from '../../../../lib/widget-editor-settings';
 import {
-  CONDITIONS, type Category, type ListingSummary, api, conditionLabel, errorMessage, escapeHtml, loadCategories, queryParam,
+  CONDITIONS, type Category, type ListingSummary, api, conditionLabel, errorMessage, escapeHtml, loadCategories, queryParam, withSignIn,
 } from '../../../../lib/site-client';
+import { cleanSearchParams, hasCriteria, type SavedSearchParams } from '../../../../lib/saved-searches';
 import { t, th } from '../../../../lib/i18n';
 import { loadSiteLanguage } from '../../../../lib/i18n/site';
 import { bindTiles, onSidebarRemoval, emptyState, listingTile, loadSavedIds, skeletonTiles } from '../../../../lib/listing-tile';
@@ -26,6 +27,8 @@ class MarketplaceWidget extends HTMLElement {
 
   private filters: Filters = { search: '', categoryId: '', subcategoryId: '', city: '', minPrice: '', maxPrice: '', condition: '', sort: 'newest' };
   private saved = new Set<string>();
+  /** Category titles, for naming a saved search. */
+  private categories: Category[] = [];
   /** Promoted listings shown above the results; the regular results skip them. */
   private promotedIds = new Set<string>();
   private offset = 0;
@@ -82,7 +85,7 @@ class MarketplaceWidget extends HTMLElement {
           </section>
         </aside>
         <main class="${ui.browseResults}">
-          <div class="${ui.sectionHead}"><h2 class="${ui.sectionTitle}" data-heading data-editor-text="heading">${th('browse.heading')}</h2><span class="${ui.status}" data-status role="status"></span></div>
+          <div class="${ui.sectionHead}"><h2 class="${ui.sectionTitle}" data-heading data-editor-text="heading">${th('browse.heading')}</h2><span class="${ui.row}"><span class="${ui.status}" data-status role="status"></span><button type="button" class="${ui.btn} ${ui.small}" data-save-search hidden>${icon('bookmark')}<span data-editor-text="save-search">${th('saved.saveSearch')}</span></button></span></div>
           <div class="${ui.grid}" data-grid></div>
           <div data-empty hidden>${emptyState(t('browse.emptyTitle'), th('browse.emptyMessage'))}</div>
           <div data-sentinel aria-hidden="true"></div>
@@ -110,6 +113,7 @@ class MarketplaceWidget extends HTMLElement {
         void this.reload();
       }
     });
+    this.$('[data-save-search]')?.addEventListener('click', (event) => void this.saveSearch(event.currentTarget as HTMLButtonElement));
     this.$('[data-filters]')?.addEventListener('change', () => this.readFilters());
     this.$('[data-filters]')?.addEventListener('submit', (event) => { event.preventDefault(); this.readFilters(); });
     this.$('[data-city]')?.addEventListener('change', () => this.applyCity());
@@ -122,6 +126,7 @@ class MarketplaceWidget extends HTMLElement {
     // The first page's click handlers already hold this set.
     this.saved.clear();
     saved.forEach((id) => this.saved.add(id));
+    this.categories = categories;
     this.syncHearts();
     this.renderCategories(categories);
   }
@@ -153,6 +158,31 @@ class MarketplaceWidget extends HTMLElement {
     this.filters.sort = sort;
     const select = (this.$('[data-filters]') as HTMLFormElement | null)?.elements.namedItem('sort') as HTMLSelectElement | null;
     if (select) select.value = sort;
+  }
+
+  /** The current filters as a saved search. */
+  private searchParams(): SavedSearchParams {
+    const free = this.filters.categoryId === '__free';
+    return cleanSearchParams({
+      search: this.filters.search, categoryId: free ? '' : this.filters.categoryId, subcategoryId: free ? '' : this.filters.subcategoryId,
+      city: this.filters.city, condition: this.filters.condition,
+      minPrice: this.filters.minPrice, maxPrice: free ? 0 : this.filters.maxPrice,
+    });
+  }
+
+  /** Saves the current filters with alerts on; signed-out visitors are asked to sign in first. */
+  private async saveSearch(button: HTMLButtonElement) {
+    if (button.disabled) return;
+    const params = this.searchParams();
+    const category = this.categories.find((entry) => entry.slug === (params.subcategoryId || params.categoryId))?.title ?? '';
+    const name = [params.search, category, params.city].filter(Boolean).join(' · ') || t(this.filters.categoryId === '__free' ? 'browse.free' : 'saved.untitledSearch');
+    button.disabled = true;
+    try {
+      await withSignIn(() => api('/api/saved-searches', { method: 'POST', body: { name, params, alerts: true } }));
+      const status = this.$('[data-status]');
+      if (status) { status.textContent = t('saved.searchSaved'); status.dataset.tone = 'success'; }
+    } catch (error) { this.showError(errorMessage(error)); }
+    finally { button.disabled = false; }
   }
 
   private readFilters() {
@@ -229,6 +259,9 @@ class MarketplaceWidget extends HTMLElement {
     if (reset) this.offset = 0;
     status.textContent = reset ? '' : t('common.loadingMore'); status.dataset.tone = '';
     if (reset) { grid.innerHTML = skeletonTiles(8); (this.$('[data-empty]') as HTMLElement).hidden = true; }
+    // Saving "everything" isn't useful, so the button shows once a filter narrows the results.
+    const saveSearch = this.$('[data-save-search]');
+    if (saveSearch) saveSearch.hidden = !hasCriteria(this.searchParams());
     const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(this.offset), sort: this.filters.sort });
     if (reset) params.set('promoted', '1');
     const free = this.filters.categoryId === '__free';

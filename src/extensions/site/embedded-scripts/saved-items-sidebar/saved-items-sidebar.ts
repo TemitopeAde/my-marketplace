@@ -102,15 +102,15 @@ async function initializeSavedItems() {
       @media (max-width: 520px) { .toggle { inset-inline-end: 12px; bottom: 12px; } }
       @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .01ms !important; } }
     </style>
-    <button class="toggle" type="button" aria-label="Open saved items" aria-expanded="false">
+    <button class="toggle" type="button" aria-label="Open favourites" aria-expanded="false">
       <svg class="heart" aria-hidden="true" width="27" height="27" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round">
         <path d="M12 21 3.7 12.8a5.8 5.8 0 0 1 8.3-8.1 5.8 5.8 0 0 1 8.3 8.1Z"/>
       </svg>
       <span class="count" aria-hidden="true">0</span>
     </button>
     <div class="backdrop" data-open="false" aria-hidden="true">
-      <aside class="drawer" role="dialog" aria-modal="true" aria-label="Saved items">
-        <header class="header"><h2 class="title">Saved items</h2><button type="button" class="close" aria-label="Close saved items">×</button></header>
+      <aside class="drawer" role="dialog" aria-modal="true" aria-label="Favourites">
+        <header class="header"><h2 class="title">Favourites</h2><button type="button" class="close" aria-label="Close favourites">×</button></header>
         <div class="content"></div>
       </aside>
     </div>`;
@@ -123,7 +123,7 @@ async function initializeSavedItems() {
   let savedCount = 0;
   function updateHeart(total: number, complete = true) {
     toggle.dataset.saved = String(total > 0);
-    toggle.setAttribute('aria-label', complete ? 'Open saved items (' + total + ')' : 'Open saved items');
+    toggle.setAttribute('aria-label', complete ? 'Open favourites (' + total + ')' : 'Open favourites');
     countBadge.textContent = total > 99 ? '99+' : String(total);
     if (total > 0 && !savedCount && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       heart.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.3)' }, { transform: 'scale(.9)' }, { transform: 'scale(1)' }],
@@ -180,14 +180,14 @@ async function initializeSavedItems() {
           <div class="price">${escapeHtml(price)}</div>
           ${place ? `<small>${escapeHtml(place)}</small>` : ''}
         </div>
-        <button class="remove" type="button" data-remove="${escapeHtml(listing._id)}" aria-label="Remove ${title} from saved items">Remove</button>
+        <button class="remove" type="button" data-remove="${escapeHtml(listing._id)}" aria-label="Remove ${title} from favourites">Remove</button>
       </article>`;
     }).join('');
   }
 
   function renderListings(items: Listing[]) {
     displayed = items;
-    if (!items.length) { showMessage('You have no saved items yet. Tap a heart on a listing to save it.'); return; }
+    if (!items.length) { showMessage('You have no favourites yet. Tap a heart on a listing to add it here.'); return; }
     content.innerHTML = listingRows(items);
   }
 
@@ -235,11 +235,11 @@ async function initializeSavedItems() {
         hasMore = false;
         displayed = [];
         updateHeart(0);
-        showMessage('Sign in to view your saved items.', true);
+        showMessage('Sign in to view your favourites.', true);
         return;
       }
       retryAppend = append;
-      content.insertAdjacentHTML('beforeend', '<div class="message" data-page-error role="alert">Could not load saved items. <button class="remove" type="button" data-retry>Try again</button></div>');
+      content.insertAdjacentHTML('beforeend', '<div class="message" data-page-error role="alert">Could not load your favourites. <button class="remove" type="button" data-retry>Try again</button></div>');
     } finally {
       window.clearTimeout(timeout);
       if (id === requestId) {
