@@ -1,4 +1,4 @@
-import { ActivityIcon, BadgeCheckIcon, CheckIcon, ClockIcon, EyeIcon, FlagIcon, HeartIcon, ShoppingBagIcon, TrendingUpIcon, UsersIcon, SparklesIcon, ArrowRightIcon } from 'lucide-react';
+import { ActivityIcon, BadgeCheckIcon, CheckIcon, ClockIcon, EyeIcon, FlagIcon, HeartIcon, ShoppingBagIcon, TrendingUpIcon, UsersIcon, SparklesIcon, ArrowRightIcon, Loader2Icon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { formatDate, formatPrice, type AdminListing, type AdminReport, type AdminReview } from '../data';
 import { Empty, Panel, Section, Stat, StatusBadge } from '../ui';
@@ -101,7 +101,7 @@ export function OverviewSection({ listings, reports, reviews, sellerCount, onNav
                     <span className="block truncate font-medium hover:underline">{listing.title || t('dash.untitled')}</span>
                     <span className="block text-xs text-muted-foreground">{listing.sellerName || t('common.member')} · {formatPrice(listing)} · {formatDate(listing.createdAt ?? listing._createdDate)}</span>
                   </button>
-                  <Button disabled={busyId === listing._id} onClick={() => onApprove(listing)} size="sm" type="button"><CheckIcon />{t('dash.approve')}</Button>
+                  <Button aria-busy={busyId === listing._id} disabled={busyId === listing._id} onClick={() => onApprove(listing)} size="sm" type="button">{busyId === listing._id ? <Loader2Icon className="animate-spin" /> : <CheckIcon />}{t('dash.approve')}</Button>
                 </li>
               ))}
             </ul>

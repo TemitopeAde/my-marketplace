@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { CheckIcon, StoreIcon, XIcon } from 'lucide-react';
+import { CheckIcon, Loader2Icon, StoreIcon, XIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { formatDate, type AdminVendorApplication, type VendorApplicationStatus } from '../data';
@@ -46,6 +46,7 @@ export function VendorApplicationsSection({ applications, busyId, requireSellerA
   }, [applications, filter, search]);
 
   const rejecting = decision?.status === 'REJECTED';
+  const reviewing = !!decision && busyId === decision.application._id;
 
   async function confirm(event: React.FormEvent) {
     event.preventDefault();
@@ -139,7 +140,8 @@ export function VendorApplicationsSection({ applications, busyId, requireSellerA
           </form>
           <DialogFooter>
             <Button onClick={() => setDecision(null)} type="button" variant="outline">{t('common.cancel')}</Button>
-            <Button disabled={!decision || busyId === decision.application._id || (rejecting && !decision.feedback.trim())} form="review-application" type="submit" variant={rejecting ? 'destructive' : 'default'}>
+            <Button aria-busy={reviewing} disabled={!decision || reviewing || (rejecting && !decision.feedback.trim())} form="review-application" type="submit" variant={rejecting ? 'destructive' : 'default'}>
+              {reviewing ? <Loader2Icon className="animate-spin" /> : null}
               {rejecting ? (decision?.application.status === 'APPROVED' ? t('dash.applications.revokeApproval') : t('dash.applications.rejectTitle')) : t('dash.applications.approveSeller')}
             </Button>
           </DialogFooter>

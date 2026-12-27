@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Menu } from '@base-ui/react/menu';
-import { ArchiveIcon, CheckIcon, EllipsisVerticalIcon, EyeIcon, HeartIcon, ImageIcon, PackageIcon, PlusIcon, SearchIcon, XIcon } from 'lucide-react';
+import { ArchiveIcon, CheckIcon, EllipsisVerticalIcon, EyeIcon, HeartIcon, ImageIcon, Loader2Icon, PackageIcon, PlusIcon, SearchIcon, XIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -37,6 +37,7 @@ type Props = {
 };
 
 export function ListingsSection({ listings, categories, filter, onFilterChange, search, onSearchChange, busyId, onCreate, onEdit, onStatus, onDelete, onBulkStatus }: Props) {
+  const [bulkStatus, setBulkStatus] = useState<ListingStatus | null>(null);
   const [categoryId, setCategoryId] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
@@ -79,7 +80,11 @@ export function ListingsSection({ listings, categories, filter, onFilterChange, 
   const selectedListings = visible.filter((item) => selected.includes(item._id));
   const allSelected = visible.length > 0 && visible.every((item) => selected.includes(item._id));
   const someSelected = !allSelected && visible.some((item) => selected.includes(item._id));
-  const bulk = (status: ListingStatus) => void onBulkStatus(selectedListings, status).then(() => { setSelected([]); refresh(); });
+  const bulkBusy = busyId === 'bulk-listings';
+  const bulk = (status: ListingStatus) => {
+    setBulkStatus(status);
+    void onBulkStatus(selectedListings, status).then(() => { setSelected([]); refresh(); }).finally(() => setBulkStatus(null));
+  };
   const filtersDirty = categoryId || fromDate || toDate || sortBy !== defaultListingFilters.sortBy || sortOrder !== defaultListingFilters.sortOrder;
 
   return (
@@ -109,8 +114,8 @@ export function ListingsSection({ listings, categories, filter, onFilterChange, 
       {selected.length ? (
         <div className="sticky top-3 z-10 flex flex-wrap items-center gap-2 rounded-xl bg-foreground px-4 py-2.5 text-sm text-background shadow-lg animate-in fade-in-0 slide-in-from-top-1">
           <span className="me-2 font-medium tabular-nums">{t('dash.selectedCount', { count: selected.length })}</span>
-          <Button onClick={() => bulk('ACTIVE')} size="sm" type="button" variant="secondary"><CheckIcon />{t('dash.listings.approvePublish')}</Button>
-          <Button onClick={() => bulk('ARCHIVED')} size="sm" type="button" variant="secondary"><ArchiveIcon />{t('dash.action.archive')}</Button>
+          <Button aria-busy={bulkBusy && bulkStatus === 'ACTIVE'} disabled={bulkBusy} onClick={() => bulk('ACTIVE')} size="sm" type="button" variant="secondary">{bulkBusy && bulkStatus === 'ACTIVE' ? <Loader2Icon className="animate-spin" /> : <CheckIcon />}{t('dash.listings.approvePublish')}</Button>
+          <Button aria-busy={bulkBusy && bulkStatus === 'ARCHIVED'} disabled={bulkBusy} onClick={() => bulk('ARCHIVED')} size="sm" type="button" variant="secondary">{bulkBusy && bulkStatus === 'ARCHIVED' ? <Loader2Icon className="animate-spin" /> : <ArchiveIcon />}{t('dash.action.archive')}</Button>
           <Button className="ms-auto text-background hover:bg-background/10 hover:text-background" onClick={() => setSelected([])} size="sm" type="button" variant="ghost">{t('dash.action.clear')}</Button>
         </div>
       ) : null}
@@ -166,10 +171,11 @@ export function ListingsSection({ listings, categories, filter, onFilterChange, 
                     <Menu.Root>
                       <Menu.Trigger
                         aria-label={t('dash.actionsFor', { name: listing.title || t('common.listing') })}
+                        aria-busy={busy}
                         disabled={busy}
                         render={<Button size="icon" type="button" variant="ghost" />}
                       >
-                        <EllipsisVerticalIcon className="size-4" />
+                        {busy ? <Loader2Icon className="size-4 animate-spin" /> : <EllipsisVerticalIcon className="size-4" />}
                       </Menu.Trigger>
                       <Menu.Portal>
                         <Menu.Positioner align="end" className="isolate z-50" sideOffset={4}>

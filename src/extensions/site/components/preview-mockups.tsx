@@ -102,7 +102,7 @@ const Tile: FC<{ index: number; saved?: boolean; badge?: ReactNode }> = ({ index
           <span className={ui.tileMeta}><Icon name="pin" /><span>{item.city}</span></span>
         </span>
       </span>
-      <span className={ui.tileCart}><Icon name="cart" /></span>
+      <span className={ui.tileCart}><Icon name="cart" /><span data-cart-label>{t('cart.add')}</span></span>
       <span className={ui.heart} aria-pressed={saved ? 'true' : 'false'}><Icon name="heart" /></span>
     </article>
   );

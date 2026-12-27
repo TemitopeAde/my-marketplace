@@ -73,7 +73,31 @@ export async function withSignIn<T>(action: () => Promise<T>): Promise<T> {
   }
 }
 
-export const go = (path: string) => void location.to(path);
+/** Query parameters a dev or preview session depends on; a full page load must keep them. */
+const SESSION_PARAMS = ['apps-override', 'experiments', 'viewerPlatformOverrides', 'currency', 'lang'];
+
+/** Loads `path` as a full page (keeping the site's base path and dev-session params). */
+async function hardNavigate(path: string): Promise<void> {
+  const target = new URL(await siteUrl(path));
+  const current = new URLSearchParams(window.location.search);
+  for (const key of SESSION_PARAMS) {
+    const value = current.get(key);
+    if (value !== null && !target.searchParams.has(key)) target.searchParams.set(key, value);
+  }
+  window.location.assign(target.href);
+}
+
+/**
+ * Navigates within the site. Wix `location.to` can reject or silently do nothing (for example in
+ * preview or on some dev sites), which left buttons dead, so fall back to a full page load.
+ */
+export const go = (path: string) => {
+  const before = window.location.href;
+  location.to(path).then(
+    () => window.setTimeout(() => { if (window.location.href === before) void hardNavigate(path); }, 1200),
+    (error) => { console.warn('Wix navigation failed; loading the page directly', path, error); void hardNavigate(path); },
+  );
+};
 
 /**
  * Sends clicks on internal links inside `root` through Wix location (`go`) instead of a full

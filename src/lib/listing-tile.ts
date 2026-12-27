@@ -53,7 +53,7 @@ function notForSaleReason(listing: ListingSummary): string | null {
 function cartButton(listing: ListingSummary): string {
   const choose = Boolean(listingOptions(listing)), label = th(choose ? 'cart.chooseOptions' : 'cart.add');
   const notForSale = notForSaleReason(listing);
-  return `<button type="button" class="${ui.tileCart}" data-add-cart="${escapeHtml(listing._id)}" data-seller="${escapeHtml(listing.sellerId ?? '')}"${choose ? ` data-choose="${escapeHtml(listingUrl(listing))}"` : ''}${notForSale ? ` data-not-for-sale="${escapeHtml(notForSale)}"` : ''} aria-label="${label}" title="${label}" aria-disabled="true">${icon('cart')}</button>`;
+  return `<button type="button" class="${ui.tileCart}" data-add-cart="${escapeHtml(listing._id)}" data-seller="${escapeHtml(listing.sellerId ?? '')}"${choose ? ` data-choose="${escapeHtml(listingUrl(listing))}"` : ''}${notForSale ? ` data-not-for-sale="${escapeHtml(notForSale)}"` : ''} aria-disabled="true">${icon('cart')}<span data-cart-label>${label}</span></button>`;
 }
 
 export function listingTile(listing: ListingSummary, options: { saved?: boolean; showHeart?: boolean; promoted?: boolean } = {}): string {
@@ -122,6 +122,15 @@ export function bindTiles(container: HTMLElement, saved: Set<string>, onError: (
     trackListingClick(link.dataset.listingId ?? '');
     go(link.getAttribute('href') ?? '/');
   }));
+  // The photo sits outside the card's link, so a click anywhere else on the card (not on one of
+  // its own buttons or links) opens the listing too, through the same link and its click tracking.
+  links.forEach((link) => link.closest('article')?.addEventListener('click', (event) => {
+    if (event.defaultPrevented || event.button !== 0) return;
+    const target = event.target as Element | null;
+    if (!target || target.closest('a, button, input, select, textarea, label')) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey) { window.open(link.href, '_blank', 'noopener'); return; }
+    link.click();
+  }));
   unbound<HTMLButtonElement>('[data-heart]').forEach((button) => button.addEventListener('click', async (event) => {
     event.preventDefault(); event.stopPropagation();
     const id = button.dataset.heart ?? '', wasSaved = saved.has(id);
@@ -185,13 +194,13 @@ function setCartUnavailable(button: HTMLButtonElement, reasonKey: 'api.checkoutU
   button.title = reason;
 }
 
-/** Once a listing is in the cart, its button shows a check and opens the cart. */
+/** Once a listing is in the cart, its button shows a check and "In your cart", and opens the cart. */
 function setCartState(button: HTMLButtonElement, inCart: boolean) {
-  const label = inCart ? `${t('cart.inCart')} · ${t('cart.viewCart')}` : t('cart.add');
   button.toggleAttribute('data-in-cart', inCart);
-  button.setAttribute('aria-label', label);
-  button.title = label;
-  button.innerHTML = icon(inCart ? 'check' : 'cart');
+  if (inCart) button.setAttribute('aria-label', `${t('cart.inCart')} · ${t('cart.viewCart')}`);
+  else button.removeAttribute('aria-label');
+  button.title = inCart ? t('cart.viewCart') : '';
+  button.innerHTML = `${icon(inCart ? 'check' : 'cart')}<span data-cart-label>${escapeHtml(t(inCart ? 'cart.inCart' : 'cart.add'))}</span>`;
 }
 
 /** A card whose Add to cart is off or missing, for the console table. */
@@ -249,7 +258,7 @@ async function bindCartButtons(buttons: HTMLButtonElement[], skipped: HTMLElemen
       if (button.hasAttribute('data-in-cart')) { void openCartSidebar(button.closest<HTMLElement>('[data-widget-root]') ?? document.body); return; }
       button.disabled = true;
       button.setAttribute('aria-busy', 'true');
-      button.innerHTML = `<span class="${ui.spinner}" aria-hidden="true"></span>`;
+      button.innerHTML = `<span class="${ui.spinner}" aria-hidden="true"></span><span data-cart-label>${escapeHtml(t('cart.add'))}</span>`;
       try {
         // No quantity or delivery: one unit, or what is already in the cart; delivery can be changed in the cart.
         const cart = await withSignIn(() => api<CartResponse>('/api/cart', { method: 'POST', body: { listingId: id } }));

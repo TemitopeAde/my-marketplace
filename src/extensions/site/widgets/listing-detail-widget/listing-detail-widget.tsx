@@ -2,7 +2,7 @@ import { faFacebookF, faInstagram, faLinkedinIn, faTelegram, faWhatsapp, faXTwit
 import ui from '../../../../lib/marketplace-ui.module.css';
 import { applyWidgetEditorSettings, customCopy, EDITOR_ATTRIBUTES, EDITOR_COPY_ATTRIBUTES } from '../../../../lib/widget-editor-settings';
 import {
-  conditionLabel, deliveryLabel, PAGES, type ListingSummary, accountUrl, api, errorMessage, escapeHtml, formatPrice, go,
+  conditionLabel, deliveryLabel, PAGES, type ListingSummary, api, errorMessage, escapeHtml, formatPrice, go, listingImage, listingUrl,
   loadCategories, mapEmbedUrl, pageId, pageUrl, queryParam, routeLinksThroughWix, sellerUrl, timeAgo, withSignIn,
 } from '../../../../lib/site-client';
 import { isValidCoordinates } from '../../../../lib/geo';
@@ -21,6 +21,23 @@ type Listing = ListingSummary & {
   sellerId?: string; sellerName?: string; sellerPhoto?: string; views?: number; favoriteCount?: number;
   rejectionReason?: string; _createdDate?: string; latitude?: number; longitude?: number;
 };
+type MyListing = ListingSummary & { stockQuantity?: number };
+
+/**
+ * Registers the Add Listing form under its own tag for the Edit modal, loaded on first use so this
+ * page doesn't carry the form's code. A subclass, because one constructor can't be defined twice
+ * and the Add Listing widget may also be on the page.
+ */
+let editorTag: Promise<string> | null = null;
+function defineListingEditor(): Promise<string> {
+  editorTag ??= import('../add-listing-widget/add-listing-widget').then(({ default: AddListingWidget }) => {
+    const tag = 'mp-listing-editor';
+    if (!customElements.get(tag)) customElements.define(tag, class extends AddListingWidget {});
+    return tag;
+  }).catch((error) => { editorTag = null; throw error; });
+  return editorTag;
+}
+
 type ListingResponse = { listing: Listing; isOwner: boolean; purchase: PurchaseInfo | null };
 type SellerResponse = { profile: { displayName: string; photo: string; ratingAverage: number | null; ratingCount: number; memberSince: string | null; soldCount: number } };
 
@@ -418,8 +435,103 @@ class ListingDetailWidget extends HTMLElement {
       try { await api(`/api/listings/${encodeURIComponent(listing._id)}`, { method: 'PATCH', body: { action: button.dataset.action } }); await this.render(); }
       catch (error) { this.setStatus(errorMessage(error, t('error.updateListing')), 'error'); button.disabled = false; }
     }));
-    this.$('[data-edit]')?.addEventListener('click', () => go(`${PAGES.sell}?edit=${encodeURIComponent(listing._id)}`));
-    this.$('[data-manage]')?.addEventListener('click', () => go(accountUrl('selling')));
+    const refreshPage = () => void this.render().then(() => this.setStatus(t('sell.changesSaved'), 'success'));
+    this.$('[data-edit]')?.addEventListener('click', () => void this.openEditor(listing._id, refreshPage));
+    this.$('[data-manage]')?.addEventListener('click', () => this.openMyListings(listing._id, refreshPage));
+  }
+
+  /** A modal shell (header with title and close button, scrolling body); removed from the page on close. */
+  private openSheet(title: string): { dialog: HTMLDialogElement; body: HTMLElement } {
+    const dialog = document.createElement('dialog');
+    dialog.className = ui.sheetDialog;
+    const titleId = `mp-sheet-${Math.random().toString(36).slice(2)}`;
+    dialog.setAttribute('aria-labelledby', titleId);
+    dialog.innerHTML = `<div class="${ui.sheetHead}">
+        <h2 id="${titleId}">${escapeHtml(title)}</h2>
+        <button type="button" class="${ui.iconOnly} ${ui.btn}" data-sheet-close aria-label="${th('common.close')}">${icon('x')}</button>
+      </div>
+      <div class="${ui.sheetBody}" data-sheet-body></div>`;
+    (this.$('[data-widget-root]') ?? this).append(dialog);
+    dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
+    dialog.querySelector('[data-sheet-close]')?.addEventListener('click', () => dialog.close());
+    // A link inside the modal leaves for another page (or listing): close the modal with it.
+    dialog.addEventListener('click', (event) => { if ((event.target as Element | null)?.closest?.('a[href]')) dialog.close(); });
+    dialog.addEventListener('close', () => dialog.remove(), { once: true });
+    dialog.showModal();
+    return { dialog, body: dialog.querySelector('[data-sheet-body]') as HTMLElement };
+  }
+
+  /** Edits a listing in a modal, using the Add Listing form; `onSaved` runs after a save closes it. */
+  private async openEditor(listingId: string, onSaved: () => void) {
+    const { dialog, body } = this.openSheet(t('sell.editListing'));
+    body.innerHTML = `<div class="${ui.stack}" aria-busy="true"><div class="${ui.skeleton}" style="height:28px;width:45%"></div><div class="${ui.skeleton}" style="height:120px"></div><div class="${ui.skeleton}" style="height:42px"></div></div>`;
+    try {
+      const tag = await defineListingEditor();
+      if (!dialog.open) return;
+      const editor = document.createElement(tag);
+      editor.setAttribute('embedded', '');
+      editor.setAttribute('edit-id', listingId);
+      editor.addEventListener('listing-editor-cancel', () => dialog.close());
+      editor.addEventListener('listing-editor-saved', () => {
+        dialog.close();
+        onSaved();
+      });
+      body.replaceChildren(editor);
+    } catch (error) {
+      console.error('Unable to load the listing editor', error);
+      body.innerHTML = `<p class="${ui.muted}" role="alert">${escapeHtml(errorMessage(error, t('sell.saveFailed')))}</p>`;
+    }
+  }
+
+  /** The seller's own listings in a modal, each with an Edit button that opens the editor on top. */
+  private openMyListings(currentId: string, refreshPage: () => void) {
+    const { dialog, body } = this.openSheet(t('detail.allYourListings'));
+    // Editing the listing on show refreshes this page, but only once the list closes (a re-render removes the modal).
+    let pageStale = false;
+    dialog.addEventListener('close', () => { if (pageStale) refreshPage(); }, { once: true });
+    body.innerHTML = `<div class="${ui.card}" data-mine-list></div>
+      <div class="${ui.state}" data-mine-more-wrap hidden><button type="button" class="${ui.btn}" data-mine-more>${th('common.loadMore')}</button></div>`;
+    const list = body.querySelector('[data-mine-list]') as HTMLElement;
+    const moreWrap = body.querySelector('[data-mine-more-wrap]') as HTMLElement;
+    const more = body.querySelector('[data-mine-more]') as HTMLButtonElement;
+    let offset = 0;
+    const row = (item: MyListing) => `<div class="${ui.manageRow}">
+        <img src="${escapeHtml(listingImage(item))}" alt=""/>
+        <div class="${ui.manageInfo}">
+          <a class="${ui.manageTitle}" href="${escapeHtml(listingUrl(item))}">${escapeHtml(item.title ?? t('listing.untitled'))}</a>
+          <div class="${ui.row}"><strong>${escapeHtml(formatPrice(item.price, item.currency))}</strong> ${statusPill(item) || `<span class="${ui.pill} ${ui.pillActive}">${th('pill.active')}</span>`}</div>
+          <span class="${ui.muted}">${th('inventory.stockCount', { count: stockQuantity(item) })}</span>
+        </div>
+        <div class="${ui.manageActions}"><button type="button" class="${ui.btn} ${ui.small}" data-mine-edit="${escapeHtml(item._id)}">${icon('edit')}${th('common.edit')}</button></div>
+      </div>`;
+    const load = async () => {
+      more.disabled = true;
+      if (!offset) list.innerHTML = `<div class="${ui.pad} ${ui.stack}" aria-busy="true">${`<div class="${ui.skeleton}" style="height:84px"></div>`.repeat(3)}</div>`;
+      try {
+        const params = new URLSearchParams({ mine: '1', limit: '25', offset: String(offset) });
+        const page = await api<{ listings: MyListing[]; hasMore: boolean; nextOffset: number }>(`/api/listings?${params}`);
+        if (!dialog.open) return;
+        if (!offset) list.innerHTML = page.listings.length ? '' : emptyState(t('selling.emptyTitle'), th('selling.emptyMessage'), 'tag');
+        list.insertAdjacentHTML('beforeend', page.listings.map(row).join(''));
+        offset = page.nextOffset;
+        moreWrap.hidden = !page.hasMore;
+      } catch (error) {
+        if (!offset) list.innerHTML = '';
+        list.insertAdjacentHTML('beforeend', `<p class="${ui.pad} ${ui.muted}" role="alert">${escapeHtml(errorMessage(error, t('error.loadMoreListings')))}</p>`);
+        moreWrap.hidden = false; // Let the seller retry.
+      } finally { more.disabled = false; }
+    };
+    more.addEventListener('click', () => void load());
+    list.addEventListener('click', (event) => {
+      const edit = (event.target as Element | null)?.closest?.<HTMLButtonElement>('[data-mine-edit]');
+      // Reload the list after a save so its status and price stay current.
+      const id = edit?.dataset.mineEdit;
+      if (id) void this.openEditor(id, () => {
+        if (id === currentId) pageStale = true;
+        if (dialog.open) { offset = 0; void load(); }
+      });
+    });
+    void load();
   }
 
   private async loadSellerSummary(sellerId: string | undefined, current: () => boolean) {

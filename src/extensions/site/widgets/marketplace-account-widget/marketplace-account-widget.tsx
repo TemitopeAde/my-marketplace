@@ -7,7 +7,7 @@ import {
   PAGES, type ListingSummary, api, errorMessage, escapeHtml, formatPrice, go, listingImage, listingUrl, promptSignIn,
   openCheckout, pageUrl, queryParam, timeAgo, ApiClientError,
 } from '../../../../lib/site-client';
-import { bindTiles, emptyState, listingTile, statusPill } from '../../../../lib/listing-tile';
+import { bindTiles, emptyState, listingTile, skeletonTiles, statusPill } from '../../../../lib/listing-tile';
 import { icon, type IconName } from '../../../../lib/icons';
 import { InfiniteLoader, supportsInfiniteScroll } from '../../../../lib/infinite-scroll';
 import { clickRate, formatDate, formatNumber, t, th, type MessageKey } from '../../../../lib/i18n';
@@ -73,6 +73,17 @@ function sellingTrend(daily: DailyStat[]): string {
     <div role="img" aria-label="${th('trend.chartLabel', { impressions: t('trend.impressions', { count: impressions }), clicks: t('trend.clicks', { count: clicks }) })}" class="${ui.chart}">${bars}</div>
   </div>`;
 }
+/** Loading placeholder shaped like the tab it stands in for. */
+function tabSkeleton(tab: Tab): string {
+  const bar = (style: string) => `<div class="${ui.skeleton}" style="${style}"></div>`;
+  const rows = (count: number) => `<div class="${ui.card}" aria-hidden="true">${`<div class="${ui.manageRow}">${bar('width:84px;height:84px')}<div class="${ui.manageInfo}">${bar('height:16px;width:60%')}${bar('height:12px;width:35%')}${bar('height:12px;width:45%')}</div></div>`.repeat(count)}</div>`;
+  const body = tab === 'saved' ? `<div class="${ui.grid}">${skeletonTiles(4)}</div>`
+    : tab === 'selling' ? `<div class="${ui.statsRow}" aria-hidden="true">${`<div class="${ui.card} ${ui.stat}">${bar('height:12px;width:55%')}${bar('height:28px;width:35%')}</div>`.repeat(4)}</div>${rows(3)}`
+    : tab === 'notifications' ? `<div class="${ui.card} ${ui.pad} ${ui.stack}" aria-hidden="true">${bar('height:56px').repeat(4)}</div>`
+    : rows(tab === 'cart' ? 2 : 3);
+  return `<div aria-busy="true">${body}</div>`;
+}
+
 type MyListingsPage = { listings: MyListing[]; hasMore: boolean; nextOffset: number };
 
 /** A member's marketplace hub: their listings, and saved items. */
@@ -174,7 +185,7 @@ class MarketplaceAccountWidget extends HTMLElement {
     this.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((button) => button.addEventListener('click', () => {
       this.tab = button.dataset.tab as Tab;
       this.querySelectorAll('[data-tab]').forEach((other) => other.setAttribute('aria-selected', String(other === button)));
-      void this.showTab();
+      void this.showTab(true);
     }));
     this.setCartCount(me.cartCount ?? 0);
     const initial = this.tab;
@@ -182,11 +193,14 @@ class MarketplaceAccountWidget extends HTMLElement {
     if (this.tab === initial && !this.$('[data-panel]')?.hidden) await this.showTab();
   }
 
-  private async showTab() {
+  /** Loads the current tab into the panel; `placeholder` swaps in its skeleton first (on a tab switch). */
+  private async showTab(placeholder = false) {
     this.sellingLoader?.stop();
     this.sellingRequest++;
     const request = ++this.tabRequest;
     this.setStatus('');
+    const panel = this.$('[data-panel]');
+    if (placeholder && panel) panel.innerHTML = tabSkeleton(this.tab);
     try {
       if (this.tab === 'selling') await this.showSelling();
       else if (this.tab === 'notifications') await this.showNotifications(request);
@@ -194,7 +208,6 @@ class MarketplaceAccountWidget extends HTMLElement {
       else if (this.tab === 'orders') await this.showOrders(request);
       else await this.showSaved(request);
     } catch (error) {
-      const panel = this.$('[data-panel]');
       if (!panel || request !== this.tabRequest) return;
       if (error instanceof ApiClientError && error.needsSignIn) {
         panel.innerHTML = `<div class="${ui.card}">${emptyState(t('account.signInTitle'), th('account.signInMessage'), 'user', `<button type="button" class="${ui.btn} ${ui.primary}" data-signin>${th('common.signIn')}</button>`)}</div>`;

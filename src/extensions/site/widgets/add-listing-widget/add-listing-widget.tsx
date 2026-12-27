@@ -103,7 +103,11 @@ const listingArea = (listing?: EditableListing | null) => {
   return parts.join(', ');
 };
 
-/** Create a listing, or edit one with /sell?edit=<listingId>. */
+/**
+ * Create a listing, or edit one with /sell?edit=<listingId>. With the `embedded` attribute (and
+ * `edit-id`), it runs inside a modal: instead of navigating, it fires `listing-editor-cancel` and
+ * `listing-editor-saved` (detail: `{ id }`) for the host to close the modal.
+ */
 class AddListingWidget extends HTMLElement {
   static get observedAttributes() { return [...EDITOR_ATTRIBUTES, ...EDITOR_COPY_ATTRIBUTES]; }
   attributeChangedCallback() { applyWidgetEditorSettings(this); }
@@ -138,6 +142,12 @@ class AddListingWidget extends HTMLElement {
 
   private $(selector: string) { return this.querySelector<HTMLElement>(selector); }
 
+  private get embedded() { return this.hasAttribute('embedded'); }
+
+  private emit(name: 'listing-editor-cancel' | 'listing-editor-saved', detail?: { id: string }) {
+    this.dispatchEvent(new CustomEvent(name, { bubbles: true, detail }));
+  }
+
   private setStatus(message: string, tone: 'error' | 'success' | '' = '') {
     const status = this.$('[data-status]');
     if (status) { status.textContent = message; status.dataset.tone = tone; }
@@ -149,7 +159,7 @@ class AddListingWidget extends HTMLElement {
     this.innerHTML = `<section class="${ui.mpRoot}" data-widget-root><div class="${ui.narrow} ${ui.card} ${ui.padLg} ${ui.stack}" aria-busy="true"><div class="${ui.skeleton}" style="height:28px;width:45%"></div><div class="${ui.skeleton}" style="height:120px"></div><div class="${ui.skeleton}" style="height:42px"></div><div class="${ui.skeleton}" style="height:42px"></div></div></section>`;
     applyWidgetEditorSettings(this);
     const root = this.firstElementChild as HTMLElement;
-    const editId = await queryParam('edit');
+    const editId = this.getAttribute('edit-id') || await queryParam('edit');
     const [categories, me] = await Promise.all([loadCategories(), api<Me>('/api/me').catch((): Me => ({ signedIn: false }))]);
     const countries = await api<LocationCountry[]>('/api/location?type=countries').catch((error) => {
       console.error('Unable to load listing countries', error);
@@ -277,7 +287,10 @@ class AddListingWidget extends HTMLElement {
     void this.bindLocationSelectors(countries, listing);
     void this.setupDescriptionEditor(richTextForEditor(listing?.description));
     this.$('[data-files]')?.addEventListener('change', (event) => this.addFiles(event.currentTarget as HTMLInputElement));
-    this.$('[data-cancel]')?.addEventListener('click', () => go(listing ? listingUrl(listing) : PAGES.browse));
+    this.$('[data-cancel]')?.addEventListener('click', () => {
+      if (this.embedded) this.emit('listing-editor-cancel');
+      else go(listing ? listingUrl(listing) : PAGES.browse);
+    });
     this.$('[data-form]')?.addEventListener('submit', (event) => void this.submit(event));
     this.$('[data-use-location]')?.addEventListener('click', () => void this.useCurrentLocation());
     // Typing a different address discards a GPS fix that no longer matches it.
@@ -788,7 +801,8 @@ class AddListingWidget extends HTMLElement {
         ? await api<{ listing: { _id: string } }>(`/api/listings/${encodeURIComponent(this.editing._id)}`, { method: 'PATCH', body: payload })
         : await api<{ listing: { _id: string } }>('/api/listings', { method: 'POST', body: payload });
       this.setStatus(t(this.editing ? 'sell.changesSaved' : 'sell.published'), 'success');
-      go(listingUrl(result.listing));
+      if (this.embedded) this.emit('listing-editor-saved', { id: result.listing._id });
+      else go(listingUrl(result.listing));
     } catch (error) {
       if (error instanceof ApiClientError && error.needsSignIn) await promptSignIn();
       this.setStatus(errorMessage(error, t('sell.saveFailed')), 'error');

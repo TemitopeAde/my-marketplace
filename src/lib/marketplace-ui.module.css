@@ -222,6 +222,7 @@
   box-shadow: var(--mp-shadow-sm); color: inherit; transition: transform .2s ease, box-shadow .2s ease;
 }
 .tile:hover { transform: translateY(-3px); box-shadow: var(--mp-shadow-lg); }
+.tile:has(.tileLink) { cursor: pointer; }
 .tileLink { display: flex; flex-direction: column; color: inherit !important; text-decoration: none !important; }
 .tileMedia { position: relative; display: block; aspect-ratio: 1; overflow: hidden; background: color-mix(in srgb, var(--mp-border) 60%, var(--mp-page)); }
 .carouselPrev, .carouselNext { position: absolute; z-index: 2; top: 50%; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; transform: translateY(-50%); border: 0; border-radius: 50%; background: rgb(15 23 42 / 65%); color: #fff; font-size: 25px; line-height: 1; cursor: pointer; opacity: 0; visibility: hidden; transition: opacity .16s ease, visibility .16s ease; }
@@ -248,19 +249,22 @@
 .heart:hover { transform: scale(1.08); color: #e11d48; }
 .heart[aria-pressed="true"] { color: #e11d48; }
 .heart[aria-pressed="true"] :global(.mp-icon), [data-save][aria-pressed="true"] :global(.mp-icon) { fill: currentColor; }
-/* Add to cart on a listing card (src/lib/listing-tile.ts): bottom corner, beside the card text. */
+/* Add to cart on a listing card (src/lib/listing-tile.ts): a full-width button under the card text. */
 .tileCart {
-  position: absolute; right: 12px; bottom: 12px; z-index: 2; display: grid; place-items: center; width: 38px; height: 38px; padding: 0;
-  border: 0; border-radius: 50%; background: var(--mp-accent); color: #fff; cursor: pointer;
-  box-shadow: 0 4px 12px -2px color-mix(in srgb, var(--mp-accent) 45%, transparent); transition: transform .15s, background .15s;
+  position: relative; z-index: 2; display: flex; align-items: center; justify-content: center; gap: 8px;
+  width: auto; min-height: 40px; margin: auto 14px 14px; padding: 8px 14px;
+  border: 0; border-radius: var(--mp-radius-sm); background: var(--mp-accent); color: #fff; cursor: pointer;
+  font: inherit; font-size: .92em; font-weight: 700; line-height: 1.2;
+  transition: background .15s, transform .15s;
 }
+.tileCart > [data-cart-label] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tileCart[hidden] { display: none; }
-.tileCart:hover { background: var(--mp-accent-hover); transform: scale(1.08); }
+.tileCart:hover { background: var(--mp-accent-hover); }
+.tileCart:active { transform: translateY(1px); }
 .tileCart:disabled { cursor: progress; transform: none; }
 /* Off until the marketplace takes payments (or while that loads): visible, focusable, with the reason as its tooltip. */
 .tileCart[aria-disabled="true"] { background: color-mix(in srgb, var(--mp-muted) 14%, var(--mp-surface)); color: var(--mp-muted); box-shadow: none; cursor: not-allowed; transform: none; }
 .tileCart[data-in-cart] { background: var(--mp-success-soft); color: var(--mp-success); box-shadow: none; }
-.tile[data-cart] .tileBody { padding-right: 58px; }
 .pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; font-size: .75em; font-weight: 700; letter-spacing: .01em; background: color-mix(in srgb, var(--mp-muted) 12%, var(--mp-surface)); color: var(--mp-text); }
 .pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .8; }
 .tileBadge .pill { box-shadow: 0 2px 6px rgb(15 23 42 / 15%); background: rgb(255 255 255 / 94%); }
@@ -523,6 +527,12 @@ html:has(.cartDrawerBackdrop[open]) { overflow: hidden; }
 /* ── Confirmation dialog (src/lib/confirm-dialog.ts) ─────── */
 .confirmDialog { width: min(440px, calc(100vw - 32px)); max-width: none; padding: 0; margin: auto; border: 1px solid var(--mp-border); border-radius: calc(var(--mp-radius) + 4px); background: var(--mp-surface); color: var(--mp-text); box-shadow: 0 24px 64px -12px rgb(15 23 42 / 35%); min-height: 0; }
 .shareDialog { width: min(360px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 32px); overflow: auto; padding: 16px; margin: auto; border: 1px solid var(--mp-border); border-radius: calc(var(--mp-radius) + 4px); background: var(--mp-surface); color: var(--mp-text); box-shadow: 0 24px 64px -12px rgb(15 23 42 / 35%); }
+.sheetDialog { width: min(760px, calc(100vw - 24px)); max-width: none; max-height: calc(100dvh - 24px); overflow: auto; padding: 0; margin: auto; border: 1px solid var(--mp-border); border-radius: calc(var(--mp-radius) + 4px); background: var(--mp-surface); color: var(--mp-text); box-shadow: 0 24px 64px -12px rgb(15 23 42 / 35%); overscroll-behavior: contain; }
+.sheetDialog::backdrop { background: rgb(15 23 42 / 55%); backdrop-filter: blur(4px); }
+.sheetHead { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--mp-border); background: var(--mp-surface); }
+.sheetHead h2 { margin: 0; font-size: 1.2em; }
+.sheetBody { padding: 16px; }
+.sheetBody > * { max-width: none; }
 .shareDialog::backdrop { background: rgb(15 23 42 / 55%); backdrop-filter: blur(4px); }
 .shareHead { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
 .shareHead h2 { margin: 0; font-size: 1.25em; }
@@ -647,9 +657,7 @@ html:has(.cartDrawerBackdrop[open]) { overflow: hidden; }
 .mpRoot[data-editor-hidden~="payouts"] [data-payouts-card],
 .mpRoot[data-editor-hidden~="saved-searches"] [data-saved-searches] { display: none !important; }
 
-.mpRoot[data-editor-hidden~="card-cart"] .tile[data-cart] .tileBody { padding-right: 14px; }
 .mpRoot[data-editor-hidden~="card-images"] .tile:has(.heart) .tileBody { padding-right: 58px; }
-.mpRoot[data-editor-hidden~="card-images"] .tile:has(.heart):has(.tileCart) { min-height: 104px; }
 .mpRoot[data-editor-hidden~="cover"] .profileBody { margin-top: 0; padding-top: 20px; }
 .mpRoot[data-editor-hidden~="cover"] .profileInfo { padding-top: 0; }
 .mpRoot[data-editor-hidden~="gallery"][data-editor-hidden~="details"]:is([data-editor-hidden~="map"], :not(:has([data-map]))) .detail { grid-template-columns: minmax(0, 1fr); }
