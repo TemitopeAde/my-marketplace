@@ -12,6 +12,7 @@ export default {
     { type: 'TEXT', key: 'label' },
     { type: 'TEXT', key: 'actorId' },
     { type: 'TEXT', key: 'actorName' },
+    { type: 'TEXT', key: 'detail' },
     { type: 'DATETIME', key: 'createdAt' },
   ],
   displayField: 'label',

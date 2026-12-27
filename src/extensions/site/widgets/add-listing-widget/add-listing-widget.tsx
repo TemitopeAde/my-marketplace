@@ -25,6 +25,23 @@ const FIELD_LABELS: Record<string, MessageKey> = {
   options: 'options.title',
 };
 
+/**
+ * The form's steps, in order, with the fields on each (as validation names them). The title can be
+ * changed in the Editor when the step has `editorText`.
+ */
+const STEPS: { title: MessageKey; editorText?: string; fields: string[] }[] = [
+  { title: 'sell.photos', editorText: 'photos-heading', fields: ['images', 'coverImage'] },
+  { title: 'detail.details', editorText: 'details-heading', fields: ['title', 'categoryId', 'subcategoryId', 'condition', 'description'] },
+  { title: 'sell.pricingSection', fields: ['price', 'stockQuantity', 'options'] },
+  { title: 'sell.locationSection', editorText: 'location-heading', fields: ['location', 'city', 'state', 'country', 'deliveryMethod', 'shippingFee'] },
+];
+const LOCATION_STEP = 3;
+/** The step a field is on; fields not listed belong with the details. */
+const stepOf = (field: string) => {
+  const index = STEPS.findIndex((step) => step.fields.includes(field));
+  return index === -1 ? 1 : index;
+};
+
 /** One row of the options editor: a value (e.g. "M") and its stock. */
 const optionRow = (label = '', stock = 1) => `<div class="${ui.row}" data-option-row style="flex-wrap:nowrap">
   <input class="${ui.input}" data-option-label maxlength="${MAX_OPTION_TEXT}" placeholder="${th('options.valuePlaceholder')}" aria-label="${th('options.value')}" value="${escapeHtml(label)}" style="flex:2"/>
@@ -92,6 +109,9 @@ class AddListingWidget extends HTMLElement {
   private resumedOnboarding = false;
   /** Guards against re-rendering in a loop if payouts look ready to Stripe but not to /api/me. */
   private payoutChecks = 0;
+  /** The step on show, and the furthest one reached (a new listing can't skip ahead). */
+  private step = 0;
+  private furthestStep = 0;
 
   connectedCallback() { void this.render(); }
   disconnectedCallback() { this.destroyDescriptionEditor(); }
@@ -154,20 +174,34 @@ class AddListingWidget extends HTMLElement {
     const options = listing ? listingOptions(listing) : null;
     const option = (value: string, label: string, selected?: string) => `<option value="${escapeHtml(value)}" ${value === selected ? 'selected' : ''}>${escapeHtml(label)}</option>`;
     const intro = th(listing ? 'sell.introEdit' : me.marketplace?.requireApproval ? 'sell.introReview' : 'sell.introLive');
-    const section = (title: string, hint: string, body: string) => `<section class="${ui.formSection}"><div class="${ui.formSectionHead}"><h2>${title}</h2><span class="${ui.hint}">${hint}</span></div>${body}</section>`;
+    const total = STEPS.length;
+    const stepTitle = (index: number) => {
+      const { title, editorText } = STEPS[index];
+      return `<span ${editorText ? `data-editor-text="${editorText}"` : ''}>${th(title)}</span>`;
+    };
+    const step = (index: number, hint: string, body: string) => `<section class="${ui.formSection} ${ui.formStep}" data-step="${index}" aria-labelledby="sell-step-${index}" ${index ? 'hidden' : ''}>
+        <div class="${ui.formSectionHead}"><span class="${ui.stepCount}">${th('sell.stepOf', { current: index + 1, total })}</span><h2 id="sell-step-${index}" tabindex="-1">${stepTitle(index)}</h2><span class="${ui.hint}">${hint}</span></div>${body}</section>`;
     root.innerHTML = `<div class="${ui.narrow}">
       <div class="${ui.pageHead}"><div class="${ui.stackSm}"><span class="${ui.eyebrow}">${icon('tag')} ${th(listing ? 'sell.editListing' : 'sell.eyebrow')}</span><h1 class="${ui.title}" ${listing ? '' : 'data-editor-text="heading"'}>${th(listing ? 'sell.editListing' : 'sell.heading')}</h1><p class="${ui.lead}">${intro}</p></div></div>
       <form class="${ui.card}" data-form novalidate>
-        ${section(`<span data-editor-text="photos-heading">${th('sell.photos')}</span>`, th('sell.photosHint', { max: maxListingImages }), `
+        <ol class="${ui.stepper}" aria-label="${th('sell.steps')}">${STEPS.map((_, index) => `<li><button type="button" class="${ui.stepButton}" data-goto="${index}"><span class="${ui.stepName}"><span class="${ui.stepNum}" data-step-num>${index + 1}</span>${stepTitle(index)}</span></button></li>`).join('')}</ol>
+        ${step(0, th('sell.photosHint', { max: maxListingImages }), `
           <label class="${ui.dropzone}">${icon('camera')}<strong><span data-editor-text="add-photos">${th('sell.addPhotos')}</span></strong><span>${th('sell.uploadHint')}</span>
             <input type="file" accept="image/*" multiple data-files aria-label="${th('sell.addPhotos')}"/></label>
           <div class="${ui.previews}" data-previews></div>`)}
-        ${section(`<span data-editor-text="details-heading">${th('detail.details')}</span>`, th('sell.detailsHint'), `
+        ${step(1, th('sell.detailsHint'), `
           <label class="${ui.field}"><span data-editor-text="item-name">${th('sell.itemName')}</span><input class="${ui.input}" name="title" required maxlength="120" placeholder="${th('sell.itemNamePlaceholder')}" value="${escapeHtml(listing?.title ?? '')}"/></label>
-          <div class="${ui.formGrid}">
-            <label class="${ui.field}">${currency ? th('sell.priceWithCurrency', { currency }) : th('sell.price')}<input class="${ui.input}" name="price" required min="0" step="${amountStep(currency)}" type="number" inputmode="decimal" placeholder="${th('sell.pricePlaceholder')}" value="${listing?.price ?? ''}"/></label>
-            <label class="${ui.field}" data-stock-field ${options ? 'hidden' : ''}>${th('sell.stockQuantity')}<input class="${ui.input}" name="stockQuantity" required min="0" max="${MAX_STOCK_QUANTITY}" step="1" type="number" inputmode="numeric" value="${stockQuantity(listing ?? {})}"/><span class="${ui.hint}">${th('sell.stockQuantityHint')}</span></label>
-          </div>
+          <label class="${ui.field}">${th('sell.category')}<select class="${ui.select}" name="categoryId" required data-category-select>${option('', t('sell.chooseCategory'))}${topLevelCategories(categories).map((category) => option(category.slug, category.title, listing?.categoryId)).join('')}</select></label>
+          <label class="${ui.field}" data-subcategory-field hidden>${th('sell.subcategory')}<select class="${ui.select}" name="subcategoryId" data-subcategory-select></select></label>
+          <label class="${ui.field}">${th('sell.condition')}<select class="${ui.select}" name="condition">${CONDITIONS.map((value) => option(value, conditionLabel(value), listing?.condition ?? 'GOOD')).join('')}</select></label>
+          <div class="${ui.field}"><span id="listing-description-label"><span data-editor-text="description-label">${th('sell.description')}</span></span>
+            <div class="${ui.richEditor}" data-description>
+              <textarea>${escapeHtml(richTextForEditor(listing?.description))}</textarea>
+            </div>
+          </div>`)}
+        ${step(2, th('sell.pricingHint'), `
+          <label class="${ui.field}">${currency ? th('sell.priceWithCurrency', { currency }) : th('sell.price')}<input class="${ui.input}" name="price" required min="0" step="${amountStep(currency)}" type="number" inputmode="decimal" placeholder="${th('sell.pricePlaceholder')}" value="${listing?.price ?? ''}"/></label>
+          <label class="${ui.field}" data-stock-field ${options ? 'hidden' : ''}>${th('sell.stockQuantity')}<input class="${ui.input}" name="stockQuantity" required min="0" max="${MAX_STOCK_QUANTITY}" step="1" type="number" inputmode="numeric" value="${stockQuantity(listing ?? {})}"/><span class="${ui.hint}">${th('sell.stockQuantityHint')}</span></label>
           <div class="${ui.field}" data-product-options>
             <label class="${ui.row}" style="gap:8px;font-weight:600"><input type="checkbox" data-options-toggle ${options ? 'checked' : ''}/>${th('options.toggle')}</label>
             <span class="${ui.hint}">${th('options.hint')}</span>
@@ -177,43 +211,39 @@ class AddListingWidget extends HTMLElement {
               <div class="${ui.stackSm}" data-option-rows>${(options?.values ?? [{ label: '', stock: 1 }, { label: '', stock: 1 }]).map((value) => optionRow(value.label, value.stock)).join('')}</div>
               <div><button type="button" class="${ui.btn} ${ui.small}" data-option-add>${icon('plus')}${th('options.addValue')}</button></div>
             </div>
-          </div>
-          <div class="${ui.formGrid}">
-            <label class="${ui.field}">${th('sell.category')}<select class="${ui.select}" name="categoryId" required data-category-select>${option('', t('sell.chooseCategory'))}${topLevelCategories(categories).map((category) => option(category.slug, category.title, listing?.categoryId)).join('')}</select></label>
-            <label class="${ui.field}" data-subcategory-field hidden>${th('sell.subcategory')}<select class="${ui.select}" name="subcategoryId" data-subcategory-select></select></label>
-          </div>
-          <div class="${ui.formGrid}">
-            <label class="${ui.field}">${th('sell.condition')}<select class="${ui.select}" name="condition">${CONDITIONS.map((value) => option(value, conditionLabel(value), listing?.condition ?? 'GOOD')).join('')}</select></label>
-          </div>
-          <div class="${ui.field}"><span id="listing-description-label"><span data-editor-text="description-label">${th('sell.description')}</span></span>
-            <div class="${ui.richEditor}" data-description>
-              <textarea>${escapeHtml(richTextForEditor(listing?.description))}</textarea>
-            </div>
           </div>`)}
-        ${section(`<span data-editor-text="location-heading">${th('sell.locationSection')}</span>`, th('sell.locationHint'), `
-          <div class="${ui.formGrid}">
-            <label class="${ui.field}">${th('sell.area')}<input class="${ui.input}" name="location" maxlength="200" placeholder="${th('sell.areaPlaceholder')}" value="${escapeHtml(listingArea(listing))}"/></label>
-            <label class="${ui.field}">${th('sell.country')}<select class="${ui.select}" name="country" required>${option('', th('sell.countryPlaceholder'), countryCode(listing?.country, countries))}${countries.map(({ iso2, name }) => option(iso2, name, countryCode(listing?.country, countries))).join('')}</select>${typedField('country', 100)}</label>
-            <label class="${ui.field}">${th('sell.state')}<select class="${ui.select}" name="state" required disabled><option value="">${th('sell.statePlaceholder')}</option></select>${typedField('state', 100)}</label>
-            <label class="${ui.field}">${th('sell.city')}<select class="${ui.select}" name="city" required disabled><option value="">${th('sell.cityPlaceholder')}</option></select>${typedField('city', 100, th('sell.cityPlaceholder'))}</label>
-          </div>
+        ${step(3, th('sell.locationHint'), `
+          <label class="${ui.field}">${th('sell.country')}<select class="${ui.select}" name="country" required>${option('', th('sell.countryPlaceholder'), countryCode(listing?.country, countries))}${countries.map(({ iso2, name }) => option(iso2, name, countryCode(listing?.country, countries))).join('')}</select>${typedField('country', 100)}</label>
+          <label class="${ui.field}">${th('sell.state')}<select class="${ui.select}" name="state" required disabled><option value="">${th('sell.statePlaceholder')}</option></select>${typedField('state', 100)}</label>
+          <label class="${ui.field}">${th('sell.city')}<select class="${ui.select}" name="city" required disabled><option value="">${th('sell.cityPlaceholder')}</option></select>${typedField('city', 100, th('sell.cityPlaceholder'))}</label>
+          <label class="${ui.field}">${th('sell.area')}<input class="${ui.input}" name="location" maxlength="200" placeholder="${th('sell.areaPlaceholder')}" value="${escapeHtml(listingArea(listing))}"/></label>
           <div class="${ui.row}"><button type="button" class="${ui.btn} ${ui.small}" data-use-location>${icon('locate')}<span data-editor-text="use-location">${th('sell.useLocation')}</span></button><span class="${ui.hint}" data-location-note>${listing && isValidCoordinates({ latitude: listing.latitude, longitude: listing.longitude }) ? th('sell.onMap') : ''}</span></div>
-          <div class="${ui.formGrid}">
-            <label class="${ui.field}">${th('sell.delivery')}<select class="${ui.select}" name="deliveryMethod" data-delivery-select>${DELIVERY_METHODS.map((value) => option(value, t(`delivery.option.${value}`), listing?.deliveryMethod ?? 'PICKUP')).join('')}</select></label>
-            <label class="${ui.field}" data-shipping-field ${(listing?.deliveryMethod ?? 'PICKUP') === 'PICKUP' ? 'hidden' : ''}>${currency ? th('sell.shippingFeeWithCurrency', { currency }) : th('sell.shippingFee')}<input class="${ui.input}" name="shippingFee" min="0" step="${amountStep(currency)}" type="number" inputmode="decimal" placeholder="0" value="${listing?.shippingFee || ''}"/><span class="${ui.hint}">${th('sell.shippingFeeHint')}</span></label>
-          </div>`)}
+          <label class="${ui.field}">${th('sell.delivery')}<select class="${ui.select}" name="deliveryMethod" data-delivery-select>${DELIVERY_METHODS.map((value) => option(value, t(`delivery.option.${value}`), listing?.deliveryMethod ?? 'PICKUP')).join('')}</select></label>
+          <label class="${ui.field}" data-shipping-field ${(listing?.deliveryMethod ?? 'PICKUP') === 'PICKUP' ? 'hidden' : ''}>${currency ? th('sell.shippingFeeWithCurrency', { currency }) : th('sell.shippingFee')}<input class="${ui.input}" name="shippingFee" min="0" step="${amountStep(currency)}" type="number" inputmode="decimal" placeholder="0" value="${listing?.shippingFee || ''}"/><span class="${ui.hint}">${th('sell.shippingFeeHint')}</span></label>`)}
         <div class="${ui.formFooter}">
           <p class="${ui.status}" data-status role="status" aria-live="polite"></p>
           <div class="${ui.row}" style="margin-inline-start:auto">
             <button type="button" class="${ui.btn} ${ui.ghost}" data-cancel data-editor-text="cancel">${th('common.cancel')}</button>
-            <button type="submit" class="${ui.btn} ${ui.primary} ${ui.large}" ${listing ? 'data-editor-text="save-changes"' : 'data-editor-text="submit"'}>${th(listing ? 'sell.saveChanges' : 'sell.publish')}</button>
+            <button type="button" class="${ui.btn}" data-back hidden>${icon('back')}<span>${th('sell.back')}</span></button>
+            ${listing
+              // Editing: any step can be saved, so Continue is secondary.
+              ? `<button type="button" class="${ui.btn}" data-next><span>${th('sell.next')}</span>${icon('next')}</button>
+                 <button type="submit" class="${ui.btn} ${ui.primary} ${ui.large}" data-editor-text="save-changes">${th('sell.saveChanges')}</button>`
+              : `<button type="submit" class="${ui.btn} ${ui.primary} ${ui.large}" data-next><span>${th('sell.next')}</span>${icon('next')}</button>
+                 <button type="submit" class="${ui.btn} ${ui.primary} ${ui.large}" data-publish data-editor-text="submit" hidden>${th('sell.publish')}</button>`}
           </div>
         </div>
       </form>
     </div>`;
 
     applyWidgetEditorSettings(this);
+    this.step = 0; this.furthestStep = 0;
+    this.showStep(0, false);
     this.renderPreviews();
+    this.$('[data-back]')?.addEventListener('click', () => this.showStep(this.step - 1));
+    // Editing: Continue is a plain button; for a new listing it submits the form, so Enter moves on too.
+    if (listing) this.$('[data-next]')?.addEventListener('click', () => this.goToStep(this.step + 1));
+    this.querySelectorAll<HTMLButtonElement>('[data-goto]').forEach((button) => button.addEventListener('click', () => this.goToStep(Number(button.dataset.goto))));
     const categorySelect = this.$('[data-category-select]') as HTMLSelectElement;
     const renderSubcategories = (selected?: string) => {
       const children = subcategoriesOf(categories, categorySelect.value), field = this.$('[data-subcategory-field]') as HTMLElement;
@@ -547,7 +577,7 @@ class AddListingWidget extends HTMLElement {
   private addFiles(input: HTMLInputElement) {
     const files = Array.from(input.files ?? []);
     input.value = '';
-    const invalid = files.find((file) => !file.type.startsWith('image/') || file.size > maxListingImageSize);
+    const invalid = files.find((file) => !file.type.startsWith('image/') || !file.size || file.size > maxListingImageSize);
     if (invalid) return this.setStatus(t('sell.fileInvalid', { name: invalid.name }), 'error');
     const room = maxListingImages - this.photos.length;
     if (files.length > room) this.setStatus(t('sell.tooManyPhotos', { max: maxListingImages }), 'error');
@@ -605,10 +635,11 @@ class AddListingWidget extends HTMLElement {
     }
     if (button) button.disabled = true;
     try {
-      const newFiles = this.photos.filter((photo) => photo.file).map((photo) => photo.file as File);
+      const photos = this.photos.slice();
+      const newFiles = photos.filter((photo) => photo.file).map((photo) => photo.file as File);
       const uploaded = newFiles.length ? await uploadListingImages(newFiles, (progress) => this.setStatus(t('sell.uploading', { progress }))) : [];
       let next = 0;
-      const images = this.photos.map((photo) => (photo.file ? uploaded[next++] : photo.url));
+      const images = photos.map((photo) => (photo.file ? uploaded[next++] : photo.url));
       const payload = { ...listingInputSchema.parse({ ...details.data, images, coverImage: images[0] }), previousStockQuantity, ...await this.resolveCoordinates(details.data) };
       this.setStatus(t(this.editing ? 'sell.saving' : 'sell.publishing'));
       const result = this.editing

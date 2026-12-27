@@ -393,6 +393,11 @@ const messages = {
   'dash.audit.entity.Marketplace': "السوق",
   'dash.audit.entity.Listing': "إعلان",
   'dash.audit.entity.Settings': "الإعدادات",
+  'dash.audit.entity.Stripe': "Stripe",
+  'dash.audit.stripe.webhookSetupFailed': "تعذّر إعداد webhook الخاص بـ Stripe",
+  'dash.audit.stripe.webhookRejected': "تم رفض استدعاء webhook من Stripe: التوقيع غير مطابق",
+  'dash.audit.stripe.webhookVerifyFailed': "تعذّر التحقق من استدعاء webhook من Stripe",
+  'dash.audit.stripe.webhookEventFailed': "تعذّرت معالجة حدث webhook من Stripe",
 
   // Settings
   'dash.settings.description': "قواعد تنطبق على كل إعلان في السوق.",

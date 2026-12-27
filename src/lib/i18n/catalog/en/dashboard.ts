@@ -438,6 +438,11 @@ const messages = {
   'dash.audit.entity.Marketplace': 'Marketplace',
   'dash.audit.entity.Listing': 'Listing',
   'dash.audit.entity.Settings': 'Settings',
+  'dash.audit.entity.Stripe': 'Stripe',
+  'dash.audit.stripe.webhookSetupFailed': 'Stripe webhook could not be set up',
+  'dash.audit.stripe.webhookRejected': 'Stripe webhook call rejected: signature did not match',
+  'dash.audit.stripe.webhookVerifyFailed': 'Stripe webhook call could not be verified',
+  'dash.audit.stripe.webhookEventFailed': 'Stripe webhook event could not be processed',
 
   // Settings
   'dash.settings.description': 'Rules that apply to every listing on the marketplace.',

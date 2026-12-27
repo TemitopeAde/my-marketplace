@@ -233,7 +233,7 @@ interface WebhookSetup { url: string; connectId: string; connectSecret: string; 
  * only reveals a signing secret when an endpoint is created, so older endpoints for the same URL
  * are replaced. A failure is reported, not thrown: on-demand syncs still keep things current.
  */
-async function setUpWebhook(stripe: Stripe, url: string | null, instanceId: string): Promise<WebhookSetup> {
+async function setUpWebhook(stripe: Stripe, url: string | null, instanceId: string, db: PaymentsDb): Promise<WebhookSetup> {
   const none = { connectId: '', connectSecret: '', paymentsId: '', paymentsSecret: '' };
   if (!url) return { url: '', ...none, error: WEBHOOK_LOCAL_ERROR };
   try {
@@ -247,6 +247,7 @@ async function setUpWebhook(stripe: Stripe, url: string | null, instanceId: stri
     return { url, connectId: connect.id, connectSecret: connect.secret, paymentsId: payments.id, paymentsSecret: payments.secret, error: '' };
   } catch (error) {
     console.error('[stripe] Unable to register the webhooks', error);
+    await auditStripeProblem(db, 'dash.audit.stripe.webhookSetupFailed', url, stripeMessage(error), HOUR_MS);
     return { url, ...none, error: stripeMessage(error) };
   }
 }
@@ -292,7 +293,7 @@ export async function connectPlatform(secretKey: string, webhookUrl: string | nu
 
   const previous = await platformRow(db);
   if (previous) await removeWebhook(previous);
-  const hook = await setUpWebhook(stripe, webhookUrl, instanceId);
+  const hook = await setUpWebhook(stripe, webhookUrl, instanceId, db);
   const fields = {
     encryptedSecretKey: await encryptSecret(secretKey),
     keyLast4: secretKey.slice(-4),
@@ -320,7 +321,7 @@ export async function ensureWebhook(webhookUrl: string | null, instanceId: strin
   console.info('[stripe] Registering the Stripe webhooks at', webhookUrl);
   const platform = await platformFrom(row);
   await removeWebhook(row);
-  const hook = await setUpWebhook(platform.stripe, webhookUrl, instanceId);
+  const hook = await setUpWebhook(platform.stripe, webhookUrl, instanceId, db);
   await db.set(COLLECTIONS.paymentSettings, row._id, await webhookFields(hook));
 }
 
@@ -529,6 +530,35 @@ export async function syncAllSellers(): Promise<number> {
 
 // ---------------------------------------------------------------------------------------------
 // Webhook
+
+const HOUR_MS = 60 * 60 * 1000;
+
+/** The audit log labels for webhook problems: message keys, shown in the dashboard's language. */
+export type StripeAuditLabel =
+  | 'dash.audit.stripe.webhookSetupFailed'
+  | 'dash.audit.stripe.webhookRejected'
+  | 'dash.audit.stripe.webhookVerifyFailed'
+  | 'dash.audit.stripe.webhookEventFailed';
+
+/**
+ * Records a Stripe webhook problem in the dashboard's audit log, attributed to Stripe. Stripe
+ * retries a failed call for days, so a problem is recorded once per label and reference (the event
+ * or the URL), or with `withinMs` once per that period. Never throws: the log is a side channel and
+ * must not change how Stripe's call is answered.
+ */
+export async function auditStripeProblem(db: PaymentsDb, label: StripeAuditLabel, entityId: string, detail: string, withinMs?: number): Promise<void> {
+  try {
+    const filter: Record<string, unknown> = { label, entityId };
+    if (withinMs) filter.createdAt = { $gt: new Date(Date.now() - withinMs) };
+    if ((await db.find(COLLECTIONS.auditLog, filter, 1, true)).length) return;
+    await db.insert(COLLECTIONS.auditLog, {
+      action: label, label, entityType: 'Stripe', entityId: entityId.slice(0, 300),
+      actorName: 'Stripe', detail: detail.slice(0, 500), createdAt: new Date(),
+    });
+  } catch (error) {
+    console.error('[stripe] Unable to record a webhook problem in the audit log', error);
+  }
+}
 
 /**
  * Verifies a Stripe webhook call against the signing secret stored for the site. Returns null when

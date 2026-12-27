@@ -41,7 +41,7 @@ export type AdminReport = Item & {
   reporterId?: string; listingId?: string; listingTitle?: string; reason?: string; description?: string;
   status?: ReportStatus; resolution?: string; moderatorNotes?: string; createdAt?: Date | string; resolvedAt?: Date | string;
 };
-export type AdminAuditEntry = Item & { action?: string; entityType?: string; entityId?: string; label?: string; actorId?: string; actorName?: string; createdAt?: Date | string };
+export type AdminAuditEntry = Item & { action?: string; entityType?: string; entityId?: string; label?: string; actorId?: string; actorName?: string; detail?: string; createdAt?: Date | string };
 export type AdminProfile = Item & { memberId?: string; displayName?: string; photo?: string; bio?: string; city?: string; memberSince?: Date | string; lastActiveAt?: Date | string; suspended?: boolean; suspensionReason?: string; suspendedAt?: Date | string | null };
 export type AdminReview = Item & {
   sellerId?: string; reviewerId?: string; reviewerName?: string; listingId?: string; rating?: number; comment?: string; createdAt?: Date | string;
