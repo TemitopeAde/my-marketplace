@@ -25,3 +25,4 @@ npm-debug.log*
 .idea/
 out
 app-market-media/
+scripts

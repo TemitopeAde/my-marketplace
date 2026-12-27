@@ -66,50 +66,75 @@ export function sellerUpdateText({ kind, listingTitle, reason, amount, search }:
   }
 }
 
-/** Subject, heading and paragraphs of the email that goes with an update. */
-export function sellerEmailText(update: SellerUpdateDetails, translate: Translate): { subject: string; heading: string; paragraphs: string[] } {
+/** Which account tab an email's button opens. */
+export type EmailTab = 'selling' | 'orders' | 'notifications';
+
+export interface SellerEmailText {
+  subject: string; heading: string; paragraphs: string[];
+  /** The reason, feedback or note from the marketplace team, shown apart from the message. */
+  callout?: string;
+  tone: 'success' | 'warning' | 'danger' | 'info';
+  tab: EmailTab;
+}
+
+/** Subject, heading, message and look of the email that goes with an update. */
+export function sellerEmailText(update: SellerUpdateDetails, translate: Translate): SellerEmailText {
   const { kind, listingTitle, reason } = update;
   const title = listingTitle?.trim() || translate('notification.yourListing');
   const details = reason?.trim() ?? '';
   if (isMemberUpdateKind(kind)) {
     const text = sellerUpdateText(update, translate);
-    const tracking = kind === 'ORDER_SHIPPED' && details ? [translate('email.tracking', { tracking: details })] : [];
-    return { subject: text.title, heading: text.title, paragraphs: [text.message, ...tracking, translate('email.update.next')] };
+    const tone = kind === 'ISSUE_DECLINED' || kind === 'ISSUE_OPENED' || kind === 'ISSUE_ESCALATED' ? 'warning'
+      : kind === 'ORDER_RECEIVED' || kind === 'ISSUE_REFUNDED' ? 'success' : 'info';
+    const tab: EmailTab = kind === 'SEARCH_MATCH' || kind === 'PRICE_DROP' ? 'notifications' : 'orders';
+    return {
+      subject: text.title, heading: text.title, paragraphs: [text.message, translate('email.update.next')], tone, tab,
+      callout: kind === 'ORDER_SHIPPED' && details ? translate('email.tracking', { tracking: details }) : undefined,
+    };
   }
   switch (kind) {
     case 'LISTING_APPROVED':
-      return { subject: translate('email.LISTING_APPROVED.subject'), heading: translate('email.LISTING_APPROVED.heading'), paragraphs: [translate('email.LISTING_APPROVED.body', { title })] };
+      return { subject: translate('email.LISTING_APPROVED.subject'), heading: translate('email.LISTING_APPROVED.heading'), paragraphs: [translate('email.LISTING_APPROVED.body', { title })], tone: 'success', tab: 'selling' };
     case 'LISTING_REJECTED':
       return {
         subject: translate('email.LISTING_REJECTED.subject'),
         heading: translate('email.LISTING_REJECTED.heading'),
-        paragraphs: [translate('email.LISTING_REJECTED.body', { title }), details ? translate('email.reason', { reason: details }) : translate('email.LISTING_REJECTED.next')],
+        paragraphs: [translate('email.LISTING_REJECTED.body', { title }), translate('email.LISTING_REJECTED.next')],
+        callout: details ? translate('email.reason', { reason: details }) : undefined,
+        tone: 'warning', tab: 'selling',
       };
     case 'SELLER_SUSPENDED':
       return {
         subject: translate('email.SELLER_SUSPENDED.subject'),
         heading: translate('email.SELLER_SUSPENDED.heading'),
-        paragraphs: [translate('email.SELLER_SUSPENDED.body'), details ? translate('email.reason', { reason: details }) : translate('email.SELLER_SUSPENDED.contact')],
+        paragraphs: [translate('email.SELLER_SUSPENDED.body'), translate('email.SELLER_SUSPENDED.contact')],
+        callout: details ? translate('email.reason', { reason: details }) : undefined,
+        tone: 'danger', tab: 'selling',
       };
     case 'SELLER_REINSTATED':
-      return { subject: translate('email.SELLER_REINSTATED.subject'), heading: translate('email.SELLER_REINSTATED.heading'), paragraphs: [translate('email.SELLER_REINSTATED.body')] };
+      return { subject: translate('email.SELLER_REINSTATED.subject'), heading: translate('email.SELLER_REINSTATED.heading'), paragraphs: [translate('email.SELLER_REINSTATED.body')], tone: 'success', tab: 'selling' };
     case 'VENDOR_APPROVED':
       return {
         subject: translate('email.VENDOR_APPROVED.subject'),
         heading: translate('email.VENDOR_APPROVED.heading'),
-        paragraphs: [translate('email.VENDOR_APPROVED.body'), ...(details ? [translate('email.VENDOR_APPROVED.note', { note: details })] : [])],
+        paragraphs: [translate('email.VENDOR_APPROVED.body')],
+        callout: details ? translate('email.VENDOR_APPROVED.note', { note: details }) : undefined,
+        tone: 'success', tab: 'selling',
       };
     case 'ITEM_SOLD':
       return {
         subject: translate('email.ITEM_SOLD.subject', { title }),
         heading: translate('email.ITEM_SOLD.heading'),
         paragraphs: [translate('email.ITEM_SOLD.body', { title }), translate('email.ITEM_SOLD.next')],
+        tone: 'success', tab: 'orders',
       };
     case 'VENDOR_REJECTED':
       return {
         subject: translate('email.VENDOR_REJECTED.subject'),
         heading: translate('email.VENDOR_REJECTED.heading'),
-        paragraphs: [details ? translate('email.VENDOR_REJECTED.feedback', { feedback: details }) : translate('email.VENDOR_REJECTED.body'), translate('email.VENDOR_REJECTED.next')],
+        paragraphs: [translate('email.VENDOR_REJECTED.body'), translate('email.VENDOR_REJECTED.next')],
+        callout: details ? translate('email.VENDOR_REJECTED.feedback', { feedback: details }) : undefined,
+        tone: 'warning', tab: 'selling',
       };
   }
 }

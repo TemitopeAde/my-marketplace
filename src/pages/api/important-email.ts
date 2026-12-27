@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 import { auth } from '@wix/essentials';
 import { emailTransmissions } from '@wix/email-transmissions';
 import { members } from '@wix/members';
+import { appInstances } from '@wix/app-management';
 import { IMPORTANT_EMAIL_KINDS, type ImportantEmailInput, type ImportantEmailKind } from '../../lib/important-email';
 import { HttpError, cleanText, handleError, json, readJson, apiError, serverTranslator } from '../../lib/server';
 import { emailSeller } from '../../lib/seller-email-server';
@@ -10,6 +11,8 @@ import { emailSeller } from '../../lib/seller-email-server';
 const elevatedSendEmail = auth.elevate(emailTransmissions.sendEmailTransmission);
 // Read Members (SCOPE.DC-MEMBERS.READ-MEMBERS): resolves the seller's contact, which holds their email.
 const elevatedGetMember = auth.elevate(members.getMember);
+// The site's name and URL for the email's header and button.
+const elevatedGetAppInstance = auth.elevate(appInstances.getAppInstance);
 
 /** Emails a seller about an important change to their listing or account, in the marketplace language. Dashboard (Wix user) callers only. */
 export const POST: APIRoute = async ({ request }) => {
@@ -24,7 +27,7 @@ export const POST: APIRoute = async ({ request }) => {
     const memberId = cleanText(body.memberId, 100);
     if (!memberId) return apiError(400, 'api.memberRequired');
 
-    const result = await emailSeller({ getMember: elevatedGetMember, sendEmail: elevatedSendEmail }, await serverTranslator(), memberId,
+    const result = await emailSeller({ getMember: elevatedGetMember, sendEmail: elevatedSendEmail, getAppInstance: elevatedGetAppInstance }, await serverTranslator(), memberId,
       { kind: kind as ImportantEmailKind, listingTitle: cleanText(body.listingTitle, 200), reason: cleanText(body.reason, 500) });
     return json(result);
   } catch (error) { return handleError(error); }

@@ -205,6 +205,7 @@ async function emailOwnerAboutEscalation(order: DataItem, issue: OrderIssue, ite
   const { t } = await serverTranslator();
   await emailSiteOwner({
     kind: 'ISSUE_ESCALATED',
+    tone: 'warning',
     subject: t('ownerEmail.escalatedSubject', { number: String(order.number ?? '') }),
     heading: t('ownerEmail.escalatedHeading'),
     rows: [

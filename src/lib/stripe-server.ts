@@ -59,21 +59,27 @@ export interface AppOps {
   db: PaymentsDb;
   getMember: typeof members.getMember;
   sendEmail: typeof emailTransmissions.sendEmailTransmission;
+  /** The site's name and URL, for emails' header and button. */
+  getAppInstance?: typeof appInstances.getAppInstance;
 }
 
 /** As the app on the site of the current request. */
-export const contextOps: AppOps = { db: contextDb, getMember: auth.elevate(members.getMember), sendEmail: auth.elevate(emailTransmissions.sendEmailTransmission) };
+export const contextOps: AppOps = {
+  db: contextDb, getMember: auth.elevate(members.getMember), sendEmail: auth.elevate(emailTransmissions.sendEmailTransmission),
+  getAppInstance: elevatedGetAppInstance,
+};
 
 /** As the app on one installed site, by its app instance ID (for calls that carry no Wix token). */
 export function instanceOps(instanceId: string): AppOps {
   const client = createClient({
     auth: AppStrategy({ appId: WIX_CLIENT_ID, appSecret: WIX_CLIENT_SECRET, instanceId }),
-    modules: { items, members, emailTransmissions },
+    modules: { items, members, emailTransmissions, appInstances },
   });
   return {
     db: paymentsDb(client.items as unknown as ItemsApi),
     getMember: client.members.getMember as unknown as typeof members.getMember,
     sendEmail: client.emailTransmissions.sendEmailTransmission as unknown as typeof emailTransmissions.sendEmailTransmission,
+    getAppInstance: client.appInstances.getAppInstance as unknown as typeof appInstances.getAppInstance,
   };
 }
 
