@@ -498,6 +498,7 @@ const messages = {
   'import.done': { one: "{count} anúncio importado", many: "{count} de anúncios importados", other: "{count} anúncios importados" },
   'import.failed': { one: "{count} linha não pôde ser importada:", many: "{count} de linhas não puderam ser importadas:", other: "{count} linhas não puderam ser importadas:" },
   'import.missingColumns': "O arquivo precisa ter pelo menos as colunas title, price e category.",
+  'import.tooManyRows': "Só é possível importar {max} anúncios por vez. Coloque este em outro arquivo.",
   'import.badValue': "A coluna {column} tem um valor não permitido.",
   'import.unknownCategory': "Não existe nenhuma categoria chamada “{category}”.",
   'import.imageLinks': "Os links das imagens precisam começar com https://.",

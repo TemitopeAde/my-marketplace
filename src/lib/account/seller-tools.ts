@@ -4,10 +4,10 @@
  */
 import ui from '../marketplace-ui.module.css';
 import { confirmDialog } from '../confirm-dialog';
-import { api, errorMessage, escapeHtml, loadCategories } from '../site-client';
+import { ApiClientError, api, errorMessage, escapeHtml, loadCategories } from '../site-client';
 import { icon, type IconName } from '../icons';
-import { formatDate, formatNumber, t, th, type MessageKey } from '../i18n';
-import { MAX_IMPORT_ROWS, parseCsv, rowsToListings, templateCsv } from './csv-import';
+import { formatDate, formatNumber, getLocale, t, th, type MessageKey } from '../i18n';
+import { MAX_IMPORT_ROWS, csvDelimiter, decodeCsv, parseCsv, rowsToListings, templateCsv, type ImportRow } from './csv-import';
 
 type Status = (message: string, tone?: 'error' | 'success') => void;
 interface DiscountCodeView { _id: string; code: string; percentOff: number; maxUses: number; uses: number; active: boolean; expiresAt: string | null }
@@ -144,43 +144,64 @@ function showImport(body: HTMLElement, setStatus: Status, onImported: () => void
     </div>
     <div class="${ui.row}">
       <button type="button" class="${ui.btn} ${ui.small}" data-import-template>${icon('receipt')}${th('import.template')}</button>
-      <label class="${ui.btn} ${ui.small} ${ui.primary}" style="cursor:pointer">${icon('upload')}${th('import.choose')}<input type="file" accept=".csv,text/csv" data-import-file hidden/></label>
+      <button type="button" class="${ui.btn} ${ui.small} ${ui.primary}" data-import-choose>${icon('upload')}${th('import.choose')}</button>
+      <input type="file" accept=".csv,text/csv" data-import-file hidden/>
     </div>
     <div class="${ui.stackSm}" data-import-result aria-live="polite"></div>`;
-  body.querySelector('[data-import-template]')?.addEventListener('click', () => {
-    const url = URL.createObjectURL(new Blob([templateCsv()], { type: 'text/csv;charset=utf-8' }));
+  body.querySelector('[data-import-template]')?.addEventListener('click', async () => {
+    const url = URL.createObjectURL(new Blob([templateCsv(await loadCategories().catch(() => []))], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a');
     link.href = url; link.download = 'listings-template.csv';
     document.body.append(link); link.click(); link.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
-  const input = body.querySelector<HTMLInputElement>('[data-import-file]'), result = body.querySelector<HTMLElement>('[data-import-result]') as HTMLElement;
-  input?.addEventListener('change', async () => {
-    const file = input.files?.[0];
-    input.value = '';
-    if (!file) return;
-    const rows = rowsToListings(parseCsv(await file.text()), await loadCategories().catch(() => []));
-    const valid = rows.filter((row) => row.input), invalid = rows.filter((row) => !row.input);
-    const problems = (list: typeof rows) => list.map((row) => `<li>${th('import.rowError', { line: row.line, title: row.title || '—', error: row.error })}</li>`).join('');
+  const input = body.querySelector<HTMLInputElement>('[data-import-file]') as HTMLInputElement, choose = body.querySelector<HTMLButtonElement>('[data-import-choose]') as HTMLButtonElement;
+  const result = body.querySelector<HTMLElement>('[data-import-result]') as HTMLElement;
+  const problems = (list: ImportRow[]) => `<ul class="${ui.muted}" style="margin:0;padding-inline-start:20px">${list.map((row) => `<li>${th('import.rowError', { line: row.line, title: row.title || '—', error: row.error })}</li>`).join('')}</ul>`;
+
+  const importFile = async (file: File) => {
+    result.innerHTML = '';
+    const text = decodeCsv(await file.arrayBuffer(), getLocale());
+    const rows = rowsToListings(parseCsv(text), await loadCategories().catch(() => []), csvDelimiter(text) === ';');
+    const valid = rows.filter((row) => row.input), failed = rows.filter((row) => !row.input);
     if (!valid.length) {
-      result.innerHTML = `<strong style="color:var(--mp-danger)">${th('import.nothing')}</strong><ul class="${ui.muted}" style="margin:0;padding-inline-start:20px">${problems(invalid)}</ul>`;
+      result.innerHTML = `<strong style="color:var(--mp-danger)">${th('import.nothing')}</strong>${problems(failed)}`;
       return;
     }
     const confirmed = await confirmDialog(body.closest('[data-widget-root]') ?? body, {
-      title: t('import.confirmTitle'), message: t('import.confirmMessage', { count: valid.length, skipped: invalid.length }), confirmLabel: t('import.start', { count: valid.length }),
+      title: t('import.confirmTitle'), message: t('import.confirmMessage', { count: valid.length, skipped: failed.length }), confirmLabel: t('import.start', { count: valid.length }),
     });
     if (!confirmed) return;
-    const failed = [...invalid];
     let created = 0;
     for (const [index, row] of valid.entries()) {
       result.innerHTML = `<span>${th('import.progress', { done: index, total: valid.length })}</span>`;
       try { await api('/api/listings', { method: 'POST', body: row.input }); created++; }
-      catch (error) { failed.push({ ...row, error: errorMessage(error) }); }
+      catch (error) {
+        const message = errorMessage(error);
+        failed.push({ ...row, error: message });
+        // Signed out, not allowed to sell, or the plan is full: the remaining rows would fail the same way.
+        if (error instanceof ApiClientError && [401, 403, 409].includes(error.status)) {
+          failed.push(...valid.slice(index + 1).map((rest) => ({ ...rest, error: message })));
+          break;
+        }
+      }
     }
     failed.sort((a, b) => a.line - b.line);
-    result.innerHTML = `<strong>${th('import.done', { count: created })}</strong>${failed.length ? `<span style="color:var(--mp-danger)">${th('import.failed', { count: failed.length })}</span><ul class="${ui.muted}" style="margin:0;padding-inline-start:20px">${problems(failed)}</ul>` : ''}`;
+    result.innerHTML = `<strong>${th('import.done', { count: created })}</strong>${failed.length ? `<span style="color:var(--mp-danger)">${th('import.failed', { count: failed.length })}</span>${problems(failed)}` : ''}`;
     setStatus(t('import.done', { count: created }), created ? 'success' : 'error');
     if (created) onImported();
+  };
+
+  choose.addEventListener('click', () => input.click());
+  input.addEventListener('change', async () => {
+    const file = input.files?.[0];
+    input.value = '';
+    // One import at a time: a second one alongside would create listings twice.
+    if (!file || choose.disabled) return;
+    choose.disabled = true;
+    try { await importFile(file); }
+    catch (error) { result.innerHTML = `<span style="color:var(--mp-danger)">${escapeHtml(errorMessage(error))}</span>`; }
+    finally { choose.disabled = false; }
   });
 }
 

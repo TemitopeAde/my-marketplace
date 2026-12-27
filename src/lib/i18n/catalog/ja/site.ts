@@ -498,6 +498,7 @@ const messages = {
   'import.done': { other: "{count} 件を登録しました" },
   'import.failed': { other: "{count} 行を登録できませんでした：" },
   'import.missingColumns': "ファイルには少なくとも title、price、category の列が必要です。",
+  'import.tooManyRows': "一度に登録できるのは {max} 件までです。この商品は別のファイルに入れてください。",
   'import.badValue': "{column} 列に使用できない値があります。",
   'import.unknownCategory': "「{category}」というカテゴリはありません。",
   'import.imageLinks': "画像リンクは https:// で始めてください。",

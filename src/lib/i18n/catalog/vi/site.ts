@@ -498,6 +498,7 @@ const messages = {
   'import.done': { other: "Đã nhập {count} tin đăng" },
   'import.failed': { other: "Không nhập được {count} dòng:" },
   'import.missingColumns': "Tệp cần có ít nhất các cột title, price và category.",
+  'import.tooManyRows': "Mỗi lần chỉ nhập được tối đa {max} tin đăng. Hãy đặt tin này vào tệp khác.",
   'import.badValue': "Cột {column} có giá trị không hợp lệ.",
   'import.unknownCategory': "Không có danh mục nào tên “{category}”.",
   'import.imageLinks': "Liên kết ảnh phải bắt đầu bằng https://.",

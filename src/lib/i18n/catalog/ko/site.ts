@@ -498,6 +498,7 @@ const messages = {
   'import.done': { other: "상품 {count}개를 등록했습니다" },
   'import.failed': { other: "{count}개 행을 등록하지 못했습니다:" },
   'import.missingColumns': "파일에 최소한 title, price, category 열이 있어야 합니다.",
+  'import.tooManyRows': "한 번에 최대 {max}개까지 등록할 수 있습니다. 이 상품은 다른 파일에 넣어 주세요.",
   'import.badValue': "{column} 열에 허용되지 않는 값이 있습니다.",
   'import.unknownCategory': "'{category}'라는 카테고리가 없습니다.",
   'import.imageLinks': "이미지 링크는 https://로 시작해야 합니다.",

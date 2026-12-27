@@ -995,6 +995,7 @@ const messages: SiteCatalog = {
   'import.done': { zero: "لم يُستورد أي إعلان", one: "تم استيراد إعلان واحد", two: "تم استيراد إعلانين", few: "تم استيراد {count} إعلانات", many: "تم استيراد {count} إعلانًا", other: "تم استيراد {count} إعلان" },
   'import.failed': { zero: "تعذر استيراد {count} صف:", one: "تعذر استيراد صف واحد:", two: "تعذر استيراد صفين:", few: "تعذر استيراد {count} صفوف:", many: "تعذر استيراد {count} صفًا:", other: "تعذر استيراد {count} صف:" },
   'import.missingColumns': "يجب أن يحتوي الملف على الأعمدة title وprice وcategory على الأقل.",
+  'import.tooManyRows': "يمكن استيراد {max} إعلان كحد أقصى في المرة الواحدة. ضع هذا الإعلان في ملف آخر.",
   'import.badValue': "يحتوي العمود {column} على قيمة غير مسموح بها.",
   'import.unknownCategory': "لا توجد فئة باسم «{category}».",
   'import.imageLinks': "يجب أن تبدأ روابط الصور بـ https://.",

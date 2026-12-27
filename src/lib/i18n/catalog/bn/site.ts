@@ -498,6 +498,7 @@ const messages = {
   'import.done': { one: "{count}টি লিস্টিং ইমপোর্ট হয়েছে", other: "{count}টি লিস্টিং ইমপোর্ট হয়েছে" },
   'import.failed': { one: "{count}টি সারি ইমপোর্ট করা যায়নি:", other: "{count}টি সারি ইমপোর্ট করা যায়নি:" },
   'import.missingColumns': "ফাইলে অন্তত title, price ও category কলাম থাকতে হবে।",
+  'import.tooManyRows': "একবারে সর্বোচ্চ {max}টি লিস্টিং ইমপোর্ট করা যায়। এটি অন্য ফাইলে রাখুন।",
   'import.badValue': "{column} কলামে অনুমোদিত নয় এমন মান আছে।",
   'import.unknownCategory': "“{category}” নামে কোনো ক্যাটাগরি নেই।",
   'import.imageLinks': "ছবির লিংক https:// দিয়ে শুরু হতে হবে।",

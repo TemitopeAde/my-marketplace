@@ -497,6 +497,7 @@ const messages = {
   'import.done': { one: "{count} பட்டியல் இறக்குமதியானது", other: "{count} பட்டியல்கள் இறக்குமதியாயின" },
   'import.failed': { one: "{count} வரிசையை இறக்குமதி செய்ய முடியவில்லை:", other: "{count} வரிசைகளை இறக்குமதி செய்ய முடியவில்லை:" },
   'import.missingColumns': "கோப்பில் குறைந்தது title, price, category நெடுவரிசைகள் இருக்க வேண்டும்.",
+  'import.tooManyRows': "ஒரே நேரத்தில் அதிகபட்சம் {max} பட்டியல்களை மட்டுமே இறக்குமதி செய்ய முடியும். இதை வேறு கோப்பில் வைக்கவும்.",
   'import.badValue': "{column} நெடுவரிசையில் அனுமதிக்கப்படாத மதிப்பு உள்ளது.",
   'import.unknownCategory': "“{category}” என்ற பெயரில் வகை எதுவும் இல்லை.",
   'import.imageLinks': "பட இணைப்புகள் https:// என்று தொடங்க வேண்டும்.",

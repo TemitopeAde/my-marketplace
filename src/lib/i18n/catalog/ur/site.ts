@@ -938,6 +938,7 @@ const messages: SiteCatalog = {
   'import.done': { one: "{count} اشتہار درآمد ہو گیا", other: "{count} اشتہارات درآمد ہو گئے" },
   'import.failed': { one: "{count} قطار درآمد نہیں ہو سکی:", other: "{count} قطاریں درآمد نہیں ہو سکیں:" },
   'import.missingColumns': "فائل میں کم از کم title، price اور category کالم ہونے چاہئیں۔",
+  'import.tooManyRows': "ایک وقت میں زیادہ سے زیادہ {max} اشتہار درآمد ہو سکتے ہیں۔ اسے کسی دوسری فائل میں رکھیں۔",
   'import.badValue': "کالم {column} میں ایسی قدر ہے جس کی اجازت نہیں۔",
   'import.unknownCategory': "“{category}” نام کی کوئی کیٹیگری نہیں ہے۔",
   'import.imageLinks': "تصویر کے لنکس https:// سے شروع ہونے چاہئیں۔",

@@ -498,6 +498,7 @@ const messages = {
   'import.done': { one: "{count} లిస్టింగ్ ఇంపోర్ట్ అయింది", other: "{count} లిస్టింగ్‌లు ఇంపోర్ట్ అయ్యాయి" },
   'import.failed': { one: "{count} వరుసను ఇంపోర్ట్ చేయలేకపోయాం:", other: "{count} వరుసలను ఇంపోర్ట్ చేయలేకపోయాం:" },
   'import.missingColumns': "ఫైల్‌లో కనీసం title, price, category కాలమ్‌లు ఉండాలి.",
+  'import.tooManyRows': "ఒకేసారి గరిష్ఠంగా {max} లిస్టింగ్‌లను మాత్రమే ఇంపోర్ట్ చేయవచ్చు. దీన్ని మరో ఫైల్‌లో ఉంచండి.",
   'import.badValue': "{column} కాలమ్‌లో అనుమతించని విలువ ఉంది.",
   'import.unknownCategory': "“{category}” అనే వర్గం ఏదీ లేదు.",
   'import.imageLinks': "చిత్ర లింక్‌లు https://తో ప్రారంభం కావాలి.",

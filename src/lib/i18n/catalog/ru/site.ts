@@ -979,6 +979,7 @@ const messages: SiteCatalog = {
   'import.done': { one: "Импортировано {count} объявление", few: "Импортировано {count} объявления", many: "Импортировано {count} объявлений", other: "Импортировано {count} объявления" },
   'import.failed': { one: "Не удалось импортировать {count} строку:", few: "Не удалось импортировать {count} строки:", many: "Не удалось импортировать {count} строк:", other: "Не удалось импортировать {count} строки:" },
   'import.missingColumns': "В файле должны быть как минимум столбцы title, price и category.",
+  'import.tooManyRows': "За один раз можно импортировать не более {max} объявлений. Поместите это в другой файл.",
   'import.badValue': "В столбце {column} недопустимое значение.",
   'import.unknownCategory': "Категории «{category}» не существует.",
   'import.imageLinks': "Ссылки на изображения должны начинаться с https://.",

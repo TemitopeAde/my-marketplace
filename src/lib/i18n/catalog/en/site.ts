@@ -1074,6 +1074,7 @@ const messages = {
   'import.done': { one: "{count} listing imported", other: "{count} listings imported" },
   'import.failed': { one: "{count} row couldn’t be imported:", other: "{count} rows couldn’t be imported:" },
   'import.missingColumns': "The file needs at least the title, price and category columns.",
+  'import.tooManyRows': "Only {max} listings can be imported at a time. Put this one in another file.",
   'import.badValue': "The {column} column has a value that isn’t allowed.",
   'import.unknownCategory': "No category is called “{category}”.",
   'import.imageLinks': "Image links must start with https://.",

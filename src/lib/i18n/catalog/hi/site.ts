@@ -498,6 +498,7 @@ const messages = {
   'import.done': { one: "{count} लिस्टिंग इंपोर्ट हुई", other: "{count} लिस्टिंग इंपोर्ट हुईं" },
   'import.failed': { one: "{count} पंक्ति इंपोर्ट नहीं हो सकी:", other: "{count} पंक्तियां इंपोर्ट नहीं हो सकीं:" },
   'import.missingColumns': "फ़ाइल में कम से कम title, price और category कॉलम होने चाहिए।",
+  'import.tooManyRows': "एक बार में अधिकतम {max} लिस्टिंग इंपोर्ट की जा सकती हैं। इसे दूसरी फ़ाइल में रखें।",
   'import.badValue': "{column} कॉलम में ऐसा मान है जिसकी अनुमति नहीं है।",
   'import.unknownCategory': "“{category}” नाम की कोई श्रेणी नहीं है।",
   'import.imageLinks': "तस्वीर के लिंक https:// से शुरू होने चाहिए।",

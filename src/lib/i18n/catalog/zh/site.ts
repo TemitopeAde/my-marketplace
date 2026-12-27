@@ -498,6 +498,7 @@ const messages = {
   'import.done': { other: "已导入 {count} 个商品" },
   'import.failed': { other: "{count} 行无法导入：" },
   'import.missingColumns': "文件至少需要 title、price 和 category 列。",
+  'import.tooManyRows': "一次最多可导入 {max} 件商品。请将此商品放入另一个文件。",
   'import.badValue': "{column} 列中有不允许的值。",
   'import.unknownCategory': "没有名为“{category}”的分类。",
   'import.imageLinks': "图片链接必须以 https:// 开头。",

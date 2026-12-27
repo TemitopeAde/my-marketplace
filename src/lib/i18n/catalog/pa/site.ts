@@ -498,6 +498,7 @@ const messages = {
   'import.done': { one: "{count} ਲਿਸਟਿੰਗ ਇੰਪੋਰਟ ਹੋਈ", other: "{count} ਲਿਸਟਿੰਗਾਂ ਇੰਪੋਰਟ ਹੋਈਆਂ" },
   'import.failed': { one: "{count} ਕਤਾਰ ਇੰਪੋਰਟ ਨਹੀਂ ਹੋ ਸਕੀ:", other: "{count} ਕਤਾਰਾਂ ਇੰਪੋਰਟ ਨਹੀਂ ਹੋ ਸਕੀਆਂ:" },
   'import.missingColumns': "ਫ਼ਾਈਲ ਵਿੱਚ ਘੱਟੋ-ਘੱਟ title, price ਅਤੇ category ਕਾਲਮ ਹੋਣੇ ਚਾਹੀਦੇ ਹਨ।",
+  'import.tooManyRows': "ਇੱਕ ਵਾਰ ਵਿੱਚ ਵੱਧ ਤੋਂ ਵੱਧ {max} ਲਿਸਟਿੰਗਾਂ ਇੰਪੋਰਟ ਹੋ ਸਕਦੀਆਂ ਹਨ। ਇਸਨੂੰ ਕਿਸੇ ਹੋਰ ਫ਼ਾਈਲ ਵਿੱਚ ਰੱਖੋ।",
   'import.badValue': "{column} ਕਾਲਮ ਵਿੱਚ ਅਜਿਹਾ ਮੁੱਲ ਹੈ ਜਿਸਦੀ ਇਜਾਜ਼ਤ ਨਹੀਂ।",
   'import.unknownCategory': "“{category}” ਨਾਮ ਦੀ ਕੋਈ ਸ਼੍ਰੇਣੀ ਨਹੀਂ ਹੈ।",
   'import.imageLinks': "ਤਸਵੀਰ ਦੇ ਲਿੰਕ https:// ਨਾਲ ਸ਼ੁਰੂ ਹੋਣੇ ਚਾਹੀਦੇ ਹਨ।",

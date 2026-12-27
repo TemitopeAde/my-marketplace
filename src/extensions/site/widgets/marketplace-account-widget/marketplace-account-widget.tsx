@@ -216,7 +216,8 @@ class MarketplaceAccountWidget extends HTMLElement {
     }
   }
 
-  private async showSelling() {
+  /** `keepTools` leaves the seller tools as they are, e.g. open on the report of the import that just ran. */
+  private async showSelling(keepTools = false) {
     const request = ++this.sellingRequest;
     this.sellingOffset = 0;
     // Back from paying for a promotion: settle it now rather than wait for Stripe's webhook.
@@ -234,6 +235,7 @@ class MarketplaceAccountWidget extends HTMLElement {
     const panel = this.$('[data-panel]');
     if (!panel || request !== this.sellingRequest) return;
     const tools = this.me.seller?.approved ? sellerToolsHtml({ discounts: Boolean(this.me.marketplace?.checkout) }) : '';
+    const openTools = keepTools ? panel.querySelector('[data-seller-tools]') : null;
     panel.innerHTML = `${this.payoutsCard()}
       ${tools}
       <div class="${ui.statsRow}" data-selling-stats>${sellingStatCards(statsData?.stats ?? null)}</div>
@@ -244,7 +246,11 @@ class MarketplaceAccountWidget extends HTMLElement {
     this.$('[data-first-listing]')?.addEventListener('click', () => go(PAGES.sell));
     this.$('[data-payouts-setup]')?.addEventListener('click', () => go(`${PAGES.sell}?payouts=1`));
     this.$('[data-stripe-dashboard]')?.addEventListener('click', () => openStripeDashboard().catch((error) => this.setStatus(errorMessage(error), 'error')));
-    bindSellerTools(panel, (message, tone) => this.setStatus(message, tone), () => void this.showSelling());
+    if (openTools) panel.querySelector('[data-seller-tools]')?.replaceWith(openTools);
+    else bindSellerTools(panel, (message, tone) => this.setStatus(message, tone), () => {
+      // The seller may have moved to another tab during a long import.
+      if (this.tab === 'selling') this.showSelling(true).catch((error) => this.setStatus(errorMessage(error), 'error'));
+    });
     if (!first.listings.length) return;
     this.appendMyListings(first);
     this.sellingLoader?.stop();

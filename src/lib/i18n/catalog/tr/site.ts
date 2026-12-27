@@ -939,6 +939,7 @@ const messages: SiteCatalog = {
   'import.done': { one: "{count} ilan içe aktarıldı", other: "{count} ilan içe aktarıldı" },
   'import.failed': { one: "{count} satır içe aktarılamadı:", other: "{count} satır içe aktarılamadı:" },
   'import.missingColumns': "Dosyada en az title, price ve category sütunları olmalı.",
+  'import.tooManyRows': "Tek seferde en fazla {max} ilan içe aktarılabilir. Bunu başka bir dosyaya koyun.",
   'import.badValue': "{column} sütununda izin verilmeyen bir değer var.",
   'import.unknownCategory': "“{category}” adında bir kategori yok.",
   'import.imageLinks': "Görsel bağlantıları https:// ile başlamalı.",

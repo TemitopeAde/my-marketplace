@@ -898,6 +898,7 @@ const messages = {
   'import.done': { other: "{count} iklan wis diimpor" },
   'import.failed': { other: "{count} baris ora bisa diimpor:" },
   'import.missingColumns': "Berkas iki paling ora kudu duwe kolom title, price lan category.",
+  'import.tooManyRows': "Mung {max} iklan sing bisa diimpor sepisan. Lebokna iklan iki ing berkas liya.",
   'import.badValue': "Kolom {column} isine nilai sing ora diidinake.",
   'import.unknownCategory': "Ora ana kategori sing jenenge “{category}”.",
   'import.imageLinks': "Link gambar kudu diwiwiti karo https://.",

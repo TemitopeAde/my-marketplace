@@ -939,6 +939,7 @@ const messages: SiteCatalog = {
   'import.done': { one: "{count} annonce importée", many: "{count} d’annonces importées", other: "{count} annonces importées" },
   'import.failed': { one: "{count} ligne n’a pas pu être importée :", many: "{count} de lignes n’ont pas pu être importées :", other: "{count} lignes n’ont pas pu être importées :" },
   'import.missingColumns': "Le fichier doit contenir au moins les colonnes title, price et category.",
+  'import.tooManyRows': "Vous pouvez importer {max} annonces au maximum à la fois. Mettez celle-ci dans un autre fichier.",
   'import.badValue': "La colonne {column} contient une valeur non autorisée.",
   'import.unknownCategory': "Aucune catégorie ne s’appelle « {category} ».",
   'import.imageLinks': "Les liens des images doivent commencer par https://.",

@@ -939,6 +939,7 @@ const messages: SiteCatalog = {
   'import.done': { one: "{count} Anzeige importiert", other: "{count} Anzeigen importiert" },
   'import.failed': { one: "{count} Zeile konnte nicht importiert werden:", other: "{count} Zeilen konnten nicht importiert werden:" },
   'import.missingColumns': "Die Datei braucht mindestens die Spalten title, price und category.",
+  'import.tooManyRows': "Es können höchstens {max} Anzeigen auf einmal importiert werden. Füge diese in eine andere Datei ein.",
   'import.badValue': "Die Spalte {column} enthält einen ungültigen Wert.",
   'import.unknownCategory': "Es gibt keine Kategorie namens „{category}“.",
   'import.imageLinks': "Bildlinks müssen mit https:// beginnen.",
