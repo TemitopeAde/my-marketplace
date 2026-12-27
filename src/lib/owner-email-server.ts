@@ -4,6 +4,7 @@ import { contacts } from '@wix/crm';
 import { emailTransmissions } from '@wix/email-transmissions';
 import { serverTranslator } from './server';
 import { textDirection } from './i18n/locales';
+import { emailMetadataValue } from './email-metadata';
 
 /*
  * Emails the site owner. The owner is a Wix user, not a member, so their address comes from the
@@ -52,6 +53,6 @@ export async function emailSiteOwner(email: OwnerEmail): Promise<void> {
     emailTextContent: [email.heading, ...rows.map(([label, value]) => `${label}: ${value}`), email.action ? `${email.action.label}: ${email.action.url}` : ''].filter(Boolean).join('\n'),
     senderName: translator.t('common.marketplace'),
     toRecipients: [{ contactId }],
-    metadata: { kind: email.kind },
+    metadata: { kind: emailMetadataValue(email.kind) },
   });
 }

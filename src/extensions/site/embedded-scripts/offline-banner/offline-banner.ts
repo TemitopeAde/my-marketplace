@@ -1,6 +1,6 @@
 /** A bar at the bottom of the page that appears while the visitor has no internet connection. */
-import { applyLanguageTo, t } from '@/lib/i18n';
-import { loadSiteLanguage } from '@/lib/i18n/site';
+import { applyLanguageTo, t } from '../../../../lib/i18n';
+import { loadSiteLanguage } from '../../../../lib/i18n/site';
 
 const ONLINE_NOTICE_MS = 3000;
 

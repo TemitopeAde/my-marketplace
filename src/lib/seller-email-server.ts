@@ -6,6 +6,7 @@ import type { SiteKey } from './i18n/types';
 import { textDirection, type Locale } from './i18n/locales';
 import { sellerEmailText, type SellerUpdateDetails } from './seller-notifications';
 import { HttpError } from './server';
+import { emailMetadataValue } from './email-metadata';
 
 /** How to reach Wix as the app: elevated calls in a request, or an app client for one site (webhooks). */
 export interface SellerEmailOps {
@@ -34,7 +35,7 @@ export async function emailSeller(ops: SellerEmailOps, translator: Translator<Si
     emailTextContent: [heading, ...paragraphs].join('\n\n'),
     senderName: sender,
     toRecipients: [{ contactId: member.contactId }],
-    metadata: { kind: details.kind, memberId },
+    metadata: { kind: emailMetadataValue(details.kind), memberId },
   });
   return { transmissionId: result.emailTransmission?._id, status: result.emailTransmission?.status };
 }
