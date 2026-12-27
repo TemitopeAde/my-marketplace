@@ -527,6 +527,11 @@ const messages = {
   'api.reviewNeedsPurchase': "पुनरावलोकन देण्यापूर्वी या विक्रेत्याकडून खरेदी करा.",
   'api.reviewNotFound': "पुनरावलोकन सापडले नाही.",
   'api.planListingLimit': "Basic मध्ये जास्तीत जास्त {limit} सक्रिय सूचींना परवानगी आहे. आणखी सक्रिय करण्यासाठी अॅप योजना अपग्रेड करा.",
+  // Offline notice (embedded script)
+  'offline.message': "तुम्ही ऑफलाइन आहात. तुमचे इंटरनेट कनेक्शन तपासा.",
+  'offline.backOnline': "तुम्ही पुन्हा ऑनलाइन आहात.",
+  'offline.retry': "पुन्हा प्रयत्न करा",
+  'offline.stillOffline': "अजूनही ऑफलाइन. थोड्या वेळाने पुन्हा प्रयत्न करा.",
 } satisfies SiteCatalog;
 
 export default messages;

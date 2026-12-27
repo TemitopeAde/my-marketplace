@@ -1159,6 +1159,11 @@ const messages = {
   'api.savedSearchNotFound': "This saved search no longer exists.",
   'api.reviewNeedsPurchase': "Buy from this seller before leaving a review.",
   'api.reviewNotFound': "Review not found.",
+  // Offline notice (embedded script)
+  'offline.message': "You’re offline. Check your internet connection.",
+  'offline.backOnline': "You’re back online.",
+  'offline.retry': "Retry",
+  'offline.stillOffline': "Still offline. Try again in a moment.",
 } satisfies Catalog;
 
 export default messages;

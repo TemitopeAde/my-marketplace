@@ -972,6 +972,11 @@ const messages = {
   'api.savedSearchNotFound': "Esta búsqueda guardada ya no existe.",
   'api.reviewNeedsPurchase': "Compra a este vendedor antes de dejar una reseña.",
   'api.reviewNotFound': "No se encontró la reseña.",
+  // Offline notice (embedded script)
+  'offline.message': "Estás sin conexión. Revisa tu conexión a internet.",
+  'offline.backOnline': "Vuelves a estar en línea.",
+  'offline.retry': "Reintentar",
+  'offline.stillOffline': "Sigues sin conexión. Inténtalo de nuevo en un momento.",
 } satisfies SiteCatalog;
 
 export default messages;

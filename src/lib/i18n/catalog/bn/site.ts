@@ -578,6 +578,11 @@ const messages = {
   'api.savedSearchNotFound': "এই সেভ করা সার্চ আর নেই।",
   'api.reviewNeedsPurchase': "রিভিউ দেওয়ার আগে এই বিক্রেতার কাছ থেকে কিনুন।",
   'api.reviewNotFound': "রিভিউ পাওয়া যায়নি।",
+  // Offline notice (embedded script)
+  'offline.message': "আপনি অফলাইনে আছেন। ইন্টারনেট সংযোগ পরীক্ষা করুন।",
+  'offline.backOnline': "আপনি আবার অনলাইনে ফিরেছেন।",
+  'offline.retry': "আবার চেষ্টা করুন",
+  'offline.stillOffline': "এখনও অফলাইন। একটু পরে আবার চেষ্টা করুন।",
 } satisfies SiteCatalog;
 
 export default messages;

@@ -1069,6 +1069,11 @@ const messages: SiteCatalog = {
   'api.savedSearchNotFound': "هذا البحث المحفوظ لم يعد موجودًا.",
   'api.reviewNeedsPurchase': "اشترِ من هذا البائع قبل كتابة تقييم.",
   'api.reviewNotFound': "التقييم غير موجود.",
+  // Offline notice (embedded script)
+  'offline.message': "أنت غير متصل بالإنترنت. تحقّق من اتصالك.",
+  'offline.backOnline': "عاد اتصالك بالإنترنت.",
+  'offline.retry': "إعادة المحاولة",
+  'offline.stillOffline': "ما زلت غير متصل. حاول مرة أخرى بعد قليل.",
 };
 
 export default messages;

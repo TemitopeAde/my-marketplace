@@ -578,6 +578,11 @@ const messages = {
   'api.savedSearchNotFound': "此已保存的搜索已不存在。",
   'api.reviewNeedsPurchase': "请先向此卖家购买，再发表评价。",
   'api.reviewNotFound': "未找到评价。",
+  // Offline notice (embedded script)
+  'offline.message': "你已离线，请检查网络连接。",
+  'offline.backOnline': "已恢复网络连接。",
+  'offline.retry': "重试",
+  'offline.stillOffline': "仍处于离线状态，请稍后再试。",
 } satisfies SiteCatalog;
 
 export default messages;

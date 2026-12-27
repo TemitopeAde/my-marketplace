@@ -1013,6 +1013,11 @@ const messages: SiteCatalog = {
   'api.savedSearchNotFound': "Bu kayıtlı arama artık yok.",
   'api.reviewNeedsPurchase': "Değerlendirme yazmadan önce bu satıcıdan alışveriş yapın.",
   'api.reviewNotFound': "Değerlendirme bulunamadı.",
+  // Offline notice (embedded script)
+  'offline.message': "Çevrimdışısınız. İnternet bağlantınızı kontrol edin.",
+  'offline.backOnline': "Yeniden çevrimiçisiniz.",
+  'offline.retry': "Tekrar dene",
+  'offline.stillOffline': "Hâlâ çevrimdışısınız. Biraz sonra tekrar deneyin.",
 };
 
 export default messages;

@@ -1013,6 +1013,11 @@ const messages: SiteCatalog = {
   'api.savedSearchNotFound': "Cette recherche enregistrée n’existe plus.",
   'api.reviewNeedsPurchase': "Achetez chez ce vendeur avant de laisser un avis.",
   'api.reviewNotFound': "Avis introuvable.",
+  // Offline notice (embedded script)
+  'offline.message': "Vous êtes hors ligne. Vérifiez votre connexion internet.",
+  'offline.backOnline': "Vous êtes de nouveau en ligne.",
+  'offline.retry': "Réessayer",
+  'offline.stillOffline': "Toujours hors ligne. Réessayez dans un instant.",
 };
 
 export default messages;

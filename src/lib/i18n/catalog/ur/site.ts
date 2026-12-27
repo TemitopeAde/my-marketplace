@@ -1013,6 +1013,11 @@ const messages: SiteCatalog = {
   'api.reviewNeedsPurchase': "ریویو دینے سے پہلے اس فروخت کنندہ سے خریداری کریں۔",
   'api.reviewNotFound': "ریویو نہیں ملا۔",
   'api.planListingLimit': "Basic میں زیادہ سے زیادہ {limit} فعال فہرستوں کی اجازت ہے۔ مزید فعال کرنے کے لیے ایپ پلان اپ گریڈ کریں۔",
+  // Offline notice (embedded script)
+  'offline.message': "آپ آف لائن ہیں۔ اپنا انٹرنیٹ کنکشن چیک کریں۔",
+  'offline.backOnline': "آپ دوبارہ آن لائن ہیں۔",
+  'offline.retry': "دوبارہ کوشش کریں",
+  'offline.stillOffline': "ابھی بھی آف لائن ہیں۔ تھوڑی دیر بعد دوبارہ کوشش کریں۔",
 };
 
 export default messages;

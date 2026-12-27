@@ -578,6 +578,11 @@ const messages = {
   'api.savedSearchNotFound': "ਇਹ ਸੇਵ ਕੀਤੀ ਖੋਜ ਹੁਣ ਮੌਜੂਦ ਨਹੀਂ ਹੈ।",
   'api.reviewNeedsPurchase': "ਸਮੀਖਿਆ ਦੇਣ ਤੋਂ ਪਹਿਲਾਂ ਇਸ ਵਿਕਰੇਤਾ ਤੋਂ ਖਰੀਦੋ।",
   'api.reviewNotFound': "ਸਮੀਖਿਆ ਨਹੀਂ ਮਿਲੀ।",
+  // Offline notice (embedded script)
+  'offline.message': "ਤੁਸੀਂ ਔਫਲਾਈਨ ਹੋ। ਆਪਣਾ ਇੰਟਰਨੈੱਟ ਕਨੈਕਸ਼ਨ ਜਾਂਚੋ।",
+  'offline.backOnline': "ਤੁਸੀਂ ਮੁੜ ਔਨਲਾਈਨ ਹੋ।",
+  'offline.retry': "ਮੁੜ ਕੋਸ਼ਿਸ਼ ਕਰੋ",
+  'offline.stillOffline': "ਹਾਲੇ ਵੀ ਔਫਲਾਈਨ। ਥੋੜ੍ਹੀ ਦੇਰ ਬਾਅਦ ਮੁੜ ਕੋਸ਼ਿਸ਼ ਕਰੋ।",
 } satisfies SiteCatalog;
 
 export default messages;

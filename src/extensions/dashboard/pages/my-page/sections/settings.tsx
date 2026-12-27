@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { embeddedScripts } from '@wix/app-management';
-import { HeartIcon, ShoppingCartIcon } from 'lucide-react';
+import { HeartIcon, ShoppingCartIcon, WifiOffIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { formatDate, formatPrice, indexListingsForSearch, loadPromotions, type AdminPromotion, type AdminSettings, type SettingsValues } from '../data';
 import { currencyOptions } from '@/lib/currencies';
@@ -13,6 +13,7 @@ import { PROMOTION_DAYS, toPromotionDays } from '@/lib/promotions';
 
 const SAVED_ITEMS_SCRIPT_ID = 'e3788192-b9b4-47fd-b198-abf9ebaf62fa';
 const CART_BUTTON_SCRIPT_ID = 'f9b89e18-36df-4289-b4be-24c16638ae06';
+const OFFLINE_BANNER_SCRIPT_ID = '1d448946-28fd-4a95-b3c8-5944b4c30643';
 
 type Props = {
   settings: AdminSettings | null; siteCurrency: string; languageSaving: boolean; saving: boolean; onSave: (values: SettingsValues) => Promise<void>;
@@ -73,6 +74,7 @@ function SearchIndexPanel() {
 export function SettingsSection({ settings, siteCurrency, languageSaving, saving, onSave, stripe, stripeBusy, onConnectStripe, onDisconnectStripe }: Props) {
   const [installingSavedItems, setInstallingSavedItems] = useState(false);
   const [installingCartButton, setInstallingCartButton] = useState(false);
+  const [installingOfflineBanner, setInstallingOfflineBanner] = useState(false);
   const savedApproval = settings?.requireApproval === true;
   const savedSellerApproval = settings?.requireSellerApproval !== false;
   const savedStripeRequired = settings?.requireStripeOnboarding !== false;
@@ -142,6 +144,17 @@ export function SettingsSection({ settings, siteCurrency, languageSaving, saving
       console.error('Unable to add the cart button script', error);
       toast.error('Could not add the cart button. Check the embedded script permission in Wix Dev Center.');
     } finally { setInstallingCartButton(false); }
+  }
+
+  async function installOfflineBanner() {
+    setInstallingOfflineBanner(true);
+    try {
+      await embeddedScripts.embedScript({ parameters: { enabled: 'true' } }, { componentId: OFFLINE_BANNER_SCRIPT_ID });
+      toast.success('Offline notice added to your site.');
+    } catch (error) {
+      console.error('Unable to add the offline banner script', error);
+      toast.error('Could not add the offline notice. Check the embedded script permission in Wix Dev Center.');
+    } finally { setInstallingOfflineBanner(false); }
   }
 
   return (
@@ -234,6 +247,14 @@ export function SettingsSection({ settings, siteCurrency, languageSaving, saving
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="max-w-md text-sm text-muted-foreground">Add a floating cart button that shows the current item count and opens the marketplace cart.</p>
             <Button disabled={installingCartButton} onClick={() => void installCartButton()} type="button" variant="outline"><ShoppingCartIcon />{installingCartButton ? 'Adding…' : 'Add to site'}</Button>
+          </div>
+        </Panel>
+      </div>
+      <div className="max-w-2xl">
+        <Panel title="Offline notice">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="max-w-md text-sm text-muted-foreground">Show a bar at the bottom of the page when a visitor loses their internet connection, and a short notice when it comes back.</p>
+            <Button disabled={installingOfflineBanner} onClick={() => void installOfflineBanner()} type="button" variant="outline"><WifiOffIcon />{installingOfflineBanner ? 'Adding…' : 'Add to site'}</Button>
           </div>
         </Panel>
       </div>

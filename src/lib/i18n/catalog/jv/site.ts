@@ -972,6 +972,11 @@ const messages = {
   'api.savedSearchNotFound': "Panelusuran sing disimpen iki wis ora ana.",
   'api.reviewNeedsPurchase': "Tuku saka penjual iki dhisik sadurunge menehi ulasan.",
   'api.reviewNotFound': "Ulasan ora ketemu.",
+  // Offline notice (embedded script)
+  'offline.message': "Sampeyan lagi offline. Priksa sambungan internet sampeyan.",
+  'offline.backOnline': "Sampeyan wis online maneh.",
+  'offline.retry': "Coba maneh",
+  'offline.stillOffline': "Isih offline. Coba maneh sedhela engkas.",
 } satisfies SiteCatalog;
 
 export default messages;

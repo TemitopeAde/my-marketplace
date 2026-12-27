@@ -1053,6 +1053,11 @@ const messages: SiteCatalog = {
   'api.savedSearchNotFound': "Этого сохранённого поиска больше нет.",
   'api.reviewNeedsPurchase': "Купите что-нибудь у этого продавца, прежде чем оставить отзыв.",
   'api.reviewNotFound': "Отзыв не найден.",
+  // Offline notice (embedded script)
+  'offline.message': "Нет подключения к интернету. Проверьте соединение.",
+  'offline.backOnline': "Подключение восстановлено.",
+  'offline.retry': "Повторить",
+  'offline.stillOffline': "Всё ещё нет подключения. Попробуйте чуть позже.",
 };
 
 export default messages;

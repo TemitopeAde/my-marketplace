@@ -578,6 +578,11 @@ const messages = {
   'api.savedSearchNotFound': "Tìm kiếm đã lưu này không còn tồn tại.",
   'api.reviewNeedsPurchase': "Hãy mua hàng của người bán này trước khi đánh giá.",
   'api.reviewNotFound': "Không tìm thấy đánh giá.",
+  // Offline notice (embedded script)
+  'offline.message': "Bạn đang ngoại tuyến. Hãy kiểm tra kết nối internet.",
+  'offline.backOnline': "Bạn đã trực tuyến trở lại.",
+  'offline.retry': "Thử lại",
+  'offline.stillOffline': "Vẫn ngoại tuyến. Hãy thử lại sau giây lát.",
 } satisfies SiteCatalog;
 
 export default messages;

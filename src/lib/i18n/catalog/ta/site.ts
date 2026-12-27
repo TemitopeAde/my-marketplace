@@ -578,6 +578,11 @@ const messages = {
   'api.reviewNeedsPurchase': "மதிப்புரை எழுதும் முன் இந்த விற்பனையாளரிடம் வாங்குங்கள்.",
   'api.reviewNotFound': "மதிப்புரை கிடைக்கவில்லை.",
   'api.planListingLimit': "Basic-இல் அதிகபட்சம் {limit} செயலில் உள்ள பட்டியல்களுக்கு அனுமதி உண்டு. மேலும் செயல்படுத்த பயன்பாட்டுத் திட்டத்தை மேம்படுத்துங்கள்.",
+  // Offline notice (embedded script)
+  'offline.message': "நீங்கள் ஆஃப்லைனில் உள்ளீர்கள். இணைய இணைப்பைச் சரிபார்க்கவும்.",
+  'offline.backOnline': "நீங்கள் மீண்டும் ஆன்லைனில் உள்ளீர்கள்.",
+  'offline.retry': "மீண்டும் முயலவும்",
+  'offline.stillOffline': "இன்னும் ஆஃப்லைனில் உள்ளீர்கள். சிறிது நேரத்தில் மீண்டும் முயலவும்.",
 } satisfies SiteCatalog;
 
 export default messages;

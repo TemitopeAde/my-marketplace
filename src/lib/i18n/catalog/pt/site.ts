@@ -578,6 +578,11 @@ const messages = {
   'api.savedSearchNotFound': "Esta busca salva não existe mais.",
   'api.reviewNeedsPurchase': "Compre deste vendedor antes de deixar uma avaliação.",
   'api.reviewNotFound': "Avaliação não encontrada.",
+  // Offline notice (embedded script)
+  'offline.message': "Você está offline. Verifique sua conexão com a internet.",
+  'offline.backOnline': "Você está online novamente.",
+  'offline.retry': "Tentar de novo",
+  'offline.stillOffline': "Ainda offline. Tente novamente em instantes.",
 } satisfies SiteCatalog;
 
 export default messages;

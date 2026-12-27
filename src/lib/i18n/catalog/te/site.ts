@@ -578,6 +578,11 @@ const messages = {
   'api.savedSearchNotFound': "ఈ సేవ్ చేసిన శోధన ఇకపై లేదు.",
   'api.reviewNeedsPurchase': "రివ్యూ రాసే ముందు ఈ విక్రేత నుండి కొనండి.",
   'api.reviewNotFound': "రివ్యూ కనబడలేదు.",
+  // Offline notice (embedded script)
+  'offline.message': "మీరు ఆఫ్‌లైన్‌లో ఉన్నారు. మీ ఇంటర్నెట్ కనెక్షన్‌ను తనిఖీ చేయండి.",
+  'offline.backOnline': "మీరు మళ్లీ ఆన్‌లైన్‌లోకి వచ్చారు.",
+  'offline.retry': "మళ్లీ ప్రయత్నించండి",
+  'offline.stillOffline': "ఇంకా ఆఫ్‌లైన్‌లో ఉన్నారు. కొద్దిసేపటి తర్వాత మళ్లీ ప్రయత్నించండి.",
 } satisfies SiteCatalog;
 
 export default messages;

@@ -1013,6 +1013,11 @@ const messages: SiteCatalog = {
   'api.savedSearchNotFound': "Diese gespeicherte Suche gibt es nicht mehr.",
   'api.reviewNeedsPurchase': "Kaufe bei diesem Verkäufer, bevor du eine Bewertung schreibst.",
   'api.reviewNotFound': "Bewertung nicht gefunden.",
+  // Offline notice (embedded script)
+  'offline.message': "Du bist offline. Prüfe deine Internetverbindung.",
+  'offline.backOnline': "Du bist wieder online.",
+  'offline.retry': "Erneut versuchen",
+  'offline.stillOffline': "Immer noch offline. Versuche es gleich noch einmal.",
 };
 
 export default messages;

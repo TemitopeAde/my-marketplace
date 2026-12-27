@@ -578,6 +578,11 @@ const messages = {
   'api.savedSearchNotFound': "이 저장한 검색은 더 이상 존재하지 않습니다.",
   'api.reviewNeedsPurchase': "리뷰를 남기려면 먼저 이 판매자에게서 구매하세요.",
   'api.reviewNotFound': "리뷰를 찾을 수 없습니다.",
+  // Offline notice (embedded script)
+  'offline.message': "오프라인 상태입니다. 인터넷 연결을 확인하세요.",
+  'offline.backOnline': "다시 온라인 상태입니다.",
+  'offline.retry': "다시 시도",
+  'offline.stillOffline': "아직 오프라인입니다. 잠시 후 다시 시도하세요.",
 } satisfies SiteCatalog;
 
 export default messages;

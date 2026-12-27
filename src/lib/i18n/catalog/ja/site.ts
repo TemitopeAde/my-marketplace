@@ -578,6 +578,11 @@ const messages = {
   'api.savedSearchNotFound': "この検索条件はもう存在しません。",
   'api.reviewNeedsPurchase': "レビューを書くには、この出品者から購入する必要があります。",
   'api.reviewNotFound': "レビューが見つかりません。",
+  // Offline notice (embedded script)
+  'offline.message': "オフラインです。インターネット接続を確認してください。",
+  'offline.backOnline': "オンラインに戻りました。",
+  'offline.retry': "再試行",
+  'offline.stillOffline': "まだオフラインです。しばらくしてからもう一度お試しください。",
 } satisfies SiteCatalog;
 
 export default messages;
