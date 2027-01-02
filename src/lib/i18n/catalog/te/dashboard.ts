@@ -190,6 +190,7 @@ const messages = {
   'dash.listings.approvePublish': "ఆమోదం / ప్రచురించు",
   'dash.listings.empty': "ఇంకా జాబితాలు లేవు. మొదటిదాన్ని “{action}” తో సృష్టించండి.",
   'dash.listings.noMatch': "ఏ జాబితాలు ఈ ఫిల్టర్లతో సరిపోలడం లేదు.",
+  'dash.search.noMatch': "సరిపోలినవి లేవు",
   'dash.listings.selectAll': "అన్ని కనిపించే జాబితాలను ఎంచుకోండి",
   'dash.listings.salePending': "అమ్మకానికి పెండింగ్ లో ఉంది",
   'dash.listings.rejectTitle': "జాబితాను తిరస్కరించండి",

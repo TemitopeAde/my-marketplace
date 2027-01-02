@@ -344,7 +344,7 @@ export const sendTeamItems = (orderId: string, action: TeamFulfillmentAction, tr
 export const settleOrderRequest = (orderId: string, issueId: string, action: 'REFUND' | 'CLOSE', note = '') =>
   adminApi<{ order: AdminOrder }>('/api/admin/order-requests', { method: 'POST', body: { orderId, issueId, action, note } }).then((result) => result.order);
 
-/** Adds search keys to listings that have none (created before typo-tolerant search). Returns how many were updated. */
+/** Rebuilds every listing's search keys. Returns how many were missing or out of date. */
 export async function indexListingsForSearch(): Promise<number> {
   let offset = 0, updated = 0;
   for (let batch = 0; batch < 200; batch++) {

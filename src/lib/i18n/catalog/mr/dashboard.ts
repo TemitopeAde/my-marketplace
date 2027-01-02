@@ -190,6 +190,7 @@ const messages = {
   'dash.listings.approvePublish': "मंजूर करा / प्रकाशित करा",
   'dash.listings.empty': "अद्याप एकही जाहिरात नाही. “{action}” वापरून पहिली जाहिरात तयार करा.",
   'dash.listings.noMatch': "या फिल्टर्सशी जुळणारी एकही जाहिरात नाही.",
+  'dash.search.noMatch': "काहीही जुळले नाही",
   'dash.listings.selectAll': "दिसणाऱ्या सर्व जाहिराती निवडा",
   'dash.listings.salePending': "विक्री प्रलंबित",
   'dash.listings.rejectTitle': "जाहिरात नाकारा",

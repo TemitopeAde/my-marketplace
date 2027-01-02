@@ -190,6 +190,7 @@ const messages = {
   'dash.listings.approvePublish': "承認/公開",
   'dash.listings.empty': "リストはまだありません. 「{action}」で最初のリストを作成します。",
   'dash.listings.noMatch': "リストはこれらのフィルターと一致しない。",
+  'dash.search.noMatch': "一致する結果がありません",
   'dash.listings.selectAll': "すべての目に見えるリストを選択",
   'dash.listings.salePending': "販売ペンギン",
   'dash.listings.rejectTitle': "リストを拒否",

@@ -1,6 +1,6 @@
 /** Saved searches: what a member saved from the browse page, and whether a listing matches it. Shared by site and backend. */
 import { distanceKm, isValidCoordinates } from './geo';
-import { keysMatch, listingSearchKeys, normalizeSearchText, queryWords } from './search-index';
+import { hasCurrentSearchKeys, keysMatch, listingSearchKeys, normalizeSearchText, queryWords } from './search-index';
 
 export const MAX_SAVED_SEARCHES = 25;
 export const SAVED_SEARCH_NAME_MAX = 80;
@@ -65,7 +65,7 @@ export function listingMatches(listing: Record<string, unknown>, params: SavedSe
   }
   const words = queryWords(params.search);
   if (words.length) {
-    const keys = Array.isArray(listing.searchKeys) && listing.searchKeys.length ? listing.searchKeys as string[] : listingSearchKeys(listing);
+    const keys = hasCurrentSearchKeys(listing) ? listing.searchKeys as string[] : listingSearchKeys(listing);
     if (!keysMatch(keys, words)) return false;
   }
   return true;

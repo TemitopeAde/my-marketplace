@@ -8,7 +8,7 @@ import { assertCanSell } from '../../lib/vendor-server';
 import { sanitizeRichText } from '../../lib/rich-text';
 import { contextOps } from '../../lib/stripe-server';
 import { listingOptions } from '../../lib/inventory';
-import { listingSearchKeys, queryKeyOptions, queryWords, relevanceScore } from '../../lib/search-index';
+import { hasCurrentSearchKeys, listingSearchKeys, queryKeyOptions, queryWords, relevanceScore } from '../../lib/search-index';
 import { alertNewListing } from '../../lib/saved-searches-server';
 import { assertListingCapacity, reconcileExpiredPlan } from '../../lib/app-plan';
 
@@ -34,9 +34,9 @@ function byRelevance<T extends Row>(rows: T[], words: string[]): T[] {
     .sort((a, b) => b.score - a.score || a.index - b.index).map((entry) => entry.row);
 }
 
-/** Listings found without search keys (created before them, or outside the API) get them now. */
+/** Listings found without up-to-date search keys (created before them, or outside the API) get them now. */
 function indexMissing(rows: Row[]): void {
-  const missing = rows.filter((row) => !Array.isArray(row.searchKeys) || !row.searchKeys.length);
+  const missing = rows.filter((row) => !hasCurrentSearchKeys(row));
   if (missing.length) runInBackground('Index listings for search', async () => {
     for (const row of missing) await contextOps.db.set(COLLECTIONS.listings, row._id, { searchKeys: listingSearchKeys(row) }).catch(() => undefined);
   });

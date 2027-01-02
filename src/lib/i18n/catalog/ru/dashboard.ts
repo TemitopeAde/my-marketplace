@@ -190,6 +190,7 @@ const messages = {
   'dash.listings.approvePublish': "Одобрение / Публикация",
   'dash.listings.empty': "Первый из них создается с помощью «{action}».",
   'dash.listings.noMatch': "Никаких перечень не соответствует этим фильтрам.",
+  'dash.search.noMatch': "Ничего не найдено",
   'dash.listings.selectAll': "Выберите все видимые списки",
   'dash.listings.salePending': "Продажи в ожидании",
   'dash.listings.rejectTitle': "Отказ от перечня",

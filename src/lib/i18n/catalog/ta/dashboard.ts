@@ -190,6 +190,7 @@ const messages = {
   'dash.listings.approvePublish': "பதிப்பு / Publish",
   'dash.listings.empty': "முதல் ஒன்றை “{action}” மூலம் உருவாக்கவும்.",
   'dash.listings.noMatch': "இந்த அட்டவணைகள் எந்த அட்டவணைகளும் இல்லை.",
+  'dash.search.noMatch': "பொருத்தம் எதுவும் இல்லை",
   'dash.listings.selectAll': "View All Listings தேர்வு",
   'dash.listings.salePending': "விற்பனை காலம்",
   'dash.listings.rejectTitle': "பதிப்பு நிராகரிப்பு",

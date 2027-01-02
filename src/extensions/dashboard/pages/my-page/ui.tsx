@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
-import { ArrowDownIcon, ArrowUpIcon, ArrowUpDownIcon, ChevronLeftIcon, ChevronRightIcon, InboxIcon, RefreshCwIcon, type LucideProps } from 'lucide-react';
+import { forwardRef, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { Combobox } from '@base-ui/react/combobox';
+import { ArrowDownIcon, ArrowUpIcon, ArrowUpDownIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, InboxIcon, RefreshCwIcon, type LucideProps } from 'lucide-react';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
@@ -13,7 +14,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
-import type { DescriptionEditor } from '@/lib/description-editor';
+import { createDescriptionEditor, type DescriptionEditor } from '@/lib/description-editor';
 import { formatNumber, isMessageKey, t } from '@/lib/i18n';
 import type { PayoutStatus } from '@/lib/stripe';
 import { queryAdminTable, type Item, type TableQuery } from './data';
@@ -30,9 +31,9 @@ export function Field({ label, hint, error, children, className }: { label: stri
   );
 }
 
-export function TextInput({ className, ...props }: React.InputHTMLAttributes<HTMLInputElement>) {
-  return <Input {...props} className={cn('h-9 bg-background shadow-xs', className)} />;
-}
+export const TextInput = forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(function TextInput({ className, ...props }, ref) {
+  return <Input {...props} className={cn('h-9 bg-background shadow-xs', className)} ref={ref} />;
+});
 
 /**
  * WYSIWYG editor (SunEditor: formatting toolbar and lists). `value` is HTML and is read once on mount,
@@ -43,35 +44,36 @@ export function RichTextEditor({ label, value, onChange, error, placeholder, cla
   label: string; value: string; onChange: (html: string) => void; error?: string; placeholder?: string; className?: string;
 }) {
   const mountRef = useRef<HTMLTextAreaElement>(null);
-  const editorRef = useRef<DescriptionEditor | null>(null);
   const onChangeRef = useRef(onChange);
   const placeholderRef = useRef(placeholder);
   onChangeRef.current = onChange;
   placeholderRef.current = placeholder;
+  const [failed, setFailed] = useState(false);
   const [labelId] = useState(() => `rich-label-${Math.random().toString(36).slice(2)}`);
 
   useEffect(() => {
     if (!mountRef.current) return;
-    const element = mountRef.current;
     let editor: DescriptionEditor | null = null;
-    let disposed = false;
-    void import('@/lib/description-editor').then(({ createDescriptionEditor }) => {
-      if (disposed || !element.isConnected) return;
+    try {
       editor = createDescriptionEditor({
-        element, content: value, placeholder: () => placeholderRef.current ?? '', labelledBy: labelId,
+        element: mountRef.current, content: value, placeholder: () => placeholderRef.current ?? '', labelledBy: labelId,
         onUpdate: (html) => onChangeRef.current(html),
       });
-      editorRef.current = editor;
-    });
-    return () => { disposed = true; editor?.destroy(); editorRef.current = null; };
+    } catch (cause) {
+      console.error('Unable to start the description editor', cause);
+      setFailed(true);
+    }
+    return () => editor?.destroy();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- uncontrolled after mount
   }, []);
 
   return (
     <div className={cn('flex flex-col gap-1.5 text-sm font-medium', className)}>
       <span className="text-foreground/90" id={labelId}>{label}</span>
-      <div aria-invalid={Boolean(error)} className={cn('overflow-hidden rounded-md border bg-background shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50', error && 'border-destructive')}>
-        <textarea aria-label={label} ref={mountRef} />
+      <div aria-invalid={Boolean(error)} className={cn('overflow-hidden rounded-md border bg-background font-normal shadow-xs [&_.sun-editor]:[font-family:inherit]! [&_.sun-editor-editable]:[font-family:inherit]! focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50', error && 'border-destructive')}>
+        {/* Only the editor's mount point: typing in it directly would not be saved. */}
+        <textarea aria-label={label} hidden ref={mountRef} />
+        {failed ? <p className="p-3 font-normal text-destructive" role="alert">{t('sell.editorFailed')}</p> : null}
       </div>
       {error ? <span className="text-xs font-normal text-destructive">{error}</span> : null}
     </div>
@@ -83,6 +85,34 @@ export function TextArea({ className, ...props }: React.TextareaHTMLAttributes<H
 }
 
 type Option = { value: string; label: string };
+
+/** A dropdown that filters as you type, for long lists. Clearing the text clears the value. */
+export function SearchSelect({ options, value, onValueChange, placeholder, disabled }: {
+  options: string[]; value: string; onValueChange: (value: string) => void; placeholder?: string; disabled?: boolean;
+}) {
+  return (
+    <Combobox.Root disabled={disabled} items={options} limit={200} onValueChange={(next) => onValueChange(next ?? '')} value={value || null}>
+      <Combobox.InputGroup className="relative">
+        <Combobox.Input className="pe-9" placeholder={placeholder} render={<TextInput />} />
+        <Combobox.Icon className="pointer-events-none absolute inset-y-0 end-2.5 flex items-center text-muted-foreground"><ChevronDownIcon className="size-4" /></Combobox.Icon>
+      </Combobox.InputGroup>
+      <Combobox.Portal>
+        <Combobox.Positioner className="isolate z-50" sideOffset={4}>
+          <Combobox.Popup className="max-h-[min(20rem,var(--available-height))] w-(--anchor-width) overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10">
+            <Combobox.Empty className="px-2 py-1.5 text-sm text-muted-foreground empty:hidden">{t('dash.search.noMatch')}</Combobox.Empty>
+            <Combobox.List>
+              {(option: string) => (
+                <Combobox.Item className="flex cursor-default items-center justify-between gap-2 rounded-md px-2 py-1.5 text-sm outline-none select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground" key={option} value={option}>
+                  {option}<Combobox.ItemIndicator><CheckIcon className="size-4" /></Combobox.ItemIndicator>
+                </Combobox.Item>
+              )}
+            </Combobox.List>
+          </Combobox.Popup>
+        </Combobox.Positioner>
+      </Combobox.Portal>
+    </Combobox.Root>
+  );
+}
 
 /** shadcn Select with a plain value/onValueChange API. */
 export function Select({ options, value, onValueChange, className, placeholder, disabled, ...rest }: {

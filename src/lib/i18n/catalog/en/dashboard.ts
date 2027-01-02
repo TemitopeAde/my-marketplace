@@ -247,6 +247,7 @@ const messages = {
   'dash.listings.approvePublish': 'Approve / publish',
   'dash.listings.empty': 'No listings yet. Create the first one with “{action}”.',
   'dash.listings.noMatch': 'No listings match these filters.',
+  'dash.search.noMatch': "No matches",
   'dash.listings.selectAll': 'Select all visible listings',
   'dash.listings.salePending': 'Sale pending',
   'dash.listings.rejectTitle': 'Reject listing',

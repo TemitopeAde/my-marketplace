@@ -190,6 +190,7 @@ const messages = {
   'dash.listings.approvePublish': "Aprovação / Publicação",
   'dash.listings.empty': "Não há listas ainda. crie o primeiro com “{action}”.",
   'dash.listings.noMatch': "Não há listas que correspondam a esses filtros.",
+  'dash.search.noMatch': "Nenhum resultado",
   'dash.listings.selectAll': "Selecione todas as listas visíveis",
   'dash.listings.salePending': "Venda pendente",
   'dash.listings.rejectTitle': "Rejeitar a lista",

@@ -29,13 +29,19 @@ async function upstream<T>(path: string, init?: RequestInit): Promise<{ data?: T
 type Country = { name: string; iso2: string };
 type State = { name: string; iso2: string };
 type City = { name: string };
-let countryCache: Promise<Country[]> | null = null;
-
-function countries(): Promise<Country[]> {
-  if (countryCache) return countryCache;
-  countryCache = loadCountries().catch((error) => { countryCache = null; throw error; });
-  return countryCache;
+/** Lists already fetched, so repeated lookups don't run into the location service's rate limit. */
+const cache = new Map<string, Promise<unknown>>();
+function cached<T>(key: string, load: () => Promise<T>): Promise<T> {
+  const existing = cache.get(key) as Promise<T> | undefined;
+  if (existing) return existing;
+  const loading = load().catch((error) => { cache.delete(key); throw error; });
+  cache.set(key, loading);
+  return loading;
 }
+
+const countries = () => cached('countries', loadCountries);
+const states = (countryCode: string) => cached(`states:${countryCode.toUpperCase()}`, () => loadStates(countryCode));
+const cities = (countryCode: string, stateCode: string) => cached(`cities:${countryCode}:${stateCode}`.toUpperCase(), () => loadCities(countryCode, stateCode));
 
 async function loadCountries(): Promise<Country[]> {
   const response = await upstream<unknown>('/countries/iso');
@@ -52,7 +58,7 @@ async function countryName(code: string): Promise<string> {
   return match.name;
 }
 
-async function states(countryCode: string): Promise<State[]> {
+async function loadStates(countryCode: string): Promise<State[]> {
   const name = await countryName(countryCode);
   const response = await upstream<{ states?: unknown }>(`/countries/states/q?country=${encodeURIComponent(name)}`);
   const entries = isRecord(response.data) ? response.data.states : undefined;
@@ -63,7 +69,7 @@ async function states(countryCode: string): Promise<State[]> {
   })).filter((item) => item.name && item.iso2);
 }
 
-async function cities(countryCode: string, stateCode: string): Promise<City[]> {
+async function loadCities(countryCode: string, stateCode: string): Promise<City[]> {
   const name = await countryName(countryCode);
   const state = (await states(countryCode)).find((item) => item.iso2 === stateCode.toUpperCase());
   if (!state) throw new Error('State not found');

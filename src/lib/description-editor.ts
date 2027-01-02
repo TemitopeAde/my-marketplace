@@ -1,4 +1,5 @@
 import SUNEDITOR from 'suneditor';
+import list from 'suneditor/src/plugins/submenu/list';
 import sunEditorCss from 'suneditor/dist/css/suneditor.min.css?inline';
 import { richTextToPlain } from './rich-text';
 
@@ -29,6 +30,7 @@ export function createDescriptionEditor({ element, content, placeholder, labelle
   }
   const editor = SUNEDITOR.create(element, {
     value: content,
+    plugins: [list], // SunEditor only ships the basic commands; the list button is a plugin.
     buttonList: [['undo', 'redo'], ['bold', 'italic', 'underline'], ['list']],
     defaultTag: 'p',
     strictMode: true,

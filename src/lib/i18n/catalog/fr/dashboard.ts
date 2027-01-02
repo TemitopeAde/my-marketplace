@@ -190,6 +190,7 @@ const messages = {
   'dash.listings.approvePublish': "Approuver ou publier",
   'dash.listings.empty': "Aucune annonce pour le moment. Utilisez « {action} » pour créer la première.",
   'dash.listings.noMatch': "Aucune annonce ne correspond à ces filtres.",
+  'dash.search.noMatch': "Aucun résultat",
   'dash.listings.selectAll': "Sélectionner toutes les annonces visibles",
   'dash.listings.salePending': "Vente en attente",
   'dash.listings.rejectTitle': "Refuser l’annonce",

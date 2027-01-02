@@ -202,6 +202,7 @@ const messages = {
   'dash.listings.approvePublish': "موافقة ونشر",
   'dash.listings.empty': "لا توجد إعلانات بعد. أنشئ أول إعلان باستخدام «{action}».",
   'dash.listings.noMatch': "لا توجد إعلانات تطابق عوامل التصفية هذه.",
+  'dash.search.noMatch': "لا توجد نتائج مطابقة",
   'dash.listings.selectAll': "تحديد جميع الإعلانات المعروضة",
   'dash.listings.salePending': "البيع قيد الإتمام",
   'dash.listings.rejectTitle': "رفض الإعلان",

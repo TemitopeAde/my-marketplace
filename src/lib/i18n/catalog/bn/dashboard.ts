@@ -190,6 +190,7 @@ const messages = {
   'dash.listings.approvePublish': "অনুমোদন / প্রকাশ",
   'dash.listings.empty': "এখনো তালিকা নেই. প্রথমটি “{action}” দিয়ে তৈরি করুন।",
   'dash.listings.noMatch': "এই ফিল্টারগুলি কোন তালিকাই সমাধান করা যায় না।",
+  'dash.search.noMatch': "কোনো মিল পাওয়া যায়নি",
   'dash.listings.selectAll': "সব দেখতে পারবেন তালিকা",
   'dash.listings.salePending': "বিক্রয় চাপে",
   'dash.listings.rejectTitle': "তালিকাভুক্ত করতে বাছাই",

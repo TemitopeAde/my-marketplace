@@ -2,9 +2,13 @@
  * Search that forgives typos and accents. Each listing stores `searchKeys`: the words of its title
  * and location, their beginnings (marked "^", so "iph" finds "iPhone") and the word with any one
  * letter left out (marked "~"). A search word matches a listing when one of its own variants is among
- * those keys, which catches one wrong, missing, extra or swapped letter ("iphnoe", "bycicle").
- * Description words are kept exactly. Scripts written without spaces (Chinese, Japanese) are split
- * into pairs of characters.
+ * those keys, which catches one wrong, missing, extra or swapped letter ("iphnoe"). Words of eight
+ * letters or more also store variants with up to two letters left out (marked "="), which catches two
+ * mistakes ("furnitrue" is one, "fernitrue" two), and words of six or more their letters in alphabetical
+ * order (marked "@"), which catches letters in the wrong places ("bycicle"). Both need the first and
+ * last letter to be right; shorter words would match too many unrelated ones. Description words of five letters or more
+ * allow one mistake. Scripts written without spaces (Chinese, Japanese) are split into pairs of
+ * characters.
  *
  * Shared by the site, the backend and the dashboard: no server imports.
  */
@@ -13,9 +17,17 @@ const MAX_KEYS = 1500;
 const MAX_DESCRIPTION_WORDS = 300;
 const MIN_PREFIX = 3;
 const MIN_FUZZY = 4;
+const MIN_FUZZY_DESCRIPTION = 5;
+const MIN_SCRAMBLED = 6;
+const MIN_DOUBLE = 8;
+const MAX_DOUBLE = 16;
 const MAX_QUERY_WORDS = 8;
 const FUZZY = '~';
 const PREFIX = '^';
+const DOUBLE = '=';
+const SCRAMBLED = '@';
+/** Stored with every listing's keys. Change it whenever the keys change, so older ones get rebuilt. */
+const VERSION = '#2';
 const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
 
 /** Lowercase, without accents, with anything that isn't a letter or digit turned into a space. */
@@ -47,13 +59,33 @@ function deletions(word: string): string[] {
 
 const length = (word: string) => [...word].length;
 
+/**
+ * Marked variants that allow two mistakes in a long word: up to two letters left out, and all letters
+ * in alphabetical order. The first and last letter always stay in place.
+ */
+function twoMistakeKeys(word: string): string[] {
+  const chars = [...word], size = chars.length;
+  if (size < MIN_SCRAMBLED || size > MAX_DOUBLE) return [];
+  const first = chars[0], last = chars[size - 1], middle = chars.slice(1, -1);
+  const result = new Set([SCRAMBLED + first + [...middle].sort().join('') + last]);
+  if (size >= MIN_DOUBLE) {
+    result.add(DOUBLE + word);
+    for (const once of deletions(middle.join(''))) {
+      result.add(DOUBLE + first + once + last);
+      for (const twice of deletions(once)) result.add(DOUBLE + first + twice + last);
+    }
+  }
+  return [...result];
+}
+
 /** The text fields search reads. A whole listing record works too. */
 export type ListingText = { title?: unknown; location?: unknown; city?: unknown; description?: unknown } | Record<string, unknown>;
 
-/** The keys stored on a listing for search. */
+/** The keys stored on a listing for search, most useful first: a very long text loses only typo variants. */
 export function listingSearchKeys(listing: ListingText): string[] {
   const keys = new Set<string>();
   const add = (key: string) => { if (keys.size < MAX_KEYS && key) keys.add(key); };
+  add(VERSION);
   const main = new Set([...searchWords(listing.title), ...searchWords(listing.city), ...searchWords(listing.location)]);
   for (const word of main) add(word);
   for (const word of main) {
@@ -61,12 +93,16 @@ export function listingSearchKeys(listing: ListingText): string[] {
     for (let size = MIN_PREFIX; size < chars.length; size++) add(PREFIX + chars.slice(0, size).join(''));
   }
   for (const word of main) if (length(word) >= MIN_FUZZY) for (const variant of deletions(word)) add(FUZZY + variant);
-  let described = 0;
-  for (const word of new Set(searchWords(plainText(listing.description)))) {
-    if (described++ >= MAX_DESCRIPTION_WORDS) break;
-    add(word);
-  }
+  const described = [...new Set(searchWords(plainText(listing.description)))].slice(0, MAX_DESCRIPTION_WORDS);
+  for (const word of described) add(word);
+  for (const word of main) for (const key of twoMistakeKeys(word)) add(key);
+  for (const word of described) if (length(word) >= MIN_FUZZY_DESCRIPTION) for (const variant of deletions(word)) add(FUZZY + variant);
   return [...keys];
+}
+
+/** Whether a listing's stored keys exist and were made by this version of the search. */
+export function hasCurrentSearchKeys(listing: Record<string, unknown>): boolean {
+  return Array.isArray(listing.searchKeys) && listing.searchKeys.includes(VERSION);
 }
 
 /** The words of a search, at most a few, each at least two characters (or one unspaced character). */
@@ -82,6 +118,7 @@ export function queryKeyOptions(word: string): string[] {
     options.add(FUZZY + word);
     for (const variant of deletions(word)) { options.add(FUZZY + variant); if (length(variant) >= MIN_FUZZY - 1) options.add(variant); }
   }
+  for (const key of twoMistakeKeys(word)) options.add(key);
   return [...options];
 }
 
@@ -93,7 +130,8 @@ export function keysMatch(keys: readonly string[], words: readonly string[]): bo
 
 /**
  * How well a listing matches a search, for sorting by relevance: whole words in the title count
- * most, then word beginnings, then near spellings; the location and description count less.
+ * most, then word beginnings, then near spellings; the location and description count less, and a
+ * near spelling found only in the description adds nothing.
  */
 export function relevanceScore(listing: ListingText, words: readonly string[]): number {
   if (!words.length) return 0;

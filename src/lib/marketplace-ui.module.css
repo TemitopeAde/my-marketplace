@@ -95,6 +95,11 @@
 .input[type="number"]::-webkit-inner-spin-button, .input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 /* Description WYSIWYG editor. */
 .richEditor { border: 1px solid var(--mp-border); border-radius: var(--mp-radius-sm); background: var(--mp-surface, #fff); overflow: hidden; transition: border-color .15s, box-shadow .15s; }
+/* The editor sits in a `.field`, whose label font (weight 600) would otherwise reach the typed text:
+   SunEditor sets no weight of its own. Typed text uses the same font as the other inputs. */
+.richEditor :global(.sun-editor), .richEditor :global(.sun-editor-editable) { font-family: var(--mp-font-family, inherit); font-weight: 400; letter-spacing: normal; }
+.richEditor :global(.sun-editor-editable) { font: var(--mp-font-input, 400 .95em/1.55 var(--mp-font-family)); color: var(--mp-text); }
+.richEditor :global(.sun-editor-editable) :is(b, strong) { font-weight: 700; }
 .richEditor:focus-within { border-color: var(--mp-accent); box-shadow: var(--mp-ring); }
 .richToolbar { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px; border-bottom: 1px solid var(--mp-border); background: var(--mp-page); }
 .richButton { min-width: 34px; height: 32px; padding: 0 8px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: inherit; font: inherit; font-size: .9em; cursor: pointer; }
@@ -257,14 +262,19 @@
   font: inherit; font-size: .92em; font-weight: 700; line-height: 1.2;
   transition: background .15s, transform .15s;
 }
+/* `.mpRoot button { color: inherit }` outranks a single class, so the card's own buttons restate their colours at that weight. */
+.mpRoot .tileCart { color: #fff; }
+.mpRoot .carouselPrev, .mpRoot .carouselNext { color: #fff; }
+.mpRoot .heart { color: #334155; }
+.mpRoot .heart:hover, .mpRoot .heart[aria-pressed="true"] { color: #e11d48; }
 .tileCart > [data-cart-label] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tileCart[hidden] { display: none; }
 .tileCart:hover { background: var(--mp-accent-hover); }
 .tileCart:active { transform: translateY(1px); }
 .tileCart:disabled { cursor: progress; transform: none; }
 /* Off until the marketplace takes payments (or while that loads): visible, focusable, with the reason as its tooltip. */
-.tileCart[aria-disabled="true"] { background: color-mix(in srgb, var(--mp-muted) 14%, var(--mp-surface)); color: var(--mp-muted); box-shadow: none; cursor: not-allowed; transform: none; }
-.tileCart[data-in-cart] { background: var(--mp-success-soft); color: var(--mp-success); box-shadow: none; }
+.mpRoot .tileCart[aria-disabled="true"] { background: color-mix(in srgb, var(--mp-muted) 14%, var(--mp-surface)); color: var(--mp-muted); box-shadow: none; cursor: not-allowed; transform: none; }
+.mpRoot .tileCart[data-in-cart] { background: var(--mp-success-soft); color: var(--mp-success); box-shadow: none; }
 .pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; font-size: .75em; font-weight: 700; letter-spacing: .01em; background: color-mix(in srgb, var(--mp-muted) 12%, var(--mp-surface)); color: var(--mp-text); }
 .pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .8; }
 .tileBadge .pill { box-shadow: 0 2px 6px rgb(15 23 42 / 15%); background: rgb(255 255 255 / 94%); }

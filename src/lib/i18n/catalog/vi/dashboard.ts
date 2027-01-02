@@ -190,6 +190,7 @@ const messages = {
   'dash.listings.approvePublish': "Ưu đãi / Publish",
   'dash.listings.empty': "Không có danh sách cho đến nay. tạo lần đầu tiên với “{action}”.",
   'dash.listings.noMatch': "Không có danh sách phù hợp với các bộ lọc này.",
+  'dash.search.noMatch': "Không có kết quả phù hợp",
   'dash.listings.selectAll': "Chọn tất cả danh sách hiển thị",
   'dash.listings.salePending': "Bán hàng pending",
   'dash.listings.rejectTitle': "từ chối danh sách",

@@ -190,6 +190,7 @@ const messages = {
   'dash.listings.approvePublish': "Setujoni / terbitake",
   'dash.listings.empty': "Durung ana iklan. Gawe sing kapisan nganggo “{action}”.",
   'dash.listings.noMatch': "Ora ana iklan sing cocog karo filter iki.",
+  'dash.search.noMatch': "Ora ana sing cocog",
   'dash.listings.selectAll': "Pilih kabeh iklan sing katon",
   'dash.listings.salePending': "Lagi diproses",
   'dash.listings.rejectTitle': "Tolak iklan",

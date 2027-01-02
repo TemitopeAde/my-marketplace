@@ -7,6 +7,7 @@ import { categoryTitle } from '@/lib/categories';
 import { formatNumber, t, translateKey, type DashboardKey } from '@/lib/i18n';
 import { richTextForEditor } from '@/lib/rich-text';
 import { LISTING_STATUSES, conditionOptions, deliveryOptions, errorMessage, type AdminCategory, type AdminListing } from '../data';
+import { LocationFields } from '../location-fields';
 import { ConfirmButton, Field, Panel, RichTextEditor, Section, Select, TextArea, TextInput, Toggle } from '../ui';
 
 /** Mirrors listingInputSchema's image limit without pulling the upload client into this bundle. */
@@ -14,7 +15,7 @@ const maxListingImages = 12;
 
 type FormState = {
   title: string; description: string; price: string; categoryId: string; subcategoryId: string; condition: ListingCondition;
-  deliveryMethod: DeliveryMethod | ''; location: string; city: string; country: string; images: string[]; coverImage: string;
+  deliveryMethod: DeliveryMethod | ''; location: string; city: string; state: string; country: string; images: string[]; coverImage: string;
   status: ListingStatus; sellerName?: string; salePending: boolean; rejectionReason: string;
 };
 
@@ -26,13 +27,34 @@ type Props = {
   onSave: (values: Partial<AdminListing>) => Promise<void>;
 };
 
+/** The saved location without the city, state and country it ends with, which have their own fields. */
+function listingArea(listing: AdminListing | null): string {
+  const places = [listing?.city, listing?.state, listing?.country].map((place) => place?.trim().toLocaleLowerCase() ?? '').filter(Boolean);
+  let area = (listing?.location ?? '').trim();
+  for (;;) {
+    const text = area.toLocaleLowerCase();
+    // Matched as a whole, because a typed city can itself contain a comma ("Harlem, NY").
+    const place = places.find((name) => text === name || (text.endsWith(name) && /,\s*$/.test(text.slice(0, -name.length))));
+    if (!place) return area;
+    area = area.slice(0, -place.length).replace(/[,\s]+$/, '');
+  }
+}
+
+/** The location buyers see: the area with its city and state, or "City, Country" without one. */
+function fullLocation(form: FormState, listing: AdminListing | null): string {
+  const area = form.location.trim();
+  const unchanged = area === listingArea(listing) && (['city', 'state', 'country'] as const).every((key) => form[key] === (listing?.[key] ?? ''));
+  if (unchanged && listing?.location) return listing.location;
+  return (area ? [area, form.city, form.state] : [form.city, form.country]).filter(Boolean).join(', ');
+}
+
 function initialState(listing: AdminListing | null, categories: AdminCategory[]): FormState {
   const images = listing?.images?.length ? listing.images : listing?.image ? [listing.image] : [];
   return {
     title: listing?.title ?? '', description: richTextForEditor(listing?.description),
     price: listing?.price !== undefined ? String(listing.price) : '',
     categoryId: listing?.categoryId ?? categories.find((category) => !category.parentSlug)?.slug ?? '', subcategoryId: listing?.subcategoryId ?? '', condition: listing?.condition ?? 'GOOD',
-    deliveryMethod: listing?.deliveryMethod ?? '', location: listing?.location ?? '', city: listing?.city ?? '', country: listing?.country ?? '',
+    deliveryMethod: listing?.deliveryMethod ?? '', location: listingArea(listing), city: listing?.city ?? '', state: listing?.state ?? '', country: listing?.country ?? '',
     images, coverImage: listing?.coverImage ?? images[0] ?? '',
     status: listing?.status ?? 'ACTIVE', sellerName: listing?.sellerName,
     salePending: listing?.salePending ?? false, rejectionReason: listing?.rejectionReason ?? '',
@@ -82,8 +104,8 @@ export function ListingEditor({ listing, categories: storedCategories, defaultCu
     const parsed = listingInputSchema.safeParse({
       title: form.title, description: form.description, price: form.price === '' ? Number.NaN : Number(form.price),
       categoryId: form.categoryId, subcategoryId: form.subcategoryId, condition: form.condition,
-      deliveryMethod: form.deliveryMethod || undefined, location: form.location || [form.city, form.country].filter(Boolean).join(', '),
-      city: form.city, country: form.country, images: form.images, coverImage: form.coverImage || undefined,
+      deliveryMethod: form.deliveryMethod || undefined, location: fullLocation(form, listing),
+      city: form.city, state: form.state, country: form.country, images: form.images, coverImage: form.coverImage || undefined,
     });
     if (!parsed.success) {
       const next: Record<string, string> = {};
@@ -160,12 +182,7 @@ export function ListingEditor({ listing, categories: storedCategories, defaultCu
 
           <Panel title={t('dash.field.location')}>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field error={errors.city} label={t('dash.field.city')}>
-                <TextInput maxLength={100} onChange={(event) => set('city', event.target.value)} value={form.city} />
-              </Field>
-              <Field error={errors.country} label={t('dash.editor.country')}>
-                <TextInput maxLength={100} onChange={(event) => set('country', event.target.value)} value={form.country} />
-              </Field>
+              <LocationFields errors={errors} onChange={(place) => setForm((current) => ({ ...current, ...place }))} value={{ country: form.country, state: form.state, city: form.city }} />
               <Field className="sm:col-span-2" error={errors.location} hint={t('dash.editor.areaHint')} label={t('dash.editor.area')}>
                 <TextInput maxLength={200} onChange={(event) => set('location', event.target.value)} value={form.location} />
               </Field>

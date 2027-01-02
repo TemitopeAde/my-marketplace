@@ -51,7 +51,7 @@ export default {
     { type: 'DATETIME', key: 'updatedAt' },
     // Marks placeholder/demo listings so they can be filtered out or bulk-deleted.
     { type: 'BOOLEAN', displayName: 'Sample data', key: 'isSample' },
-    // Words, prefixes and one-letter variants of the listing's text, for search that tolerates typos.
+    // Words, prefixes and typo variants of the listing's text, for search that tolerates typos.
     { type: 'ARRAY_STRING', displayName: 'Search keys', key: 'searchKeys' },
     // A paid promotion keeps the listing at the top of the feed until this time.
     { type: 'DATETIME', displayName: 'Promoted until', key: 'promotedUntil' },

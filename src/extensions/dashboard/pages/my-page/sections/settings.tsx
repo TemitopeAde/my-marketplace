@@ -52,7 +52,7 @@ function RecentPromotions() {
   );
 }
 
-/** Builds the typo-tolerant search keys for listings saved before smart search existed. */
+/** Rebuilds the typo-tolerant search keys of listings where they are missing or out of date. */
 function SearchIndexPanel() {
   const [busy, setBusy] = useState(false);
   async function rebuild() {

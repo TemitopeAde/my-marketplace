@@ -190,6 +190,7 @@ const messages = {
   'dash.listings.approvePublish': "تبصرہ کریں / Publish",
   'dash.listings.empty': "کوئی فہرست ابھی تک نہیں ہے۔ \"{action}\" کے ساتھ پہلا فہرست بنائیں۔",
   'dash.listings.noMatch': "کوئی فہرست ان فلٹرز کے ساتھ مطابقت نہیں رکھتا.",
+  'dash.search.noMatch': "کوئی مماثلت نہیں ملی",
   'dash.listings.selectAll': "تمام دکھائی دینے والی فہرستوں کا انتخاب کریں",
   'dash.listings.salePending': "فروخت کے مترادفات",
   'dash.listings.rejectTitle': "ریکارڈنگ سے انکار",

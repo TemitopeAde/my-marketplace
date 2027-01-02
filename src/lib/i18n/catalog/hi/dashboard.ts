@@ -190,6 +190,7 @@ const messages = {
   'dash.listings.approvePublish': "अनुमोदित / प्रकाशित",
   'dash.listings.empty': "पहले एक बनाएं \"{action}\" के साथ।",
   'dash.listings.noMatch': "इन फ़िल्टरों के साथ कोई सूची नहीं मिलती है।",
+  'dash.search.noMatch': "कोई मिलान नहीं मिला",
   'dash.listings.selectAll': "सभी दिखाई देने वाले सूची का चयन करें",
   'dash.listings.salePending': "बिक्री के लिए पेंटिंग",
   'dash.listings.rejectTitle': "सूची से इनकार",

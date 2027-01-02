@@ -190,6 +190,7 @@ const messages = {
   'dash.listings.approvePublish': "Onay / Yayın",
   'dash.listings.empty': "İlk listesi “{action}” ile oluşturun.",
   'dash.listings.noMatch': "Bu filtre ile uyumlu bir listeler yoktur.",
+  'dash.search.noMatch': "Eşleşme yok",
   'dash.listings.selectAll': "Tüm Görünür Listeler Seçin",
   'dash.listings.salePending': "Satışlar bekliyor",
   'dash.listings.rejectTitle': "Listelemeyi reddetmek",

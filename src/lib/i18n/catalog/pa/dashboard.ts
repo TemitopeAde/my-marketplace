@@ -190,6 +190,7 @@ const messages = {
   'dash.listings.approvePublish': "ਪੋਸਟ / Publish",
   'dash.listings.empty': "ਨਹੀ ਹੈ ਕਿ ਇੱਕ ਲੀਟ ਕਰਨ ਲਈ. \"{action}\" ਨਾਲ ਪਹਿਲੀ ਇੱਕ ਬਣਾਉਣ.",
   'dash.listings.noMatch': "ਨਹੀ ਹੈ ਕਿ ਇਹ ਫਿਲਟਰ ਨੂੰ ਹੱਲ ਕਰਨ ਲਈ.",
+  'dash.search.noMatch': "ਕੋਈ ਮੇਲ ਨਹੀਂ ਮਿਲਿਆ",
   'dash.listings.selectAll': "ਸਾਰੇ ਲਾਇਸਿੰਗ ਚੁਣੋ",
   'dash.listings.salePending': "ਵਿਕਰੀ ਪਿੰਟ",
   'dash.listings.rejectTitle': "ਲੀਡਿੰਗ",

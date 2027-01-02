@@ -190,6 +190,7 @@ const messages = {
   'dash.listings.approvePublish': "승인 / 출판",
   'dash.listings.empty': "아직 목록이 없습니다. 첫 번째를 \"{action}\"로 만들었습니다.",
   'dash.listings.noMatch': "이 필터와 일치하는 목록은 없습니다.",
+  'dash.search.noMatch': "일치하는 결과 없음",
   'dash.listings.selectAll': "모든 눈에 띄는 목록을 선택합니다.",
   'dash.listings.salePending': "판매  ⁇",
   'dash.listings.rejectTitle': "리스트를 거부",

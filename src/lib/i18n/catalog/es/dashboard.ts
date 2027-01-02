@@ -190,6 +190,7 @@ const messages = {
   'dash.listings.approvePublish': "Aprobar y publicar",
   'dash.listings.empty': "Aún no hay anuncios. Usa «{action}» para crear el primero.",
   'dash.listings.noMatch': "Ningún anuncio coincide con estos filtros.",
+  'dash.search.noMatch': "Sin coincidencias",
   'dash.listings.selectAll': "Seleccionar todos los anuncios visibles",
   'dash.listings.salePending': "Venta pendiente",
   'dash.listings.rejectTitle': "Rechazar anuncio",

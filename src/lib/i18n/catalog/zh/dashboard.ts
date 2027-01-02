@@ -190,6 +190,7 @@ const messages = {
   'dash.listings.approvePublish': "批准 / 发布",
   'dash.listings.empty': "未列表 创建第一个字符号“{action}”。",
   'dash.listings.noMatch': "没有列表匹配这些过滤器。",
+  'dash.search.noMatch': "没有匹配项",
   'dash.listings.selectAll': "选择所有可见列表",
   'dash.listings.salePending': "销售等待",
   'dash.listings.rejectTitle': "拒绝列表",
